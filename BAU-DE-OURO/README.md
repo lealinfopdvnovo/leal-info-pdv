@@ -54,3 +54,10 @@ Inclui evolução QA37, proprietário/funcionários ANGRA e evidências iFood #9
 - [Continuidade consolidada por projeto e pendências](./2026-11-23_a_2026-11-29/2026-11-23/CONSOLIDACAO-PROJETOS.md)
 
 Inclui o encerramento aprovado da parte do ALERTA, continuidade GLOBAL/PET e migrações, estado acessível dos aplicativos e das evidências iFood #9933. Relatos, testes, publicações e pendências permanecem distinguidos.
+
+## Organização de 30/11/2026
+
+- [Semana 30/11 a 06/12/2026](./2026-11-30_a_2026-12-06/README.md)
+- [Consolidação e pendências por projeto](./2026-11-30_a_2026-12-06/2026-11-30/CONSOLIDACAO-PROJETOS.md)
+
+Continuidade do transbordo Loja, planejamento Apps Clientes e homologação iFood; pedidos e relatos separados de testes e publicações comprovados.
