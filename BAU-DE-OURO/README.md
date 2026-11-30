@@ -61,3 +61,7 @@ Inclui o encerramento aprovado da parte do ALERTA, continuidade GLOBAL/PET e mig
 - [Consolidação e pendências por projeto](./2026-11-30_a_2026-12-06/2026-11-30/CONSOLIDACAO-PROJETOS.md)
 
 Continuidade do transbordo Loja, planejamento Apps Clientes e homologação iFood; pedidos e relatos separados de testes e publicações comprovados.
+
+## Salão MJ — APK e projeto completo
+
+[Localização permanente e versão entregue](./2026-11-30_a_2026-12-06/2026-11-30/SALAO-MJ-LOCALIZACAO-APK-E-FONTE.md).
