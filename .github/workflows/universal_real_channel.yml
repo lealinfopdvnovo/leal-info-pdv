@@ -1,0 +1,52 @@
+name: Universal - canal real somente leitura
+on:
+  push:
+    branches: [qa/hotmart-universal-20261203]
+    paths: ['.github/workflows/universal_real_channel.yml']
+permissions:
+  contents: read
+jobs:
+  real-channel:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47016633215
+          name: universal-em-validacao
+          path: candidate-setup
+      - name: Baixar canal real, verificar hash e contrato de primeira instalação
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory evidence | Out-Null
+          $url = 'https://raw.githubusercontent.com/lealinfopdvnovo/leal-info-pdv-updates/main/version.json'
+          Invoke-WebRequest $url -OutFile evidence/global.json
+          $m = Get-Content evidence/global.json -Raw | ConvertFrom-Json
+          Invoke-WebRequest $m.PackageUrl -OutFile evidence/global.zip
+          $hash = (Get-FileHash evidence/global.zip -Algorithm SHA256).Hash
+          if ($hash -ne $m.Sha256) { throw 'SHA-256 do canal real divergente' }
+          Expand-Archive evidence/global.zip evidence/global
+          $pets = @(Get-ChildItem evidence/global -Recurse -Filter Pet.dll)
+          $result = [ordered]@{
+            GlobalVersion = $m.Version
+            PackageHashVerified = $true
+            RequiresIndependentPet = $m.RequiresIndependentPet
+            PetModulesInGlobalPackage = $pets.Count
+            ExistingSetupRun = 47016633215
+            ProductionModified = $false
+            FullFlowApproved = $false
+          }
+          $result | ConvertTo-Json | Set-Content evidence/real-channel-result.json
+          if ($m.RequiresIndependentPet -and $pets.Count -eq 0) {
+            throw 'BLOQUEIO DE LIBERACAO: canal GLOBAL real exige PET independente; setup neutro nao provisiona PET nem valida a composicao apos ativacao.'
+          }
+          throw 'Homologacao completa ainda exige executar ativacao e composicao GLOBAL/PET no aplicativo instalado.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-real-channel-evidence
+          path: |
+            evidence/global.json
+            evidence/real-channel-result.json
