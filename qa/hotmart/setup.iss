@@ -21,5 +21,5 @@ Name: "{autodesktop}\LEAL INFO PDV"; Filename: "{app}\LealInfoPDV.exe"
 function InitializeSetup(): Boolean;
 begin
   Result := not DirExists(ExpandConstant('{autopf}\LEAL INFO PDV'));
-  if not Result then MsgBox('Instalação existente preservada. Use ATUALIZAR dentro do PDV.', mbInformation, MB_OK);
+  if not Result then SuppressibleMsgBox('Instalação existente preservada. Use ATUALIZAR dentro do PDV.', mbInformation, MB_OK, IDOK);
 end;
