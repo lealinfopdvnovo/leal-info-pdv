@@ -31,6 +31,7 @@ jobs:
         run: |
           dotnet run --project qa/network/LealInfoPDV.NetworkTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Teste de licença falhou' }
+          Copy-Item ../controller/qa/hotmart/ChannelProbe.cs qa/update-selection/Program.cs
           dotnet run --project qa/update-selection/LealInfoPDV.UpdateTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Teste de canal falhou' }
       - name: Publicar base neutra sem dados de clientes
