@@ -1,4 +1,4 @@
-name: Hotmart Universal - validação Windows isolada
+name: Hotmart Universal - pacote e validação Windows
 on:
   push:
     branches: [qa/hotmart-universal-20261203]
@@ -24,3 +24,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao integrar primeiro acesso' }
           dotnet run --project controller/qa/organization/first-access/FirstAccessProbe.csproj -c Release -p:UseSharedCompilation=false
           if ($LASTEXITCODE -ne 0) { throw 'Falha na validação do primeiro acesso' }
+
+      - name: Publicar base neutra sem dados de clientes
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o payload -p:UseSharedCompilation=false
+          if ($LASTEXITCODE -ne 0) { throw 'Build da base falhou' }
+          $forbidden = Get-ChildItem payload -Recurse -File | Where-Object { $_.Name -match '\.(license|db|sqlite|jks|pfx|pem)$|^Pet\.dll$|^manifest\.json$' }
+          if ($forbidden) { throw 'Pacote contém estado ou personalização: empacotamento interrompido' }
+      - name: Compilar instalador e testar instalação e proteção de reinstalação
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc controller/qa/hotmart/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Compilação do setup falhou' }
+          $exe = Join-Path $PWD 'output/Setup_Universal_LEAL_INFO.exe'
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Instalação limpa falhou' }
+          $target = 'C:\Program Files\LEAL INFO PDV'
+          if (!(Test-Path "$target/LealInfoPDV.exe")) { throw 'PDV não instalado' }
+          $before = (Get-FileHash "$target/LealInfoPDV.dll").Hash
+          Set-Content "$target/preservation-test.txt" 'preservar'
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'Reinstalação deveria preservar recusando sobrescrita' }
+          if ((Get-FileHash "$target/LealInfoPDV.dll").Hash -ne $before -or !(Test-Path "$target/preservation-test.txt")) { throw 'Instalação existente alterada' }
+          Compress-Archive output/Setup_Universal_LEAL_INFO.exe output/Leal_Info_PDV_Setup_Universal.zip
+          Get-FileHash output/Leal_Info_PDV_Setup_Universal.zip -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-em-validacao
+          path: output/Leal_Info_PDV_Setup_Universal.zip
