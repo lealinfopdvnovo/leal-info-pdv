@@ -26,11 +26,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha na validação do primeiro acesso' }
 
       - name: Testar licenciamento e seleção de canal com fixtures isoladas
+        working-directory: candidate
         shell: pwsh
         run: |
-          dotnet run --project candidate/qa/network/LealInfoPDV.NetworkTests.csproj -c Release
+          dotnet run --project qa/network/LealInfoPDV.NetworkTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Teste de licença falhou' }
-          dotnet run --project candidate/qa/update-selection/LealInfoPDV.UpdateTests.csproj -c Release
+          dotnet run --project qa/update-selection/LealInfoPDV.UpdateTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Teste de canal falhou' }
       - name: Publicar base neutra sem dados de clientes
         shell: pwsh
