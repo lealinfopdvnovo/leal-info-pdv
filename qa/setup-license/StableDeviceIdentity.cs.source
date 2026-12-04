@@ -1,0 +1,51 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace LealInfoPDV.Licensing;
+
+internal static class StableDeviceIdentity
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetSystemFirmwareTable(uint provider, uint table, byte[]? buffer, uint size);
+
+    internal static string CurrentSerial()
+    {
+        const uint rsmb = 0x52534D42;
+        var size = GetSystemFirmwareTable(rsmb, 0, null, 0);
+        if (size < 8 || size > 1024 * 1024)
+            throw new InvalidOperationException("Não foi possível identificar o hardware deste PC. Nenhum serial temporário do Windows será criado. Contate o suporte.");
+        var bytes = new byte[size];
+        if (GetSystemFirmwareTable(rsmb, 0, bytes, size) != size)
+            throw new InvalidOperationException("Não foi possível ler a identificação do hardware. Tente novamente ou contate o suporte.");
+        return SerialFromFirmware(bytes);
+    }
+
+    internal static string SerialFromFirmware(byte[] bytes)
+    {
+        if (bytes.Length < 8) throw new InvalidDataException("SMBIOS inválido.");
+        var length = BitConverter.ToUInt32(bytes, 4);
+        if (length > bytes.Length - 8) throw new InvalidDataException("SMBIOS incompleto.");
+        var end = 8 + (int)length;
+        for (var pos = 8; pos + 4 <= end;)
+        {
+            var type = bytes[pos];
+            var size = bytes[pos + 1];
+            if (size < 4 || pos + size > end) throw new InvalidDataException("Estrutura SMBIOS inválida.");
+            if (type == 1 && size >= 24)
+            {
+                var uuid = bytes.AsSpan(pos + 8, 16).ToArray();
+                if (uuid.All(b => b == 0) || uuid.All(b => b == 255))
+                    throw new InvalidDataException("O fabricante não informou um UUID de hardware válido. Contate o suporte; não será usado o serial temporário do Windows.");
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("LEALINFO|HW1|" + Convert.ToHexString(uuid))));
+                return $"LI-{hash[..4]}-{hash[4..8]}-{hash[8..12]}-{hash[12..16]}";
+            }
+            if (type == 127) break;
+            pos += size;
+            while (pos + 1 < end && (bytes[pos] != 0 || bytes[pos + 1] != 0)) pos++;
+            if (pos + 1 >= end) break;
+            pos += 2;
+        }
+        throw new InvalidDataException("UUID do computador não encontrado. Contate o suporte; a licença não será vinculada à instalação do Windows.");
+    }
+}

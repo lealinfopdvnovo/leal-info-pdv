@@ -1,7 +1,7 @@
 name: Hotmart Universal - pacote e validação Windows
 on:
   push:
-    branches: [qa/hotmart-universal-20261203]
+    branches: [qa/setup-licenca-vitalicia-20261204]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,11 @@ jobs:
       - name: Testar primeiro cadastro e restauração ZIP real em Windows isolado
         shell: pwsh
         run: |
+          python controller/qa/setup-license/prepare.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao integrar serial persistente' }
+          Copy-Item controller/qa/setup-license candidate/qa/setup-license -Recurse
+          dotnet run --project candidate/qa/setup-license/IdentityProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Teste do serial falhou' }
           python controller/qa/organization/first-access/prepare_first_access.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao integrar primeiro acesso' }
           dotnet run --project controller/qa/organization/first-access/FirstAccessProbe.csproj -c Release -p:UseSharedCompilation=false
@@ -61,5 +66,5 @@ jobs:
           Get-FileHash output/Leal_Info_PDV_Setup_Universal.zip -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: universal-em-validacao
+          name: setup-serial-hardware-em-validacao
           path: output/Leal_Info_PDV_Setup_Universal.zip
