@@ -23,7 +23,7 @@ s=p.read_text(encoding='utf-8-sig')
 marker='        if (terms.ServerSerial != serial || terms.Plan'
 assert marker in s
 s=s.replace(marker,'''        if (terms.ServerSerial != serial)
-            throw new InvalidDataException("Esta licença foi emitida para outro serial. Licenças antigas vinculadas ao Windows precisam ser reemitidas uma vez para o serial de hardware mostrado acima, preservando o plano, cliente e modalidade vitalícia. Não edite o arquivo assinado.");
+            throw new InvalidDataException("Esta licença não é válida para este servidor: foi emitida para outro serial. Licenças antigas vinculadas ao Windows precisam ser reemitidas uma vez para o serial de hardware mostrado acima, preservando o plano, cliente e modalidade vitalícia. Não edite o arquivo assinado.");
         if (terms.Plan''',1)
 p.write_text(s,encoding='utf-8')
 print('Setup isolado: serial de hardware e ativação manual; assinaturas e validade preservadas.')
