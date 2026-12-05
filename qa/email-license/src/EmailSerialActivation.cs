@@ -86,7 +86,9 @@ internal static class EmailSerialActivation
                 Validate(state.SignedLicense, state.ActivationEmail, state.ActivationFingerprint, verificationKey);
                 return Identity(state.ActivationFingerprint);
             }
+            if (string.IsNullOrEmpty(state.SignedLicense)) return "UNACTIVATED";
+            return Database.DeviceSerial(); // Compatibility for existing signed hardware licences only.
         }
-        return Database.DeviceSerial(); // Existing signed hardware licences remain supported.
+        return "UNACTIVATED"; // A new installation never needs a Windows or hardware number.
     }
 }

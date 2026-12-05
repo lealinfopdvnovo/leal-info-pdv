@@ -31,6 +31,7 @@ internal static class Program
         var tmp=Directory.CreateTempSubdirectory("email-activation-");
         try {
             var path=Path.Combine(tmp.FullName,"network.license");
+            Check(EmailSerialActivation.ResolveLocalIdentity(path)=="UNACTIVATED","Clean install does not request a hardware or Windows serial");
             var store=new NetworkLicense(path,"DEVICE-BEFORE-FORMAT",publicKey);
             store.ActivateEmail(signed,Email,Serial); store.CheckAccess();
             var saved=File.ReadAllBytes(path);
@@ -57,6 +58,7 @@ internal static class Program
             using var form = new ActivationForm();
             var inputs=form.Controls[0].Controls.OfType<TextBox>().ToArray();
             Check(inputs.Length==2 && inputs.All(t=>!t.ReadOnly),"Activation screen has email and licence serial; no generated device number");
+            if(args.Length>0){using var bitmap=new System.Drawing.Bitmap(form.Width,form.Height);form.DrawToBitmap(bitmap,new System.Drawing.Rectangle(0,0,bitmap.Width,bitmap.Height));bitmap.Save(Path.Combine(Path.GetDirectoryName(args[0])!,"ativacao-email-serial.png"));}
             if(args.Length>0)File.WriteAllText(args[0],"Windows: signed activation, wrong email/serial, signature, active/expiry, isolated clients, revision, reactivation after format, update/reload, legacy migration, two-field screen: PASS\n");
         } finally { tmp.Delete(true); }
     }

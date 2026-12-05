@@ -22,10 +22,24 @@ s=s.replace(marker,'''        if (File.Exists(licensePath))
 '''+marker)
 p.write_text(s,encoding='utf-8')
 # First-access UI, database, restore engine, animations, PET and update workers are not rewritten.
-for name in ['ActivationForm.cs','InstallationLicense.cs','EmailSerialActivation.cs']:
+for name in ['ActivationForm.cs','EmailSerialActivation.cs']:
  shutil.copyfile(src/name,root/'Licensing'/name)
-for name in ['NetworkLicense.cs','NetworkDatabaseServer.cs']:
+for name in ['NetworkLicense.cs']:
  shutil.copyfile(src/name,root/'Network'/name)
+p=root/'Licensing/InstallationLicense.cs';s=p.read_text(encoding='utf-8-sig')
+old='new NetworkLicense(Path.Combine(Database.AppFolder, "network.license"), Database.DeviceSerial())'
+assert s.count(old)==1
+s=s.replace(old,'new NetworkLicense(Path.Combine(Database.AppFolder, "network.license"), EmailSerialActivation.ResolveLocalIdentity(Path.Combine(Database.AppFolder, "network.license")))')
+p.write_text(s,encoding='utf-8')
+p=root/'Network/NetworkDatabaseServer.cs';s=p.read_text(encoding='utf-8-sig')
+old='new NetworkLicense(licencePath, Database.DeviceSerial())'
+assert s.count(old)==1
+s=s.replace(old,'new NetworkLicense(licencePath, Licensing.EmailSerialActivation.ResolveLocalIdentity(licencePath))')
+old='SignedLicense=License.SignedText, ServerSerial=Database.DeviceSerial()'
+assert s.count(old)==1
+s=s.replace(old,'SignedLicense=License.SignedText, ServerSerial=License.Terms.ServerSerial')
+assert 'BlockForRestore' in s
+p.write_text(s,encoding='utf-8')
 assert 'RECUPERAR BACKUP' in (root/'FirstAccessSetup.cs').read_text(encoding='utf-8-sig')
 assert 'ComponentUpdateCenter.ShowAsync' in (root/'UpdateManager.cs').read_text(encoding='utf-8-sig')
 assert 'PetTransactionalUpdate.ReportReady' in (root/'Program.cs').read_text(encoding='utf-8-sig')
