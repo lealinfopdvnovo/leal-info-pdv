@@ -79,7 +79,10 @@ internal static class Program
             using var form = new ActivationForm();
             var inputs=form.Controls[0].Controls.OfType<TextBox>().ToArray();
             Check(inputs.Length==2 && inputs.All(t=>!t.ReadOnly),"Activation screen has email and licence serial; no generated device number");
+            form.Show(); Application.DoEvents();
+            Check(inputs.All(t=>t.Visible && t.Width>200 && t.Height>15),"Both activation fields are visible and laid out in the rendered window");
             if(args.Length>0){using var bitmap=new System.Drawing.Bitmap(form.Width,form.Height);form.DrawToBitmap(bitmap,new System.Drawing.Rectangle(0,0,bitmap.Width,bitmap.Height));bitmap.Save(Path.Combine(Path.GetDirectoryName(args[0])!,"ativacao-email-serial.png"));}
+            form.Close();
             if(args.Length>0)File.WriteAllText(args[0],"Windows: signed activation, wrong email/serial, signature, active/expiry, isolated clients, revision, reactivation after format, update/reload, legacy migration, two-field screen: PASS\n");
         } finally { tmp.Delete(true); }
     }

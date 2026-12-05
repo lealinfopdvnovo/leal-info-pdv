@@ -401,8 +401,10 @@ $("issue-license").addEventListener("click", async () => {
     if (activationId) {
       downloadLink(links, `Ativacao_${safeCode}.txt`, `LEAL INFO PDV\nE-MAIL: ${data.email}\nSERIAL: ${data.activationSerial}\n\nInstale o PDV e informe os dois dados acima. Depois escolha NOVO CADASTRO ou RECUPERAR BACKUP.\n`, "text/plain;charset=utf-8", "BAIXAR E-MAIL E SERIAL PARA O CLIENTE");
     }
+    if (!activationId) {
     downloadLink(links, `Licenca_${safeCode}_${data.plan}.leallicenca`, licenseText, "application/json", "BAIXAR .LEALLICENCA");
     downloadLink(links, `Licenca_${safeCode}_${data.plan}_chave.txt`, `LEAL1-${toBase64Utf8(licenseText)}`, "text/plain;charset=utf-8", "BAIXAR CHAVE .TXT");
+    }
     message(`Licença do cliente ${data.code} criada e registrada. Baixe o arquivo ou a chave abaixo.`, true);
   } catch (error) { message(explainError(error)); }
 });
