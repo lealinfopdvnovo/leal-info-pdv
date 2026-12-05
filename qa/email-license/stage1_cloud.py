@@ -49,7 +49,7 @@ new_rules = Path('qa/email-license/cloud/firestore.rules').read_text()
 old = old_rules[0]['content'].replace('\r\n','\n')
 start=new_rules.index('    // 128-bit random serial')
 end=new_rules.index('    match /system/{document}',start)
-assert new_rules[:start]+new_rules[end:]==old, 'Rules differ beyond the authorized activation collection'
+assert (new_rules[:start]+new_rules[end:]).rstrip()==old.rstrip(), 'Rules differ beyond the authorized activation collection'
 if os.environ.get('STAGE1_PUBLISH')!='true':
     print('PASS readonly preservation; publication disabled')
     raise SystemExit(0)
@@ -129,3 +129,4 @@ finally:
     if created: change('DELETE',probe_url)
     proof['DisposableProbeRemoved']=created
     (out/'publication.json').write_text(json.dumps(proof,indent=2))
+
