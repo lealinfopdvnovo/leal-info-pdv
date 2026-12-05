@@ -24,6 +24,7 @@ jobs:
       - name: Preservar versao publicada e regras antes da alteracao
         env:
           PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+          STAGE1_PUBLISH: 'true'
         run: python qa/email-license/stage1_cloud.py
       - uses: actions/upload-artifact@v4
         if: always()
