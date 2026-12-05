@@ -70,9 +70,41 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Build Windows reprovado'}
           dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'PET original nao compila'}
+          $pet=(Get-ChildItem candidate/extensions/profiles/001/bin/Release -Filter LealInfoPDV.Pet.Profile.dll -Recurse|Select-Object -First 1).FullName
+          dotnet run --project controller/qa/organization/bridge/DestinationProbe.csproj -c Release -- (Resolve-Path payload).Path $pet
+          if($LASTEXITCODE -ne 0){throw 'Contrato modular do destino reprovado'}
           $forbidden=Get-ChildItem payload -Recurse -File|Where-Object {$_.Name -match '\.(license|db|sqlite|jks|pfx|pem)$|^Pet\.dll$|^manifest\.json$'}
           if($forbidden){throw 'Payload contem estado ou PET de cliente'}
           'PASS: candidata modular compilada; PET 001 original recompilado sem alteracoes; payload sem banco/licenca/PET. Ativacao real e primeiro provisionamento PET ainda nao homologados.'|Set-Content evidence/build.txt
+      - name: Inicializar PDV real com ativacao e-mail em copia temporaria e PET original
+        shell: pwsh
+        run: |
+          dotnet run --project fixes/qa/email-license/tests/StartupFixture.csproj -c Release -p:UseSharedCompilation=false -- (Join-Path $env:RUNNER_TEMP 'fixture-public.pem')
+          if($LASTEXITCODE -ne 0){throw 'Fixture de ativacao reprovada'}
+          New-Item -ItemType Directory recovery37-payload -Force|Out-Null
+          Copy-Item payload/LealInfoPDV.exe,payload/LealInfoPDV.dll,payload/LealInfoPDV.deps.json recovery37-payload/
+          Copy-Item destination-10469/Pet.dll,destination-10469/manifest.json recovery37-payload/
+          python fixes/qa/setup-license/qa37_public_key.py
+          if($LASTEXITCODE -ne 0){throw 'Copia QA de assinatura reprovada'}
+          $app=Join-Path $env:RUNNER_TEMP 'pdv-email-qa'
+          Copy-Item payload $app -Recurse
+          Copy-Item "$env:RUNNER_TEMP/qa37-payload/LealInfoPDV.dll" "$app/LealInfoPDV.dll" -Force
+          New-Item -ItemType Directory "$app/Extensions/PET" -Force|Out-Null
+          Copy-Item destination-10469/Pet.dll,destination-10469/manifest.json "$app/Extensions/PET/"
+          $root=Join-Path $app '.pdv-update';New-Item -ItemType Directory $root -Force|Out-Null
+          for($attempt=0;$attempt -lt 2;$attempt++){
+            Remove-Item "$root/health.json" -ErrorAction SilentlyContinue
+            $nonce=[Guid]::NewGuid().ToString('N');@{Phase='AwaitingHealth';Nonce=$nonce}|ConvertTo-Json|Set-Content "$root/journal.json"
+            $p=Start-Process "$app/LealInfoPDV.exe" -ArgumentList "--update-transaction $nonce" -PassThru
+            try{
+              $deadline=(Get-Date).AddSeconds(30)
+              while(!(Test-Path "$root/health.json") -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 250}
+              if(!(Test-Path "$root/health.json")){throw 'PDV nao confirmou inicializacao com ativacao por e-mail'}
+              $h=Get-Content "$root/health.json" -Raw|ConvertFrom-Json
+              if($h.Version -ne '10.469' -or $h.Nonce -ne $nonce -or $h.Pid -ne $p.Id){throw 'Confirmacao de inicializacao incorreta'}
+            }finally{if(Get-Process -Id $p.Id -ErrorAction SilentlyContinue){Stop-Process -Id $p.Id -Force};$p.Dispose()}
+          }
+          'PASS: dois processos reais do PDV modular inicializaram com licenca e-mail/serial QA e PET original 001 1.3. Chave privada somente em memoria do runner; chave publica QA somente na copia temporaria. Nao e ativacao do proprietario ou teste fisico.'|Set-Content evidence/startup.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

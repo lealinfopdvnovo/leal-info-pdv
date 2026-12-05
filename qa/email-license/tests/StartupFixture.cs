@@ -1,0 +1,16 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using LealInfoPDV;
+using LealInfoPDV.Licensing;
+using LealInfoPDV.Network;
+if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new InvalidOperationException("Disposable runner only");
+using var key=RSA.Create(3072);
+const string email="qa@example.com", serial="LEAL-00112233-44556677-8899AABB-CCDDEEFF";
+var fingerprint=EmailSerialActivation.Fingerprint(email,serial);
+var terms=new LicenseTerms(EmailSerialActivation.Identity(fingerprint),2,"unico",null,"",100,"QA-STARTUP","pro","001",true,0){ActivationBinding=EmailSerialActivation.BindingMode,LicensedEmail=email};
+var payload=JsonSerializer.SerializeToUtf8Bytes(terms);
+var signed=JsonSerializer.Serialize(new SignedLicense(Convert.ToBase64String(payload),Convert.ToBase64String(key.SignData(payload,HashAlgorithmName.SHA256,RSASignaturePadding.Pss))));
+var store=new NetworkLicense(Path.Combine(Database.AppFolder,"network.license"),"UNACTIVATED",key.ExportSubjectPublicKeyInfoPem());
+store.ActivateEmail(signed,email,serial);
+File.WriteAllText(args[0],key.ExportSubjectPublicKeyInfoPem());
+Console.WriteLine("PASS synthetic email licence stored with QA signing key held only in runner memory.");

@@ -6,8 +6,10 @@ namespace LealInfoPDV.Network;
 
 public sealed record LicenseTerms(string ServerSerial, int ComputerLimit, string BillingMode,
     DateTimeOffset? ExpiresUtc, string SellerContact, long Revision, string LicenseId, string Plan = "plus", string ClientCode = "", bool Active = true,
-    int? AdditionalTerminals = null, string? ActivationBinding = null, string? LicensedEmail = null)
+    int? AdditionalTerminals = null)
 {
+    public string? ActivationBinding { get; init; }
+    public string? LicensedEmail { get; init; }
     public int TotalComputers => AdditionalTerminals is int extra ? 2 + extra : Math.Max(2, ComputerLimit);
 }
 public sealed record SignedLicense(string Payload, string Signature);

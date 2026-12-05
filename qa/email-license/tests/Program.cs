@@ -29,7 +29,8 @@ internal static class Program
         Check(EmailSerialActivation.Fingerprint("  QA@EXAMPLE.COM ", Serial.ToLowerInvariant()) == fingerprint,"Email and serial normalization");
         Check(fingerprint == "ed2389380d22743deb6ad25a1e4d331851f5b7e719a50220c2946c089718ba73", "Cross-language SHA256 vector");
         string Sign(LicenseTerms terms) { var payload=JsonSerializer.SerializeToUtf8Bytes(terms); return JsonSerializer.Serialize(new SignedLicense(Convert.ToBase64String(payload),Convert.ToBase64String(key.SignData(payload,HashAlgorithmName.SHA256,RSASignaturePadding.Pss)))); }
-        var terms=new LicenseTerms(EmailSerialActivation.Identity(fingerprint),2,"unico",null,"",100,"QA-LIFETIME","pro","001",true,0,EmailSerialActivation.BindingMode,Email);
+        Check(typeof(LicenseTerms).GetConstructors().Any(c=>c.GetParameters().Length==11),"Original binary licence constructor preserved for existing PETs");
+        var terms=new LicenseTerms(EmailSerialActivation.Identity(fingerprint),2,"unico",null,"",100,"QA-LIFETIME","pro","001",true,0){ActivationBinding=EmailSerialActivation.BindingMode,LicensedEmail=Email};
         var signed=Sign(terms);
         Check(EmailSerialActivation.Validate(signed,Email,fingerprint,publicKey)==terms,"Signed lifetime entitlement with client 001 and Pro");
         Reject(()=>EmailSerialActivation.Validate(signed,"other@example.com",fingerprint,publicKey),"wrong email");
