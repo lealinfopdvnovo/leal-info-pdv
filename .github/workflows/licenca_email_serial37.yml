@@ -43,6 +43,15 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.401
+      - name: Verificar disponibilidade de publicacao sem expor credenciais
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+          SERVICE_ACCOUNT: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence -Force|Out-Null
+          @{ProjectMatches=($env:PROJECT_ID -eq 'novo-91da7436');CredentialConfigured=(![string]::IsNullOrWhiteSpace($env:SERVICE_ACCOUNT));Published=$false}|ConvertTo-Json|Set-Content evidence/cloud-readiness.json
+          'Disponibilidade registrada; nenhuma publicacao e nenhuma credencial exibida.'
       - name: Integrar ativacao e reutilizar primeiro acesso do 37
         shell: pwsh
         run: |

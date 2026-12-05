@@ -46,6 +46,11 @@ internal static class EmailSerialActivation
     {
         var id = Fingerprint(email, serial);
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        return await LookupWithClientAsync(email, id, client, cancellationToken);
+    }
+    internal static async Task<string> LookupWithClientAsync(string email, string id, HttpClient client, CancellationToken cancellationToken = default, string? verificationKey = null)
+    {
+        if (!Regex.IsMatch(id, "^[0-9a-f]{64}$")) throw new InvalidDataException("Identificador de ativação inválido.");
         var uri = "https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/activationKeys/" + id;
         using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -61,7 +66,7 @@ internal static class EmailSerialActivation
             bounded.Write(buffer, 0, read);
         }
         using var document = JsonDocument.Parse(bounded.ToArray());
-        return ParseResponse(document.RootElement, email, id);
+        return ParseResponse(document.RootElement, email, id, verificationKey);
     }
     internal static string ParseResponse(JsonElement document, string email, string fingerprint, string? publicKey = null)
     {

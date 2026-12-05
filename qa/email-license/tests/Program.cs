@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using LealInfoPDV.Network;
 using LealInfoPDV.Licensing;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
 
 internal static class Program
 {
@@ -13,6 +16,14 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--reload")
+        {
+            var reloadKey = File.ReadAllText(args[2]);
+            var reloadStore = new NetworkLicense(args[1], EmailSerialActivation.ResolveLocalIdentity(args[1], reloadKey), reloadKey);
+            reloadStore.CheckAccess();
+            Check(reloadStore.Terms.ClientCode == "001" && reloadStore.Terms.ActivationBinding == EmailSerialActivation.BindingMode, "Licence accepted by a separate restarted process");
+            return;
+        }
         using var key = RSA.Create(3072); var publicKey = key.ExportSubjectPublicKeyInfoPem();
         var fingerprint = EmailSerialActivation.Fingerprint(Email, Serial);
         Check(EmailSerialActivation.Fingerprint("  QA@EXAMPLE.COM ", Serial.ToLowerInvariant()) == fingerprint,"Email and serial normalization");
@@ -42,6 +53,10 @@ internal static class Program
             Check(resolved==terms.ServerSerial,"Local activation identity independent of Windows and hardware");
             var restarted=new NetworkLicense(path,resolved,publicKey); restarted.CheckAccess();
             Check(restarted.Terms==terms,"Activation survives process reload/update");
+            var publicKeyPath=Path.Combine(tmp.FullName,"qa-public.pem"); File.WriteAllText(publicKeyPath,publicKey);
+            var start=new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute=false };
+            start.ArgumentList.Add("--reload"); start.ArgumentList.Add(path); start.ArgumentList.Add(publicKeyPath);
+            using(var process=Process.Start(start)!) { if(!process.WaitForExit(30000)){process.Kill();throw new Exception("Reload process timeout");} Check(process.ExitCode==0,"Real second process reads the saved activation"); }
             var freshPath=Path.Combine(tmp.FullName,"fresh","network.license");
             var formatted=new NetworkLicense(freshPath,"DIFFERENT-PC-AFTER-FORMAT",publicKey);
             formatted.ActivateEmail(signed,Email,Serial);
@@ -55,11 +70,25 @@ internal static class Program
             Check(legacy.Terms==terms,"Authorized same-client legacy migration");
             using var json=JsonDocument.Parse(JsonSerializer.Serialize(new {fields=new {enabled=new {booleanValue=true},signedLicense=new {stringValue=signed}}}));
             Check(EmailSerialActivation.ParseResponse(json.RootElement,Email,fingerprint,publicKey)==signed,"Firestore response checked against email, serial and signature");
+            using(var client=new HttpClient(new ResponseHandler(HttpStatusCode.OK,json.RootElement.GetRawText(),fingerprint)))
+                Check(EmailSerialActivation.LookupWithClientAsync(Email,fingerprint,client,verificationKey:publicKey).GetAwaiter().GetResult()==signed,"HTTP lookup uses exact capability and verifies the returned licence");
+            using(var client=new HttpClient(new ResponseHandler(HttpStatusCode.NotFound,"{}",fingerprint)))
+                Reject(()=>EmailSerialActivation.LookupWithClientAsync(Email,fingerprint,client,verificationKey:publicKey).GetAwaiter().GetResult(),"missing activation record");
+            using(var client=new HttpClient(new ResponseHandler(HttpStatusCode.ServiceUnavailable,"{}",fingerprint)))
+                Reject(()=>EmailSerialActivation.LookupWithClientAsync(Email,fingerprint,client,verificationKey:publicKey).GetAwaiter().GetResult(),"unavailable activation server");
             using var form = new ActivationForm();
             var inputs=form.Controls[0].Controls.OfType<TextBox>().ToArray();
             Check(inputs.Length==2 && inputs.All(t=>!t.ReadOnly),"Activation screen has email and licence serial; no generated device number");
             if(args.Length>0){using var bitmap=new System.Drawing.Bitmap(form.Width,form.Height);form.DrawToBitmap(bitmap,new System.Drawing.Rectangle(0,0,bitmap.Width,bitmap.Height));bitmap.Save(Path.Combine(Path.GetDirectoryName(args[0])!,"ativacao-email-serial.png"));}
             if(args.Length>0)File.WriteAllText(args[0],"Windows: signed activation, wrong email/serial, signature, active/expiry, isolated clients, revision, reactivation after format, update/reload, legacy migration, two-field screen: PASS\n");
         } finally { tmp.Delete(true); }
+    }
+    private sealed class ResponseHandler(HttpStatusCode status,string body,string fingerprint):HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
+        {
+            Check(request.RequestUri!.Scheme=="https" && request.RequestUri.AbsolutePath.EndsWith("/activationKeys/"+fingerprint),"Fixed HTTPS endpoint; no email or serial in URL");
+            return Task.FromResult(new HttpResponseMessage(status){Content=new StringContent(body)});
+        }
     }
 }
