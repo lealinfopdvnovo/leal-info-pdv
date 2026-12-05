@@ -2,7 +2,7 @@ name: Licenca e-mail e serial - candidata 37
 on:
   push:
     branches: [qa/licenca-email-serial-37-20261205]
-    paths: ['qa/email-license/**','.github/workflows/licenca_email_serial37.yml']
+    paths: ['qa/email-license/src/**','qa/email-license/tests/**','qa/email-license/cloud/**','qa/email-license/prepare_email.py','.github/workflows/licenca_email_serial37.yml']
 permissions:
   contents: read
 env:
@@ -110,3 +110,4 @@ jobs:
         with:
           name: licenca-email-serial37-evidencias
           path: evidence/
+
