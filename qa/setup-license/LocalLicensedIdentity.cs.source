@@ -1,0 +1,43 @@
+using LealInfoPDV.Network;
+using Microsoft.Win32;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace LealInfoPDV.Licensing;
+
+internal static class LocalLicensedIdentity
+{
+    internal static string CurrentSerial(string licensePath)
+    {
+        var hardware = StableDeviceIdentity.CurrentSerial();
+        return Resolve(licensePath, hardware, LegacySerial(), SellerPublicKey.Pem);
+    }
+
+    // Somente duas identidades comprovadas deste PC: hardware e algoritmo legado.
+    // Nunca adota um serial apenas por estar escrito no arquivo de licença.
+    internal static string Resolve(string path, string hardware, string legacy, string publicKey)
+    {
+        if (!File.Exists(path)) return hardware;
+        var state = ProtectedFile.Read<LicenseState>(path);
+        if (string.IsNullOrEmpty(state.SignedLicense)) return hardware;
+        foreach (var serial in new[] { hardware, legacy }.Distinct())
+        {
+            try { return NetworkLicense.Decode(state.SignedLicense, serial, publicKey).ServerSerial; }
+            catch (InvalidDataException) { }
+        }
+        throw new InvalidDataException("A licença instalada não corresponde às identidades verificadas deste PC. O arquivo foi preservado. Contate o suporte.");
+    }
+
+    private static string LegacySerial()
+    {
+        string source;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            source = key?.GetValue("MachineGuid")?.ToString() ?? Environment.MachineName;
+        }
+        catch { source = Environment.MachineName; }
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("LEALINFO|"+source)));
+        return $"LI-{hash[..4]}-{hash[4..8]}-{hash[8..12]}-{hash[12..16]}";
+    }
+}

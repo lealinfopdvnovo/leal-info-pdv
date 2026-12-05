@@ -1,0 +1,41 @@
+name: Loja — preservar licença no reinício pós atualização
+on:
+  push:
+    branches: [qa/loja-ativacao-apos-update-20261205]
+permissions:
+  contents: read
+jobs:
+  licensing-transition:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Aplicar compatibilidade somente na cópia de teste
+        shell: pwsh
+        run: |
+          python fixes/qa/setup-license/prepare_transition.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao preparar compatibilidade' }
+          Copy-Item fixes/qa/setup-license candidate/qa/setup-license -Recurse
+      - name: Reproduzir falha anterior e validar reinícios sem nova chave
+        shell: pwsh
+        run: |
+          dotnet run --project candidate/qa/setup-license/TransitionProbe.csproj -c Release -p:UseSharedCompilation=false | Tee-Object transition-evidence.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na preservação da licença' }
+      - name: Validar licenciamento e rede sem remover proteções
+        working-directory: candidate
+        shell: pwsh
+        run: |
+          dotnet run --project qa/network/LealInfoPDV.NetworkTests.csproj -c Release -p:UseSharedCompilation=false
+          if ($LASTEXITCODE -ne 0) { throw 'Regressão de licenciamento/rede' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-licenca-pos-update
+          path: transition-evidence.txt
