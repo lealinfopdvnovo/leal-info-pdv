@@ -1,0 +1,124 @@
+name: Recuperar Loja 37 - nucleo modular e PET original
+on:
+  push:
+    branches: [qa/recuperar-loja37-20261205]
+    paths: ['qa/setup-license/prepare_37_recovery.py','qa/setup-license/recovery37.iss','qa/setup-license/qa37_public_key.py','.github/workflows/loja_recuperar37.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  recover37:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with:
+          path: controller
+          ref: 418f661d072658c82fde1876a5e90c9b4b04435b
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+      - uses: actions/checkout@v4
+        with:
+          path: recipe
+          ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474
+      - uses: actions/checkout@v4
+        with:
+          path: backup-recipe
+          ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Recuperar receita modular da Loja 37 com licenca compativel
+        shell: pwsh
+        run: |
+          python fixes/qa/setup-license/prepare_37_recovery.py
+          if($LASTEXITCODE -ne 0){throw 'Falha ao preparar base modular 37'}
+          Copy-Item fixes/qa/setup-license candidate/qa/setup-license -Recurse
+      - name: Compilar base e PET 001 originais e verificar contratos separados
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o loja-publish -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Falha de compilacao do nucleo 37'}
+          dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Falha de compilacao do PET original 001'}
+          $pet=(Get-ChildItem candidate/extensions/profiles/001/bin/Release -Filter LealInfoPDV.Pet.Profile.dll -Recurse|Select-Object -First 1).FullName
+          dotnet run --project controller/qa/organization/bridge/DestinationProbe.csproj -c Release -- (Resolve-Path loja-publish).Path $pet
+          if($LASTEXITCODE -ne 0){throw 'Contrato do destino modular reprovado'}
+          New-Item -ItemType Directory recovery37-payload -Force|Out-Null
+          Copy-Item loja-publish/LealInfoPDV.exe,loja-publish/LealInfoPDV.dll,loja-publish/LealInfoPDV.deps.json recovery37-payload/
+          Copy-Item destination-10469/Pet.dll,destination-10469/manifest.json recovery37-payload/
+          $iscc='C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc "/DPayload=$pwd\recovery37-payload" /Ooutput fixes/qa/setup-license/recovery37.iss
+          if($LASTEXITCODE -ne 0){throw 'Falha ao gerar recuperador 37'}
+      - name: Testar rollback sem tocar em dados ou licenca
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh run download 47417495847 --repo lealinfopdvnovo/leal-info-pdv --name setup-serial-hardware-em-validacao --dir fixture
+          if($LASTEXITCODE -ne 0){throw 'Fixture original indisponivel'}
+          Expand-Archive fixture/Leal_Info_PDV_Setup_Universal.zip fixture/extracted
+          $p=Start-Process fixture/extracted/Setup_Universal_LEAL_INFO.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Instalacao da fixture falhou'}
+          $app='C:\Program Files\LEAL INFO PDV'
+          $before=@{};foreach($n in @('LealInfoPDV.exe','LealInfoPDV.dll','LealInfoPDV.deps.json')){$before[$n]=(Get-FileHash "$app/$n").Hash}
+          $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV';New-Item -ItemType Directory $data -Force|Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $data 'network.license'),[byte[]](1,2,3,4))
+          Set-Content (Join-Path $data 'lealinfo.db') 'QA SENTINEL: dados preservados'
+          New-Item -ItemType Directory (Join-Path $data 'Backups') -Force|Out-Null
+          Set-Content (Join-Path $data 'Backups/preservar.txt') 'QA BACKUP'
+          $license=(Get-FileHash (Join-Path $data 'network.license')).Hash;$db=(Get-FileHash (Join-Path $data 'lealinfo.db')).Hash
+          $p=Start-Process output/Recuperar_Loja_37.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if($p.ExitCode -eq 0){throw 'Licenca invalida foi aceita'}
+          foreach($n in $before.Keys){if((Get-FileHash "$app/$n").Hash -ne $before[$n]){throw "Rollback alterou $n"}}
+          if((Get-FileHash (Join-Path $data 'network.license')).Hash -ne $license -or (Get-FileHash (Join-Path $data 'lealinfo.db')).Hash -ne $db){throw 'Dados ou licenca alterados'}
+          if((Test-Path "$app/Extensions/PET/Pet.dll") -or (Test-Path "$app/Extensions/PET/manifest.json")){throw 'PET novo nao foi revertido'}
+          Set-Content output/validation.txt 'PASS rollback: programa anterior recuperado; licenca/banco preservados; PET criado foi removido apos rejeicao.'
+      - name: Testar licenca vitalicia com PET preservado e inicializacao modular real
+        shell: pwsh
+        run: |
+          dotnet run --project candidate/qa/setup-license/PositiveFixture.csproj -c Release -p:UseSharedCompilation=false -- (Join-Path $env:RUNNER_TEMP 'fixture-public.pem')
+          if($LASTEXITCODE -ne 0){throw 'Falha da fixture positiva'}
+          python fixes/qa/setup-license/qa37_public_key.py
+          if($LASTEXITCODE -ne 0){throw 'Falha ao isolar chave QA'}
+          $iscc='C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc "/DPayload=$env:RUNNER_TEMP\qa37-payload" "/O$env:RUNNER_TEMP\qa37-installer" fixes/qa/setup-license/recovery37.iss
+          if($LASTEXITCODE -ne 0){throw 'Falha ao gerar fixture do recuperador'}
+          $app='C:\Program Files\LEAL INFO PDV';$petRoot=Join-Path $app 'Extensions/PET'
+          New-Item -ItemType Directory $petRoot -Force|Out-Null
+          Copy-Item recovery37-payload/Pet.dll,recovery37-payload/manifest.json $petRoot/
+          Set-Content "$petRoot/personalizacao-existente.txt" 'PRESERVAR'
+          $pet=(Get-FileHash "$petRoot/Pet.dll").Hash;$manifest=(Get-FileHash "$petRoot/manifest.json").Hash
+          $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV';$license=(Get-FileHash "$data/network.license").Hash;$db=(Get-FileHash "$data/lealinfo.db").Hash
+          $p=Start-Process "$env:RUNNER_TEMP/qa37-installer/Recuperar_Loja_37.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Recuperacao 37 rejeitou fixture valida'}
+          if((Get-FileHash "$data/network.license").Hash -ne $license -or (Get-FileHash "$data/lealinfo.db").Hash -ne $db -or (Get-FileHash "$petRoot/Pet.dll").Hash -ne $pet -or (Get-FileHash "$petRoot/manifest.json").Hash -ne $manifest -or !(Test-Path "$petRoot/personalizacao-existente.txt")){throw 'Estado existente alterado'}
+          $root=Join-Path $app '.pdv-update';New-Item -ItemType Directory $root -Force|Out-Null
+          for($attempt=0;$attempt -lt 2;$attempt++){
+            Remove-Item "$root/health.json" -ErrorAction SilentlyContinue
+            $nonce=[Guid]::NewGuid().ToString('N');@{Phase='AwaitingHealth';Nonce=$nonce}|ConvertTo-Json|Set-Content "$root/journal.json"
+            $p=Start-Process "$app/LealInfoPDV.exe" -ArgumentList "--update-transaction $nonce" -PassThru
+            try{
+              $deadline=(Get-Date).AddSeconds(30)
+              while(!(Test-Path "$root/health.json") -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 250}
+              if(!(Test-Path "$root/health.json")){throw 'Nucleo modular nao confirmou inicializacao'}
+              $h=Get-Content "$root/health.json" -Raw|ConvertFrom-Json
+              if($h.Version -ne '10.469' -or $h.Nonce -ne $nonce -or $h.Pid -ne $p.Id){throw 'Confirmacao modular incorreta'}
+            }finally{if(Get-Process -Id $p.Id -ErrorAction SilentlyContinue){Stop-Process -Id $p.Id -Force};$p.Dispose()}
+          }
+          Add-Content output/validation.txt 'PASS positivo QA: Core 10.469 modular + PET 001 1.3; licenca vitalicia aceita; banco/licenca/PET existente preservados; dois processos confirmaram health.json real. Chave QA apenas na copia temporaria; artefato entregue mantem chave original. PC fisico ainda depende de confirmacao.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recuperar-loja37-em-validacao
+          path: |
+            output/
+            completion-evidence/
