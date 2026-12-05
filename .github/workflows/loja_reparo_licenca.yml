@@ -94,7 +94,36 @@ jobs:
           if ($p.ExitCode -eq 0) { throw 'Licenca invalida deveria recusar reparo' }
           foreach($n in $names){if((Get-FileHash "$app/$n").Hash -ne $before[$n]){throw "Rollback nao restaurou $n"}}
           if((Get-FileHash (Join-Path $data 'network.license')).Hash -ne $license -or (Get-FileHash (Join-Path $data 'lealinfo.db')).Hash -ne $db -or (Get-FileHash (Join-Path $data 'Backups/preservar.txt')).Hash -ne $backup){throw 'Dados ou licenca alterados'}
-          Set-Content output/validation.txt 'PASS: fixture exata do cliente; licenca invalida recusada; tres arquivos recuperados byte a byte; banco/licenca/backup preservados. Compatibilidade de licenca valida verificada separadamente com assinatura de teste. Ativacao real do proprietario nao executada.'
+          Set-Content output/validation.txt 'PASS: fixture exata do cliente; licenca invalida recusada; tres arquivos recuperados byte a byte; banco/licenca/backup preservados.'
+      - name: Testar reparo positivo e confirmacao real de inicializacao com chave QA isolada
+        shell: pwsh
+        run: |
+          dotnet run --project candidate/qa/setup-license/PositiveFixture.csproj -c Release -p:UseSharedCompilation=false -- (Join-Path $env:RUNNER_TEMP 'fixture-public.pem')
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar fixture positiva' }
+          python fixes/qa/setup-license/qa_public_key.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao preparar copia QA' }
+          $iscc='C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc "/DPayload=$env:RUNNER_TEMP\qa-license-payload" "/O$env:RUNNER_TEMP\qa-installer" fixes/qa/setup-license/repair.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar copia QA' }
+          $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
+          $license=(Get-FileHash (Join-Path $data 'network.license')).Hash
+          $db=(Get-FileHash (Join-Path $data 'lealinfo.db')).Hash
+          $p=Start-Process "$env:RUNNER_TEMP/qa-installer/Reparar_Licenca_Loja_001.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Reparo positivo recusou licenca valida de teste' }
+          if((Get-FileHash (Join-Path $data 'network.license')).Hash -ne $license -or (Get-FileHash (Join-Path $data 'lealinfo.db')).Hash -ne $db){throw 'Reparador modificou licenca ou banco'}
+          $app='C:\Program Files\LEAL INFO PDV'
+          $root=Join-Path $app '.pdv-update';New-Item -ItemType Directory $root -Force|Out-Null
+          $nonce=[Guid]::NewGuid().ToString('N')
+          @{Phase='AwaitingHealth';Nonce=$nonce}|ConvertTo-Json|Set-Content "$root/journal.json"
+          $p=Start-Process "$app/LealInfoPDV.exe" -ArgumentList "--update-transaction $nonce" -PassThru
+          try {
+            $deadline=(Get-Date).AddSeconds(30)
+            while(!(Test-Path "$root/health.json") -and !(Get-Process -Id $p.Id -ErrorAction SilentlyContinue).HasExited -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 250}
+            if(!(Test-Path "$root/health.json")){throw 'PDV nao confirmou inicializacao real'}
+            $health=Get-Content "$root/health.json" -Raw|ConvertFrom-Json
+            if($health.Nonce -ne $nonce -or $health.Version -ne '10.463' -or $health.Pid -ne $p.Id){throw 'Confirmacao nao corresponde ao processo atualizado'}
+          } finally { if(Get-Process -Id $p.Id -ErrorAction SilentlyContinue){Stop-Process -Id $p.Id -Force};$p.Dispose() }
+          Add-Content output/validation.txt 'PASS: copia QA com chave publica de teste; licenca vitalicia 001 Pro aceita; reparo preservou licenca e banco; executavel atualizado confirmou health.json real como 10.463. Instalador entregue preserva chave publica original. Nao executado no PC fisico do proprietario.'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -27,7 +27,7 @@ Source: "{#Payload}\LealInfoPDV.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\LealInfoPDV.deps.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
-var BackupDir: String;
+var BackupDir: String; RepairFailed: Boolean;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var A,J: String; Content: AnsiString;
 begin
@@ -53,8 +53,17 @@ begin
   if CurStep=ssPostInstall then begin
     Ok:=ExecAsOriginalUser(ExpandConstant('{app}\LealInfoPDV.exe'),'--check-license-loja',ExpandConstant('{app}'),SW_HIDE,ewWaitUntilTerminated,Code);
     if (not Ok) or (Code<>0) then begin
+      RepairFailed:=True;
       if not FileCopy(BackupDir+'\LealInfoPDV.exe',ExpandConstant('{app}\LealInfoPDV.exe'),False) or not FileCopy(BackupDir+'\LealInfoPDV.dll',ExpandConstant('{app}\LealInfoPDV.dll'),False) or not FileCopy(BackupDir+'\LealInfoPDV.deps.json',ExpandConstant('{app}\LealInfoPDV.deps.json'),False) then RaiseException('Falha na validacao e na recuperacao dos arquivos do programa. O backup foi preservado em '+BackupDir);
       RaiseException('A licenca vitalicia 001 Pro nao passou na verificacao. Os arquivos anteriores foram restaurados. Licenca, banco e backups nao foram modificados.');
     end;
   end;
+end;
+function GetCustomSetupExitCode(): Integer;
+begin
+  if RepairFailed then Result:=2 else Result:=0;
+end;
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID=wpFinished) and RepairFailed then WizardForm.FinishedLabel.Caption:='Reparo nao aplicado. O programa anterior foi restaurado e seus dados foram preservados. Contate o suporte com a mensagem de validacao.';
 end;

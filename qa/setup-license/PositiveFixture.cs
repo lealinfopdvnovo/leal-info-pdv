@@ -1,0 +1,22 @@
+using LealInfoPDV;
+using LealInfoPDV.Network;
+using LealInfoPDV.Licensing;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true" || args.Length!=1)throw new Exception("Somente runner descartavel.");
+var path=Path.Combine(Database.AppFolder,"network.license");
+if(!File.ReadAllBytes(path).SequenceEqual(new byte[]{1,2,3,4}) || !File.ReadAllText(Database.DbPath).StartsWith("QA SENTINEL"))throw new Exception("Somente a fixture invalida criada pelo teste pode ser substituida.");
+File.Delete(path);File.Delete(Database.DbPath);
+var hardware=StableDeviceIdentity.CurrentSerial();
+using var key=RSA.Create(3072);
+var pub=key.ExportSubjectPublicKeyInfoPem();
+var terms=new LicenseTerms(hardware,2,"unico",null,"",1,"QA-REPAIR-001","pro","001",true,0);
+var bytes=JsonSerializer.SerializeToUtf8Bytes(terms);
+var signed=JsonSerializer.Serialize(new SignedLicense(Convert.ToBase64String(bytes),Convert.ToBase64String(key.SignData(bytes,HashAlgorithmName.SHA256,RSASignaturePadding.Pss))));
+InstallationLicense.AcceptServer(signed,hardware,pub);
+Database.Initialize();
+Auth.CreateUser("QA","qa","qa-test-123!","ADMINISTRADOR","qa@example.invalid","");
+new NetworkLicense(path,hardware,pub).Activate(signed);
+File.WriteAllText(args[0],pub);
+Console.WriteLine("PASS fixture: licenca vitalicia 001 Pro de teste, identidade de hardware real, banco e usuario isolados; chave privada nunca gravada.");
