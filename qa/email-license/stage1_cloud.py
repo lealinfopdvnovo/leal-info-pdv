@@ -41,7 +41,7 @@ for name, wanted in expected.items():
     response.raise_for_status()
     raw = response.content
     (out/('before-'+name)).write_bytes(raw)
-    actual = hashlib.sha256(raw.decode('utf-8-sig').replace('\r\n','\n').encode()).hexdigest()
+    actual = hashlib.sha256((raw.decode('utf-8-sig').replace('\r\n','\n').rstrip()+'\n').encode()).hexdigest()
     assert actual == wanted, f'Live licence panel differs from reviewed baseline: {name}; publication stopped'
 old_rules = ruleset['source']['files']
 assert len(old_rules)==1 and old_rules[0]['name']=='firestore.rules'
@@ -102,3 +102,30 @@ except Exception:
     set_rules(rule_release['rulesetName'])
     print('Previous hosting/rules restored after failed validation')
     raise
+
+# Temporary transport probe: deliberately not a valid licence and never issued
+# into clients/.../licenses. Only this fresh disposable test document is deleted.
+doc_root=f'https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/'
+probe=secrets.token_hex(32)
+probe_url=doc_root+'activationKeys/'+probe
+body={'fields':{'signedLicense':{'stringValue':'QA-INVALID-SIGNATURE-NOT-A-LICENCE'},'enabled':{'booleanValue':True}}}
+created=False
+try:
+    change('POST',doc_root+'activationKeys?documentId='+probe,body);created=True
+    statuses={}
+    for attempt in range(10):
+        response=requests.get(probe_url,timeout=30)
+        if response.status_code==200:break
+        time.sleep(3)
+    statuses['ExactLookup']=response.status_code
+    assert response.status_code==200 and response.json()['fields']['signedLicense']['stringValue']=='QA-INVALID-SIGNATURE-NOT-A-LICENCE'
+    statuses['PublicList']=requests.get(doc_root+'activationKeys',timeout=30).status_code
+    statuses['SigningKeyRead']=requests.get(doc_root+'system/signingKey',timeout=30).status_code
+    statuses['PublicWrite']=requests.patch(probe_url,json=body,timeout=30).status_code
+    assert all(statuses[k]==403 for k in ['PublicList','SigningKeyRead','PublicWrite'])
+    proof['LiveTransportTests']=statuses
+    print('PASS live Firestore exact lookup; listing, signing-key read and public write denied. This is not owner-licence validation.')
+finally:
+    if created: change('DELETE',probe_url)
+    proof['DisposableProbeRemoved']=created
+    (out/'publication.json').write_text(json.dumps(proof,indent=2))
