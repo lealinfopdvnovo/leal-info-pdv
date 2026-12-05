@@ -2,11 +2,13 @@
 import json, os
 from pathlib import Path
 import requests
+import google.auth
+from google.auth.transport.requests import AuthorizedSession
 
 PROJECT = 'novo-91da7436'
 assert os.environ['PROJECT_ID'] == PROJECT
-session = requests.Session()
-session.headers['Authorization'] = 'Bearer ' + os.environ['GOOGLE_TOKEN']
+credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform'])
+session = AuthorizedSession(credentials)
 def api(url):
     response = session.get(url, timeout=45)
     if not response.ok:
