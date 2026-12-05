@@ -1,0 +1,104 @@
+name: Loja - reparo isolado da licenca 10.445 para 10.463
+on:
+  push:
+    branches: [qa/loja-ativacao-apos-update-20261205]
+    paths: ['qa/setup-license/prepare_repair*.py','qa/setup-license/repair.iss','.github/workflows/loja_reparo_licenca.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  CHANNEL: GLOBAL
+  LEAL_LIA_BASELINE_ABSENT: '1'
+  PYTHONUTF8: '1'
+jobs:
+  repair:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with:
+          path: removal
+          ref: aafed537cfda08b8d35b36b0aa0132c25e04304f
+      - uses: actions/checkout@v4
+        with:
+          path: controller
+          ref: 1dea48d98cf7eb1bc458e1ae719fcf7e8ede6fae
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: 10.0.401}
+      - name: Recuperar exatamente a receita historica e recursos publicados
+        shell: pwsh
+        run: |
+          python fixes/qa/setup-license/prepare_repair.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao recuperar a base historica' }
+          $a=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path published/LealInfoPDV.dll).Path))
+          New-Item -ItemType Directory native -Force|Out-Null
+          foreach($name in $a.GetManifestResourceNames()){
+            $s=$a.GetManifestResourceStream($name);$f=[IO.File]::Create((Join-Path $pwd "native/$name"))
+            try{$s.CopyTo($f)}finally{$s.Dispose();$f.Dispose()}
+          }
+          python fixes/qa/setup-license/prepare_repair_finish.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar correcao isolada' }
+          Copy-Item fixes/qa/setup-license candidate/qa/setup-license -Recurse
+      - name: Compilar o reparo e validar compatibilidade da licenca
+        shell: pwsh
+        run: |
+          $native=(Resolve-Path native/LealInfoPDV.UpdateNotifier.Native).Path
+          $sdk=Get-Content sdk-version.txt
+          $props=@('-p:UseSharedCompilation=false',"-p:NotifierPayload=$native","-p:WindowsSdkPackageVersion=$sdk")
+          dotnet run --project candidate/qa/setup-license/TransitionProbe.csproj -c Release @props | Tee-Object transition-evidence.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de compatibilidade' }
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate-publish @props
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o destino' }
+          $b=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path candidate-publish/LealInfoPDV.dll).Path))
+          foreach($name in @('LealInfoPDV.UpdateNotifier.Native','TransactionalUpdateWorker')){
+            if(Test-Path "native/$name"){
+              $s=$b.GetManifestResourceStream($name);if(!$s){throw "Recurso ausente $name"}
+              $m=[IO.MemoryStream]::new();$s.CopyTo($m);$s.Dispose()
+              $old=[IO.File]::ReadAllBytes((Resolve-Path "native/$name").Path)
+              if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($old)) -ne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($m.ToArray()))){throw "Recurso protegido alterado $name"}
+            }
+          }
+          $iscc='C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc "/DPayload=$pwd\candidate-publish" /Ooutput fixes/qa/setup-license/repair.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar reparador' }
+      - name: Testar recusa segura e rollback com o setup exato enviado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh run download 47417495847 --repo lealinfopdvnovo/leal-info-pdv --name setup-serial-hardware-em-validacao --dir fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Setup original indisponivel' }
+          Expand-Archive fixture/Leal_Info_PDV_Setup_Universal.zip fixture/extracted
+          $p=Start-Process fixture/extracted/Setup_Universal_LEAL_INFO.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Instalacao do setup original falhou' }
+          $app='C:\Program Files\LEAL INFO PDV'
+          $names=@('LealInfoPDV.exe','LealInfoPDV.dll','LealInfoPDV.deps.json')
+          $before=@{};foreach($n in $names){$before[$n]=(Get-FileHash "$app/$n").Hash}
+          if($before['LealInfoPDV.dll'].ToLowerInvariant() -ne 'dc806b744634d844d47cec65c4319bce22bcedfe1ba618bf25f40147a3ed6007'){throw 'Fixture difere da DLL enviada'}
+          $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
+          New-Item -ItemType Directory $data -Force|Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $data 'network.license'),[byte[]](1,2,3,4))
+          Set-Content (Join-Path $data 'lealinfo.db') 'QA SENTINEL: banco nao pode ser tocado'
+          New-Item -ItemType Directory (Join-Path $data 'Backups') -Force|Out-Null
+          Set-Content (Join-Path $data 'Backups/preservar.txt') 'QA BACKUP'
+          $license=(Get-FileHash (Join-Path $data 'network.license')).Hash
+          $db=(Get-FileHash (Join-Path $data 'lealinfo.db')).Hash
+          $backup=(Get-FileHash (Join-Path $data 'Backups/preservar.txt')).Hash
+          $p=Start-Process output/Reparar_Licenca_Loja_001.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'Licenca invalida deveria recusar reparo' }
+          foreach($n in $names){if((Get-FileHash "$app/$n").Hash -ne $before[$n]){throw "Rollback nao restaurou $n"}}
+          if((Get-FileHash (Join-Path $data 'network.license')).Hash -ne $license -or (Get-FileHash (Join-Path $data 'lealinfo.db')).Hash -ne $db -or (Get-FileHash (Join-Path $data 'Backups/preservar.txt')).Hash -ne $backup){throw 'Dados ou licenca alterados'}
+          Set-Content output/validation.txt 'PASS: fixture exata do cliente; licenca invalida recusada; tres arquivos recuperados byte a byte; banco/licenca/backup preservados. Compatibilidade de licenca valida verificada separadamente com assinatura de teste. Ativacao real do proprietario nao executada.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reparo-loja-licenca-em-validacao
+          path: |
+            output/
+            transition-evidence.txt

@@ -2,6 +2,7 @@ name: Loja — preservar licença no reinício pós atualização
 on:
   push:
     branches: [qa/loja-ativacao-apos-update-20261205]
+    paths: ['qa/setup-license/LocalLicensedIdentity.cs.source','qa/setup-license/prepare_transition.py','qa/setup-license/TransitionProbe.cs','qa/setup-license/TransitionProbe.csproj','.github/workflows/licenca_pos_update.yml']
 permissions:
   contents: read
 jobs:
