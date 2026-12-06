@@ -48,7 +48,12 @@ assert 'private-key-file' not in html+js and 'save-key' not in html+js
 ids=set(re.findall(r'\bid="([^"]+)"',html));referenced=set(re.findall(r'\$\("([^"]+)"\)',js))
 assert referenced<=ids, 'JavaScript references a removed control'
 assert 'LIBERAR EMISSÃO' in html and 'decryptPrivateKey(snap.data(), passphrase)' in js
-created=api('POST',base+site+'/versions',{'config':version.get('config',{})})
+config=dict(version.get('config',{}))
+headers=list(config.get('headers',[]))
+headers=[h for h in headers if h.get('glob')!='/licencas/**']
+headers.append({'glob':'/licencas/**','headers':{'Cache-Control':'no-cache, max-age=0, must-revalidate'}})
+config['headers']=headers
+created=api('POST',base+site+'/versions',{'config':config})
 pop=api('POST',base+created['name']+':populateFiles',{'files':mapping})
 for digest in pop.get('uploadRequiredHashes',[]):
     assert digest in compressed
@@ -63,14 +68,16 @@ try:
         matched=False
         for attempt in range(8):
             live=requests.get('https://novo-91da7436.web.app'+path,params={'secretOnly':os.environ['GITHUB_SHA'],'attempt':attempt},timeout=30)
-            if live.ok and live.content==raw:matched=True;break
+            if live.ok and live.content==raw:
+                assert 'no-cache' in live.headers.get('Cache-Control',''), 'Panel cache policy not applied'
+                matched=True;break
             time.sleep(2)
         assert matched,'Published content verification failed'
     after=api('GET',base+created['name']+'/files?pageSize=1000')
     assert {f['path']:f['hash'] for f in after['files']}==mapping
     key_after=session.get(url,timeout=30);key_after.raise_for_status()
     assert key_after.json()['fields']==fields, 'Signing key unexpectedly changed'
-    result.update(Published=True,HostingVersion=created['name'],PreviousHostingVersion=version['name'],ChangedPaths=list(changed),PreservedPaths=[f['path'] for f in files['files'] if f['path'] not in changed],SigningKeyUnchanged=True,FileInputRemoved=True,PassphraseUnlockPreserved=True,WalletExcludeRestoreAdded=True,ClientRecordsModified=False,GlobalPetFeedsChanged=False)
+    result.update(Published=True,HostingVersion=created['name'],PreviousHostingVersion=version['name'],ChangedPaths=list(changed),PreservedPaths=[f['path'] for f in files['files'] if f['path'] not in changed],SigningKeyUnchanged=True,FileInputRemoved=True,PassphraseUnlockPreserved=True,WalletExcludeRestoreAdded=True,VersionedJavaScript=True,PanelCacheRevalidation=True,ClientRecordsModified=False,GlobalPetFeedsChanged=False)
     print('PASS: published wallet exclude/restore controls; no client deleted or modified; signing key and other hosting paths preserved')
 except Exception:
     if released:api('POST',base+site+'/releases?versionName='+version['name'],{'message':'Rollback: secret-only UI validation failed'})
