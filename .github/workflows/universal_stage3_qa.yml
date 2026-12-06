@@ -1,0 +1,83 @@
+name: Etapa 3 - setup universal limpo Windows homologacao
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/universal-stage3/**','.github/workflows/universal_stage3_qa.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Reutilizar receita 37 e integrar primeiro provisionamento sem publicacao
+        shell: pwsh
+        run: |
+          python fixes/qa/pet-provisioning/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Preparacao da candidata reprovada'}
+      - uses: actions/checkout@v4
+        with: {path: angra, ref: 2d575a5a023744b2ff7c2554f68c8b8ddf32c840}
+      - name: Preservar PET Loja aprovado e preparar canais offline
+        shell: pwsh
+        run: |
+          dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'PET original reprovado'}
+          ./fixes/qa/universal-stage3/channels.ps1
+          if($LASTEXITCODE -ne 0){throw 'Canais offline reprovados'}
+          python fixes/qa/universal-stage3/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
+      - name: Compilar universal sem personalizacoes e preparar setup QA
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o universal-payload -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build universal reprovado'}
+          python fixes/qa/universal-stage3/package.py
+          if($LASTEXITCODE -ne 0){throw 'Payload universal reprovado'}
+          $iscc='C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
+          if(!(Test-Path $iscc)){throw 'Inno Setup indisponivel no runner'}
+          & $iscc fixes/qa/universal-stage3/setup.iss
+          if($LASTEXITCODE -ne 0){throw 'Compilacao do instalador reprovada'}
+      - name: Instalar EXE real, conferir integridade e preservar reinstalacao
+        shell: pwsh
+        run: |
+          ./fixes/qa/universal-stage3/smoke.ps1
+          if($LASTEXITCODE -ne 0){throw 'Instalacao Windows reprovada'}
+      - name: Validar telas Windows e ausencia de recursos de clientes
+        shell: pwsh
+        run: |
+          dotnet build fixes/qa/universal-stage3/Probe.csproj -c Release -o ui-probe -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Probe Windows reprovada'}
+          $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV - HOMOLOGACAO 37'
+          Copy-Item ui-probe/LealInfoPDV.NetworkTests.dll $app
+          dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" (Join-Path $PWD 'evidence')
+          if($LASTEXITCODE -ne 0){throw 'Telas ou recursos universais reprovados'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: etapa3-setup-universal-evidencias
+          path: evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: etapa3-setup-universal-HOMOLOGACAO-NAO-COMERCIAL
+          path: setup-output/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: etapa3-canais-offline-NAO-PUBLICADOS
+          path: qa-channels/
