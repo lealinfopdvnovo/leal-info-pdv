@@ -7,7 +7,7 @@ UsePreviousAppDir=no
 DisableDirPage=yes
 DefaultGroupName=LEAL INFO PDV UNIVERSAL
 OutputDir=..\..\..\release-output
-OutputBaseFilename=Leal_Info_PDV_Setup_Universal_R2
+OutputBaseFilename=Leal_Info_PDV_Setup_Universal_R3
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -19,6 +19,9 @@ SolidCompression=yes
 Source: "..\..\..\release-payload\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 [Icons]
 Name: "{autodesktop}\LEAL INFO PDV UNIVERSAL"; Filename: "{app}\LealInfoPDV.exe"
+Name: "{group}\LEAL INFO PDV UNIVERSAL"; Filename: "{app}\LealInfoPDV.exe"
+[Run]
+Filename: "{app}\LealInfoPDV.exe"; Description: "Abrir LEAL INFO PDV UNIVERSAL"; Flags: postinstall nowait skipifsilent runasoriginaluser
 [Code]
 function SafeTransaction(const Dir: String; const Name: String): Boolean;
 var Text: AnsiString; Value: String;

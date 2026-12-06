@@ -23,3 +23,5 @@ p.write_text(s,encoding='utf-8')
 Path('release-evidence').mkdir(exist_ok=True)
 Path('release-evidence/scope.json').write_text(json.dumps(dict(ExistingClientDependencies=False,QaIsolationInShippedBinary=False,ProductionFeedsModified=False,RealCommercialActivationIssued=False,OriginalSellerPublicKeyPreserved=True,PublicKeySourceSha256=hashlib.sha256(original.encode()).hexdigest()),indent=2))
 print('PASS normal universal payload prepared without QA code, customer PET or customer resources')
+
+subprocess.run(["python","fixes/qa/universal-release/restore_company.py"],check=True)
