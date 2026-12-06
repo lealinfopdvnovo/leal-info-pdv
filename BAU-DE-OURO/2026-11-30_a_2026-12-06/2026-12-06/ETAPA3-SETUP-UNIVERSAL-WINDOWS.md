@@ -1,3 +1,5 @@
+> **Escopo retificado pelo proprietário após este registro:** o produto é universal e não depende das migrações dos clientes Casa, Loja, Gelamaq ou Angra. As pendências de clientes descritas abaixo são históricas, não bloqueios deste setup. [Entrega posterior e evidências](./INSTALADOR-UNIVERSAL-ENTREGUE.md).
+
 # Etapa 3 — setup universal candidato testado em Windows
 
 ## Pedido e autorização
