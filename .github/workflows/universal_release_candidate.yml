@@ -59,7 +59,7 @@ jobs:
         run: |
           dotnet build fixes/qa/universal-stage3/Probe.csproj -c Release -o ui-probe -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'Probe Windows reprovada'}
-          $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV'
+          $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV UNIVERSAL'
           Copy-Item ui-probe/LealInfoPDV.NetworkTests.dll $app
           dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" (Join-Path $PWD 'release-evidence')
           if($LASTEXITCODE -ne 0){throw 'Telas ou recursos universais reprovados'}

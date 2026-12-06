@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Disposable Windows runner required'}
-$app=Join-Path $env:ProgramFiles 'LEAL INFO PDV'
+$app=Join-Path $env:ProgramFiles 'LEAL INFO PDV UNIVERSAL'
 $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV-Universal'
 if((Test-Path $app) -or (Test-Path $data)){throw 'Runner is not clean'}
 $legacy=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
@@ -9,6 +9,7 @@ New-Item -ItemType Directory $legacy -Force|Out-Null
 Set-Content (Join-Path $legacy 'network.license') 'SYNTHETIC OLD LICENSE - DO NOT IMPORT'
 Set-Content (Join-Path $legacy 'lealinfo.db') 'SYNTHETIC OLD DATA - DO NOT MODIFY'
 $legacyHashes=@{};foreach($n in @('network.license','lealinfo.db')){$legacyHashes[$n]=(Get-FileHash (Join-Path $legacy $n)).Hash}
+$legacyApp=Join-Path $env:ProgramFiles 'LEAL INFO PDV';New-Item -ItemType Directory $legacyApp -Force|Out-Null;Set-Content (Join-Path $legacyApp 'LealInfoPDV.dll') 'SYNTHETIC EXISTING CUSTOMER APPLICATION';$legacyAppHash=(Get-FileHash (Join-Path $legacyApp 'LealInfoPDV.dll')).Hash
 
 $setup=(Resolve-Path release-output/Leal_Info_PDV_Setup_Universal_R2.exe).Path
 $p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
@@ -40,6 +41,7 @@ $p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART 
 if(!$p.WaitForExit(30000) -or $p.ExitCode -eq 0){throw 'Unrecognized installation must be preserved'}
 Move-Item "$app/universal.profile.test-preserved" "$app/universal.profile"
 foreach($n in $legacyHashes.Keys){if((Get-FileHash (Join-Path $legacy $n)).Hash -ne $legacyHashes[$n]){throw 'Legacy data or licence was changed'}}
-@{LegacyProfileIgnoredAndPreserved=$true;Passed=$true;Revision='R2';NormalDirectory=$true;NoQaIsolation=$true;CleanInstall=$true;HashesMatch=$true;ActualExeActivationWindow=$true;UniversalRepairSucceeded=$true;ExistingPetProtected=$true;UnrecognizedInstallationProtected=$true;BackupBytesPreserved=$true;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/install.json
+if((Get-FileHash (Join-Path $legacyApp 'LealInfoPDV.dll')).Hash -ne $legacyAppHash){throw 'Existing customer program was changed'}
+@{LegacyApplicationPreserved=$true;LegacyProfileIgnoredAndPreserved=$true;Passed=$true;Revision='R2';NormalDirectory=$true;NoQaIsolation=$true;CleanInstall=$true;HashesMatch=$true;ActualExeActivationWindow=$true;UniversalRepairSucceeded=$true;ExistingPetProtected=$true;UnrecognizedInstallationProtected=$true;BackupBytesPreserved=$true;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/install.json
 $global:LASTEXITCODE=0
 Write-Output 'PASS R2 clean installation and safe repair of universal product; PET, unrecognized edition and data preserved'

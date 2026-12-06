@@ -1,10 +1,11 @@
 [Setup]
 AppId=LEAL_INFO_PDV_UNIVERSAL
-AppName=LEAL INFO PDV
+AppName=LEAL INFO PDV UNIVERSAL
 AppVersion=10.469
-DefaultDirName={autopf}\LEAL INFO PDV
+DefaultDirName={autopf}\LEAL INFO PDV UNIVERSAL
+UsePreviousAppDir=no
 DisableDirPage=yes
-DefaultGroupName=LEAL INFO PDV
+DefaultGroupName=LEAL INFO PDV UNIVERSAL
 OutputDir=..\..\..\release-output
 OutputBaseFilename=Leal_Info_PDV_Setup_Universal_R2
 PrivilegesRequired=admin
@@ -17,7 +18,7 @@ SolidCompression=yes
 [Files]
 Source: "..\..\..\release-payload\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 [Icons]
-Name: "{autodesktop}\LEAL INFO PDV"; Filename: "{app}\LealInfoPDV.exe"
+Name: "{autodesktop}\LEAL INFO PDV UNIVERSAL"; Filename: "{app}\LealInfoPDV.exe"
 [Code]
 function SafeTransaction(const Dir: String; const Name: String): Boolean;
 var Text: AnsiString; Value: String;
@@ -43,7 +44,7 @@ begin
 end;
 function InitializeSetup(): Boolean;
 begin
- Result := (not DirExists(ExpandConstant('{autopf}\LEAL INFO PDV')) or SafeUniversalRepair(ExpandConstant('{autopf}\LEAL INFO PDV'))) and not DirExists(ExpandConstant('{pf32}\LEAL INFO PDV'));
+ Result := (not DirExists(ExpandConstant('{autopf}\LEAL INFO PDV UNIVERSAL')) or SafeUniversalRepair(ExpandConstant('{autopf}\LEAL INFO PDV UNIVERSAL'))) and not DirExists(ExpandConstant('{pf32}\LEAL INFO PDV UNIVERSAL'));
  if not Result then SuppressibleMsgBox('Instalação existente preservada. Use ATUALIZAR dentro do PDV.', mbInformation, MB_OK, IDOK);
 end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
