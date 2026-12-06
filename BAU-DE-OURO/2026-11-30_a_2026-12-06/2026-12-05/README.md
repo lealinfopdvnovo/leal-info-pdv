@@ -5,3 +5,5 @@ Pasta reservada. Nenhuma atividade deste dia futuro é declarada. Registrar pedi
 ## Registro de atividade confirmado
 
 - [Etapa 1 concluída — licença real validada em Windows](ETAPA1-CONCLUIDA-LICENCA-REAL-VALIDADA.md). Publicação do licenciamento e testes comprovados. Etapas 2 e 3 aguardam autorizações separadas.
+
+- [Hotmart: serviço candidato de entrega, testes e pendências](HOTMART-SERVICO-CANDIDATO-TESTADO.md)
