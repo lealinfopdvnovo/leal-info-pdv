@@ -1,3 +1,5 @@
+> **Revisão substituída pela R2.** O link persistente agora entrega R2 (revisão 1). Os hashes e testes abaixo descrevem R1, preservados como histórico. [Correção e hashes atuais R2](./INSTALADOR-UNIVERSAL-R2-CORRECAO-PET.md).
+
 # Instalador universal — entrega e evidências Windows
 
 ## Retificação expressa de escopo

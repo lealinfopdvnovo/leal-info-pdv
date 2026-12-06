@@ -5,3 +5,5 @@
 Registro limitado ao histórico e às evidências acessíveis. Nenhuma publicação comercial ou em produção.
 
 - [Instalador universal entregue: escopo corrigido, ZIP, licença real e atualização local testados](./INSTALADOR-UNIVERSAL-ENTREGUE.md).
+
+- [R2 — correção da busca indevida de PET e separação do perfil antigo](./INSTALADOR-UNIVERSAL-R2-CORRECAO-PET.md).
