@@ -1,3 +1,4 @@
+import {walletClients,setWalletArchived} from "./client-wallet.mjs";
 import {bindingMode, normalizeEmail, normalizeSerial, newSerial, fingerprint} from "./activation-model.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
@@ -122,22 +123,46 @@ async function refreshClients() {
   clients = snapshot.docs.map(d => ({ ...d.data(), code: d.id }));
   await bootstrapCounter();
   $("new-client").disabled = false;
+  renderWallet();
+  const counter = await getDoc(doc(db, "system", "clientCounter"));
+  const next = (Number(counter.data()?.lastIssued || 0) + 1).toString().padStart(3, "0");
+  $("client-code-badge").textContent = `PRÓXIMO CÓDIGO ${next}`;
+}
+
+function renderWallet() {
   const body = $("clients-body"); body.replaceChildren();
-  if (!clients.length) {
-    const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan=4; cell.className="empty"; cell.textContent="Nenhum cliente cadastrado na nuvem. O próximo código automático será 003.";
+  const excluded = $("wallet-view").value === "excluded";
+  const visibleClients = walletClients(clients, excluded);
+  if (!visibleClients.length) {
+    const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan=5; cell.className="empty"; cell.textContent=excluded ? "Nenhum cliente excluído da carteira." : "Nenhum cliente na carteira.";
   }
-  for (const client of clients) {
+  for (const client of visibleClients) {
     const row = body.insertRow(); row.title = "Abrir cadastro";
     const code = row.insertCell(); code.textContent = client.code;
     const name = row.insertCell(); name.textContent = client.name || "";
     const plan = row.insertCell(); plan.textContent = (client.plan || "").toUpperCase();
     const state = row.insertCell(); state.textContent = client.active ? "ATIVA" : "INATIVA"; state.className = client.active ? "status-active" : "status-inactive";
+    const actions = row.insertCell();
+    const action = document.createElement("button"); action.type="button"; action.className="secondary";
+    action.textContent=excluded ? "RESTAURAR" : "EXCLUIR";
+    action.title=excluded ? "Restaurar cliente na carteira" : "Excluir da carteira preservando licença e histórico";
+    action.addEventListener("click", async event => {
+      event.stopPropagation();
+      const label=client.name || client.code;
+      if (!excluded && !window.confirm(`Excluir ${label} da carteira? A licença e o histórico serão preservados. Você poderá restaurar o cadastro em Clientes excluídos.`)) return;
+      action.disabled=true;
+      try {
+        await setWalletArchived(db,client.code,!excluded,{doc,runTransaction,serverTimestamp});
+        if(!excluded && $("client-code").value===client.code)clearForm();
+        await refreshClients();
+        message(excluded ? "Cliente restaurado na carteira." : "Cliente excluído da carteira. Licença e histórico preservados.",true);
+      } catch(error) { message(explainError(error)); action.disabled=false; }
+    });
+    actions.append(action);
     row.addEventListener("click", () => loadClient(client));
   }
-  const counter = await getDoc(doc(db, "system", "clientCounter"));
-  const next = (Number(counter.data()?.lastIssued || 0) + 1).toString().padStart(3, "0");
-  $("client-code-badge").textContent = `PRÓXIMO CÓDIGO ${next}`;
 }
+$("wallet-view").addEventListener("change", renderWallet);
 
 function loadClient(c) {
   $("client-code").value = c.code;

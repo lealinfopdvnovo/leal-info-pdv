@@ -69,7 +69,8 @@
 
         <section class="card list-card">
           <div class="section-heading"><div><p class="eyebrow">FIRESTORE</p><h3>Carteira de clientes</h3></div><button id="refresh" class="icon-button" type="button" aria-label="Atualizar lista">↻</button></div>
-          <div class="table-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Plano</th><th>Situação</th></tr></thead><tbody id="clients-body"><tr><td colspan="4" class="empty">Nenhum cliente carregado.</td></tr></tbody></table></div>
+          <label>Mostrar<select id="wallet-view"><option value="current">Clientes na carteira</option><option value="excluded">Clientes excluídos</option></select></label>
+          <div class="table-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Plano</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="clients-body"><tr><td colspan="5" class="empty">Nenhum cliente carregado.</td></tr></tbody></table></div>
           <p class="hint">Os clientes 001 e 002 podem continuar sendo administrados manualmente no PDV atual. O gerador online começa no 003 e atribui os próximos códigos automaticamente, sem duplicação entre computadores.</p>
         </section>
       </div>
