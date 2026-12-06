@@ -50,7 +50,9 @@ export function identityFor(order) {
 function canonicalPublic(key) { return createPublicKey(key).export({format:'der',type:'spki'}); }
 export function signLicense(order, identity, allocation, privateKey, originalPublicKey, config) {
   if (!['standard','plus','pro'].includes(config.plan)) fail('plan_not_configured');
-  if (!Number.isInteger(config.computerLimit) || config.computerLimit < 1) fail('computer_limit_not_configured');
+  // Existing PDV network envelope with AdditionalTerminals=0 requires 2.
+  // This technical field must not be replaced by the commercial workstation count.
+  if (config.computerLimit !== 2) fail('existing_network_contract_required');
   if (!/^\d{3,}$/.test(allocation.clientCode) || !Number.isSafeInteger(allocation.revision) || allocation.revision < 1) fail('invalid_allocation');
   if (!canonicalPublic(privateKey).equals(canonicalPublic(originalPublicKey))) fail('wrong_signing_key');
   const terms = {

@@ -22,3 +22,21 @@ jobs:
         with:
           name: hotmart-fulfillment-unit-evidence
           path: hotmart-fulfillment-tests.xml
+  windows-compatibility:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Validar assinatura JavaScript no licenciamento real em Windows isolado
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'hotmart-synthetic-fixture.json'
+          node qa/hotmart-automation/make-compatibility-fixture.mjs $fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture generation failed' }
+          dotnet run --project qa/hotmart-automation/CompatibilityProbe.csproj -c Release -- $fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Actual PDV license compatibility failed' }
+          Remove-Item $fixture -Force
