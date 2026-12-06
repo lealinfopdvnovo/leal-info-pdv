@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using LealInfo.Components;
 using LealInfoPDV.Licensing;
 
@@ -8,6 +11,32 @@ namespace LealInfoPDV;
 internal static class UniversalDistribution
 {
     internal const string Profile="universal-v1";
+    internal static void AssertUpdatePreservesActivation(string package)
+    {
+        if(!UsesCommonOnly(AppContext.BaseDirectory))return;
+        using var zip=ZipFile.OpenRead(package);
+        var entries=zip.Entries.Where(e=>e.FullName=="LealInfoPDV.dll").ToArray();
+        if(entries.Length!=1||entries[0].Length<=0||entries[0].Length>64*1024*1024)throw new InvalidDataException("Atualização universal sem núcleo compatível.");
+        using var input=entries[0].Open();using var bytes=new MemoryStream();
+        var buffer=new byte[81920];int count;
+        while((count=input.Read(buffer,0,buffer.Length))>0){if(bytes.Length+count>entries[0].Length)throw new InvalidDataException("Núcleo universal inválido.");bytes.Write(buffer,0,count);}
+        bytes.Position=0;using var pe=new PEReader(bytes);var reader=pe.GetMetadataReader();
+        string? profile=null;
+        foreach(var handle in reader.GetAssemblyDefinition().GetCustomAttributes()){
+            var attribute=reader.GetCustomAttribute(handle);
+            if(attribute.Constructor.Kind!=HandleKind.MemberReference)continue;
+            var member=reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+            if(member.Parent.Kind!=HandleKind.TypeReference)continue;
+            var type=reader.GetTypeReference((TypeReferenceHandle)member.Parent);
+            if(reader.GetString(type.Name)!="AssemblyMetadataAttribute"||reader.GetString(type.Namespace)!="System.Reflection")continue;
+            var blob=reader.GetBlobReader(attribute.Value);if(blob.ReadUInt16()!=1)throw new InvalidDataException("Metadado universal inválido.");
+            if(blob.ReadSerializedString()=="DistributionProfile"){
+                if(profile!=null)throw new InvalidDataException("Perfil universal duplicado.");
+                profile=blob.ReadSerializedString();
+            }
+        }
+        if(profile!=Profile)throw new InvalidDataException("Esta atualização não preserva a ativação do produto universal. A instalação atual foi mantida.");
+    }
     internal static bool UsesCommonOnly(string app)
     {
         var license=InstallationLicense.Current;

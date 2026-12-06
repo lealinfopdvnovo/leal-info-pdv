@@ -54,6 +54,12 @@ internal static class UniversalTests
     package=memory.ToArray();
    }
    release=release with{Sha256=Convert.ToHexString(SHA256.HashData(package))};
+   var packagePath=Path.Combine(app,"update.zip");File.WriteAllBytes(packagePath,package);
+   UniversalDistribution.AssertUpdatePreservesActivation(packagePath);
+   Check(true,"actual universal core declares support for preserving email/serial activation across GLOBAL updates");
+   var incompatible=Path.Combine(app,"old-core.zip");
+   using(var zip=ZipFile.Open(incompatible,ZipArchiveMode.Create))zip.CreateEntryFromFile(typeof(JsonDocument).Assembly.Location,"LealInfoPDV.dll");
+   Reject(()=>UniversalDistribution.AssertUpdatePreservesActivation(incompatible),"update missing universal activation capability rejected before replacing installed files");
    var staged=await IndependentUpdater.StageAsync(release,"999100",Path.Combine(app,"stage"),(uri,token)=>Task.FromResult(package));
    Check(staged.Hashes.Count==3&&!Directory.Exists(Path.Combine(staged.Folder,"Extensions")),"actual installed GLOBAL files stage without creating or overwriting customer PET files");
    var pet=Path.Combine(app,"Extensions","PET");Directory.CreateDirectory(pet);var sentinel=Path.Combine(pet,"preserve.txt");File.WriteAllText(sentinel,"EXISTING PERSONALIZATION");
