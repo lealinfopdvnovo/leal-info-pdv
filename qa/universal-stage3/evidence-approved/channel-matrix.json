@@ -1,0 +1,23 @@
+[
+  {
+    "State": "Offline candidate only",
+    "Published": false,
+    "Client": "001",
+    "Source": "418f661d072658c82fde1876a5e90c9b4b04435b",
+    "BinarySha256": "bf4cac2ac1050ec272d04b4dffa507e37ec910a5c3f005e364affe0b8d491ffc",
+    "Pet": "1.3"
+  },
+  {
+    "Client": "003",
+    "Published": false,
+    "State": "Blocked: latest 10.468 distribution is monolithic; no approved independent PET available",
+    "Source": "db6e62da16f29de313ac23c41a15738f811ae227"
+  },
+  {
+    "Client": "005",
+    "Published": false,
+    "Pet": "1.22",
+    "State": "Blocked: approved QA PET 1.22 requires GLOBAL >=10.468 and <10.469; compatibility not extended without validation",
+    "Source": "2d575a5a023744b2ff7c2554f68c8b8ddf32c840"
+  }
+]
