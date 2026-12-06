@@ -49,7 +49,7 @@ internal static class PetFirstProvisioning
     static bool Alive(int pid,long started,string app)
     {
         try{using var p=Process.GetProcessById(pid);return !p.HasExited&&p.StartTime.ToUniversalTime().Ticks==started&&
-            (Fixture(app)||Path.GetFullPath(p.MainModule!.FileName!)==Path.Combine(Path.GetFullPath(app),"LealInfoPDV.exe"));}catch{return false;}
+            (Fixture(app)||Path.GetFullPath(p.MainModule!.FileName!).Equals(Path.Combine(Path.GetFullPath(app),"LealInfoPDV.exe"),StringComparison.OrdinalIgnoreCase));}catch{return false;}
     }
     static void Save(string path,State state)
     {
@@ -60,7 +60,9 @@ internal static class PetFirstProvisioning
     static State? ReadState(string app)
     {
         string path=Path.Combine(StateRoot(app),"journal.json");NoLink(path);
-        return File.Exists(path)?JsonSerializer.Deserialize<State>(File.ReadAllText(path))??throw new InvalidDataException("Diário PET inválido."):null;
+        if(!File.Exists(path))return null;
+        using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        return JsonSerializer.Deserialize<State>(file)??throw new InvalidDataException("Diário PET inválido.");
     }
     static void ValidateRequest(Request r,string app)
     {
@@ -152,9 +154,10 @@ internal static class PetFirstProvisioning
             var deadline=DateTime.UtcNow.AddSeconds(60);
             while(DateTime.UtcNow<deadline&&Alive(request.ParentPid,request.ParentStarted,app)){
                 try{
-                    using var proof=JsonDocument.Parse(File.ReadAllText(health));var p=proof.RootElement;
+                    NoLink(health);using var stream=new FileStream(health,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+                    using var proof=JsonDocument.Parse(stream);var p=proof.RootElement;
                     if(p.GetProperty("Nonce").GetString()==request.Nonce&&p.GetProperty("Identity").GetString()==request.Identity&&p.GetProperty("Version").GetString()==state.Version&&p.GetProperty("Pid").GetInt32()==request.ParentPid&&p.GetProperty("StartedTicks").GetInt64()==request.ParentStarted&&Hash(Path.Combine(target,"Pet.dll"))==state.ModuleHash&&Hash(Path.Combine(target,"manifest.json"))==state.ManifestHash){Save(Path.Combine(root,"journal.json"),state with{Phase="Committed"});return;}
-                }catch(JsonException){}catch(IOException){}
+                }catch(Exception ex)when(ex is JsonException or IOException or KeyNotFoundException or InvalidOperationException){}
                 await Task.Delay(100);
             }
             throw new InvalidOperationException("O PDV não confirmou o carregamento do primeiro PET. A instalação será recuperada antes da próxima abertura.");

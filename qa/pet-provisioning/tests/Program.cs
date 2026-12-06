@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
@@ -60,6 +61,12 @@ internal static class Program
    await PetFirstProvisioning.ApplyAsync(args[1],Request(),http,"10.469",point=>{if(point=="after-activate")Environment.Exit(73);});return;
   }
   byte[] fixture=File.ReadAllBytes(args[0]),original=File.ReadAllBytes(args[1]);byte[] good=Package(fixture);
+  var main=typeof(IPetExtension).Assembly.GetType("LealInfoPDV.Program",true)!.GetMethod("Main",BindingFlags.Static|BindingFlags.NonPublic)!;
+  var il=main.GetMethodBody()!.GetILAsByteArray()!;
+  var opcodes=typeof(OpCodes).GetFields(BindingFlags.Static|BindingFlags.Public).Where(f=>f.FieldType==typeof(OpCode)).Select(f=>(OpCode)f.GetValue(null)!).ToDictionary(o=>unchecked((ushort)o.Value));
+  var calls=new List<string>();
+  for(int index=0;index<il.Length;){ushort code=il[index++];if(code==0xfe)code=(ushort)(0xfe00|il[index++]);var op=opcodes[code];int size=op.OperandType switch{OperandType.InlineNone=>0,OperandType.ShortInlineI or OperandType.ShortInlineVar or OperandType.ShortInlineBrTarget=>1,OperandType.InlineVar=>2,OperandType.InlineI8 or OperandType.InlineR=>8,OperandType.InlineSwitch=>4+4*BitConverter.ToInt32(il,index),_=>4};if(op.OperandType==OperandType.InlineMethod){var method=main.Module.ResolveMethod(BitConverter.ToInt32(il,index))!;calls.Add(method.DeclaringType!.Name+"."+method.Name);}index+=size;}
+  Check(calls.IndexOf("InstallationLicense.EnsureActivated")<calls.IndexOf("PetFirstProvisioning.EnsurePresent")&&calls.IndexOf("FirstAccessSetup..ctor")<calls.IndexOf("PetFirstProvisioning.EnsurePresent")&&calls.IndexOf("PetFirstProvisioning.EnsurePresent")<calls.IndexOf("PetRuntime.Initialize")&&calls.IndexOf("PetRuntime.ReportReady")<calls.IndexOf("PetFirstProvisioning.ReportReady"),"compiled startup preserves activation and first-access flow before licensed PET loading and confirmation");
   var routes=new Transport(Feed(good),good);using var httpGood=new HttpClient(routes);
   await Reject(async()=>await PetFirstProvisioning.DownloadAsync(httpGood,"999","10.469",App("unlicensed")),"unactivated installation cannot request any PET");
   Check(routes.Requests.Count==0,"no requests made before verified activation");
