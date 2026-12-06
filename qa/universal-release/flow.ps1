@@ -2,10 +2,10 @@ $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Disposable Windows runner only'}
 $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV - FLUXO DESCARTAVEL'
 New-Item -ItemType Directory $app -Force|Out-Null
-Copy-Item flow-initial/* $app -Recurse -Force
+Copy-Item release-payload/* $app -Recurse -Force
 Copy-Item flow-seeder/LealInfoPDV.NetworkTests.dll $app
 Set-Content "$app/QA-ISOLATED" 'Disposable runner flow fixture only'
-$fixture=Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json'
+$fixture=Join-Path $env:RUNNER_TEMP 'owner-activation-private.json'
 & dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" seed $fixture
 if($LASTEXITCODE -ne 0){throw 'Fixture activation failed'}
 $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path "$app/LealInfoPDV.dll").Path))
@@ -44,8 +44,8 @@ try{
  if($recovered.Phase -ne 'Recovered'){throw 'Recovery journal not completed'}
  foreach($n in $protected.Keys){if((Get-FileHash "$app/$n").Hash -ne $protected[$n]){throw 'Recovery changed approved files'}}
  if((Get-FileHash $canary).Hash -ne $canaryHash){throw 'Existing backup changed'}
- @{Passed=$true;ActualApplicationRestart=$true;ActualWorkerCommit=$true;Version='10.470';SyntheticSigningKeyInDisposableBuildOnly=$true;ShippedOriginalKeyUnchanged=$true;LicensePreserved=$true;RestoredDataPreserved=$true;CustomerPetRequired=$false;HardInterruptionRecovered=$true;BackupBytesPreserved=$true;RemoteChannelTested=$false;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/update-flow.json
- Write-Output 'PASS actual universal application update, restart, activation retention and hard-interruption recovery with isolated test key'
+ @{Passed=$true;ActualApplicationRestart=$true;ActualWorkerCommit=$true;Version='10.470';ActualOwnerLicenseReadOnly=$true;ShippedOriginalKeyUnchanged=$true;LicensePreserved=$true;RestoredDataPreserved=$true;CustomerPetRequired=$false;HardInterruptionRecovered=$true;BackupBytesPreserved=$true;RemoteChannelTested=$false;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/update-flow.json
+ Write-Output 'PASS actual universal application update, restart, activation retention and hard-interruption recovery with original seller key'
 }finally{
  foreach($p in @(Get-Process LealInfoPDV -ErrorAction SilentlyContinue|Where-Object {$_.Path -eq $exe})){if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
  $initial.Dispose();$process.Dispose()

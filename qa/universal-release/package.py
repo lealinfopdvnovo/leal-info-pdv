@@ -3,6 +3,7 @@ import json,hashlib
 root=Path('release-payload')
 assert not (root/'Extensions').exists()
 assert not (root/'.qa-test-only').exists()
+(root/'universal.profile').write_text('universal-v1')
 for p in root.rglob('*'):
  if not p.is_file():continue
  assert p.suffix.lower() not in {'.db','.license','.key','.protected','.identity','.pfx','.pem'},str(p)

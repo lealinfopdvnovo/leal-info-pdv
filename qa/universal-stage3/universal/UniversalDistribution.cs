@@ -41,10 +41,17 @@ internal static class UniversalDistribution
     {
         var license=InstallationLicense.Current;
         if(license is null || !InstallationLicense.IsActivated(license) || !license.Active ||
-           license.ExpiresUtc<=DateTimeOffset.UtcNow || license.DistributionProfile!=Profile ||
+           license.ExpiresUtc<=DateTimeOffset.UtcNow ||
+           (license.DistributionProfile!=null&&license.DistributionProfile!=Profile) ||
            license.ActivationBinding!=EmailSerialActivation.BindingMode ||
            !ClientUpdateIdentity.IsValidClientCode(license.ClientCode) ||
            !ClientPolicy.Default.IsActive(license.ClientCode))return false;
+        // The setup identifies the universal PRODUCT, without rewriting older signed licences.
+        if(license.DistributionProfile==null){
+            string marker=Path.Combine(app,"universal.profile");
+            if(!File.Exists(marker)||(File.GetAttributes(marker)&FileAttributes.ReparsePoint)!=0||
+               new FileInfo(marker).Length>128||File.ReadAllText(marker).Trim()!=Profile)return false;
+        }
         // An existing accessory, even incomplete, stays under the original loader/protections.
         string pet=Path.Combine(app,"Extensions","PET");
         if(Directory.Exists(pet)||File.Exists(pet))return false;

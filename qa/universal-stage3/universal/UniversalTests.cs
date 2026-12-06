@@ -36,6 +36,9 @@ internal static class UniversalTests
     Check(UniversalDistribution.UsesCommonOnly(app),"signed universal entitlement supported for "+plan);
    }
    Bind(null,identity:"001");Check(!UniversalDistribution.UsesCommonOnly(app),"legacy Loja licence remains on original PET path");
+   File.WriteAllText(Path.Combine(app,"universal.profile"),UniversalDistribution.Profile);
+   Check(UniversalDistribution.UsesCommonOnly(app),"clean universal setup accepts existing signed email/serial licence without reissuing or editing it");
+   File.Delete(Path.Combine(app,"universal.profile"));
    try{Bind(UniversalDistribution.Profile,active:false);throw new Exception("Inactive licence accepted");}
    catch(NetworkAccessException){Check(true,"inactive universal entitlement rejected by existing activation gate");}
    Bind(UniversalDistribution.Profile,identity:"004");Check(!UniversalDistribution.UsesCommonOnly(app),"retired identity remains blocked");

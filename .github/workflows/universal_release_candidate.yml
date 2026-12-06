@@ -39,18 +39,16 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Perfil universal reprovado'}
           python fixes/qa/universal-release/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
-      - name: Conferir payload e reutilizar instalador normal ja aprovado
-        env: {GH_TOKEN: '${{ github.token }}'}
+      - name: Compilar instalador normal com compatibilidade de licencas ja emitidas
         shell: pwsh
         run: |
           dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o release-payload -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'Build universal reprovado'}
           python fixes/qa/universal-release/package.py
           if($LASTEXITCODE -ne 0){throw 'Payload universal reprovado'}
-          gh api repos/lealinfopdvnovo/leal-info-pdv/actions/artifacts/15994978574/zip > approved-normal.zip
-          if($LASTEXITCODE -ne 0){throw 'Instalador aprovado indisponivel'}
-          if((Get-FileHash approved-normal.zip).Hash.ToLowerInvariant() -ne '59a2863d5b581e59b666db59c3b096f98fcba840701283f7627d045854d71e13'){throw 'ZIP aprovado alterado'}
-          Expand-Archive approved-normal.zip release-output
+          $iscc='C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
+          & $iscc fixes/qa/universal-release/setup.iss
+          if($LASTEXITCODE -ne 0){throw 'Compilacao do instalador reprovada'}
       - name: Instalar EXE real, conferir integridade e preservar reinstalacao
         shell: pwsh
         run: |
@@ -69,14 +67,21 @@ jobs:
           dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" --universal (Join-Path $PWD 'release-evidence') (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
           if($LASTEXITCODE -ne 0){throw 'Licenca e atualizacao universais reprovadas'}
           Get-FileHash release-output/Leal_Info_PDV_Setup_Universal.exe | Select-Object Algorithm,Hash | ConvertTo-Json | Set-Content release-evidence/installer-sha256.json
-      - name: Validar atualizacao real, reinicio e recuperacao com chave de teste isolada
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Ler somente a licenca ja autorizada sem emitir ou modificar dados
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
         shell: pwsh
         run: |
-          $fixture=Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json'
-          python fixes/qa/universal-release/prepare_flow.py $fixture
-          if($LASTEXITCODE -ne 0){throw 'Fixture de fluxo reprovada'}
-          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o flow-initial -p:UseSharedCompilation=false
-          if($LASTEXITCODE -ne 0){throw 'Build de fluxo inicial reprovado'}
+          pip install requests google-auth
+          if($LASTEXITCODE -ne 0){throw 'Dependencias de leitura indisponiveis'}
+          python fixes/qa/email-license/owner-validation/fetch_owner_activation.py
+          if($LASTEXITCODE -ne 0){throw 'Leitura protegida da licenca indisponivel'}
+      - name: Validar atualizacao real, reinicio e recuperacao com assinatura original
+        shell: pwsh
+        run: |
           dotnet build fixes/qa/universal-release/FlowSeeder.csproj -c Release -o flow-seeder -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'Seeder sintetico reprovado'}
           python -c "from pathlib import Path; p=Path('candidate/LealInfoPDV.csproj'); p.write_text(p.read_text(encoding='utf-8-sig').replace('10.469','10.470'),encoding='utf-8'); p=Path('candidate/UpdateManager.cs'); p.write_text(p.read_text(encoding='utf-8-sig').replace('10.469','10.470'),encoding='utf-8')"
@@ -84,6 +89,10 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Build de fluxo atualizado reprovado'}
           ./fixes/qa/universal-release/flow.ps1
           if($LASTEXITCODE -ne 0){throw 'Atualizacao e recuperacao reais reprovadas'}
+      - name: Limpar entrada privada de homologacao
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP 'owner-activation-private.json') -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
