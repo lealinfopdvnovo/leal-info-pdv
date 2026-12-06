@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 root=Path('candidate')
 p=root/'RestoreEngine.cs';s=p.read_text(encoding='utf-8-sig')
 a='public string RestorePrepared(string staged, CancellationToken token = default)';assert s.count(a)==1
@@ -10,10 +11,10 @@ s=s.replace(a,'write.CommandText = "DELETE FROM settings WHERE $full=0 OR key=\'
 s=s.replace('// Keep current installation settings, including identity and SMTP. Financial\n        // tables are restored exclusively from the selected backup.','// First access restores business settings from the backup, preserving only\n        // the current licensed update identity. Existing maintenance keeps its policy.')
 p.write_text(s,encoding='utf-8')
 p=root/'DatabaseBackupService.cs';s=p.read_text(encoding='utf-8-sig')
-a='RestoreAsync(string selectedPath, CancellationToken cancellationToken = default)';assert s.count(a)==1
-s=s.replace(a,'RestoreAsync(string selectedPath, CancellationToken cancellationToken = default, bool restoreBusinessSettings = false)')
-a='RestorePrepared(selectedPath, cancellationToken)';assert s.count(a)==1
-s=s.replace(a,'RestorePrepared(selectedPath, cancellationToken, restoreBusinessSettings)');p.write_text(s,encoding='utf-8')
+m=re.findall(r'(public static (?:async )?Task RestoreAsync\([^)]*)\)',s);assert len(m)==1
+s=s.replace(m[0]+')',m[0]+', bool restoreBusinessSettings = false)',1)
+m=re.findall(r'RestorePrepared\(([^)]*)\)',s);assert len(m)==1
+s=s.replace('RestorePrepared('+m[0]+')','RestorePrepared('+m[0]+', restoreBusinessSettings)',1);p.write_text(s,encoding='utf-8')
 p=root/'FirstAccessSetup.cs';s=p.read_text(encoding='utf-8-sig')
 a='if (Auth.UserCount() != 0)';assert s.count(a)==1
 s=s.replace(a,'if (Auth.UserCount() != 0 && !CanRecoverIncompleteCompany())')
