@@ -11,6 +11,9 @@ namespace LealInfoPDV;
 internal static class UniversalDistribution
 {
     internal const string Profile="universal-v1";
+    internal static bool SupportsLegacyCommonFeed(JsonElement feed)=>
+        UsesCommonOnly(AppContext.BaseDirectory)&&!feed.TryGetProperty("SchemaVersion",out _)&&
+        feed.TryGetProperty("Component",out var component)&&component.ValueKind==JsonValueKind.String&&component.GetString()=="GLOBAL";
     internal static void AssertUpdatePreservesActivation(string package)
     {
         if(!UsesCommonOnly(AppContext.BaseDirectory))return;

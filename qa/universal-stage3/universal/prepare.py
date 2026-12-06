@@ -25,6 +25,8 @@ marker='    internal static void Initialize(string identity){';assert s.count(ma
 s=s.replace(marker,marker+'\n        if(UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))return;')
 p.write_text(s,encoding='utf-8')
 p=root/'ComponentUpdateCenter.cs';s=p.read_text(encoding='utf-8-sig')
+marker='if(!d.TryGetProperty("SchemaVersion",out var schema)||schema.GetInt32()!=2)throw';assert s.count(marker)==1
+s=s.replace(marker,'if((!d.TryGetProperty("SchemaVersion",out var schema)||schema.GetInt32()!=2)&&!(kind==ComponentKind.GLOBAL&&UniversalDistribution.SupportsLegacyCommonFeed(d)))throw')
 marker='var pet=ClientUpdateIdentity.IsValidClientCode(identity)?';assert s.count(marker)==1
 s=s.replace(marker,'var pet=!UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory)&&ClientUpdateIdentity.IsValidClientCode(identity)?')
 start=s.index('  using var installedManifest=');end=s.index('  var selection=IndependentUpdater.Plan',start)

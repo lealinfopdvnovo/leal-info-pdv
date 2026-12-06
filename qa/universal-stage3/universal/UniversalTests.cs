@@ -48,6 +48,15 @@ internal static class UniversalTests
    var release=new Release(ComponentKind.GLOBAL,"10.470",null,new string('0',64),"https://github.com/lealinfopdvnovo/leal-info-pdv-updates/releases/download/v10.470-qa/universal.zip");
    var planResult=IndependentUpdater.Plan(installed,release,null);
    Check(planResult.Available.Count==1&&planResult.Available[0].Component==ComponentKind.GLOBAL&&planResult.Errors.Count==0,"universal updater selects common channel without requiring a customer manifest");
+   using(var http=new HttpClient{Timeout=TimeSpan.FromSeconds(20)}){
+    using var response=await http.GetAsync("https://raw.githubusercontent.com/lealinfopdvnovo/leal-info-pdv-updates/main/version.json");response.EnsureSuccessStatusCode();
+    using var document=JsonDocument.Parse(await response.Content.ReadAsStringAsync());var common=document.RootElement;
+    Check(UniversalDistribution.SupportsLegacyCommonFeed(common),"actual public GLOBAL feed is readable by universal product without requiring customer feeds");
+    var actual=new Release(ComponentKind.GLOBAL,common.GetProperty("Version").GetString()!,null,common.GetProperty("Sha256").GetString()!,common.GetProperty("PackageUrl").GetString()!,PetApiVersion:common.GetProperty("PetApiVersion").GetInt32());
+    var selection=IndependentUpdater.Plan(installed,actual,null);
+    Check(selection.Errors.Count==0&&selection.Available.Count==0,"actual older GLOBAL feed never downgrades the new universal installation");
+   }
+   using(var wrong=JsonDocument.Parse("{\"Component\":\"PET\"}"))Check(!UniversalDistribution.SupportsLegacyCommonFeed(wrong.RootElement),"legacy customer PET feeds cannot use the universal common-feed adapter");
    Reject(()=>UniversalDistribution.Installed("001","10.469",app),"new buyer cannot select another customer's identity");
    byte[] package;
    using(var memory=new MemoryStream()){
