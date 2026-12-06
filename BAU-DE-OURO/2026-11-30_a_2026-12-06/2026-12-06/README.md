@@ -1,3 +1,5 @@
 # 2026-12-06
 
-Pasta reservada. Nenhuma atividade deste dia futuro é declarada. Registrar pedidos, ações, testes, publicações e pendências somente com evidência acessível.
+- [Etapa 3 — instalador universal de homologação: Windows e backup aprovados; canais pendentes](./ETAPA3-SETUP-UNIVERSAL-WINDOWS.md).
+
+Registro limitado ao histórico e às evidências acessíveis. Nenhuma publicação comercial ou em produção.

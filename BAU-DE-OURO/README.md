@@ -65,3 +65,7 @@ Continuidade do transbordo Loja, planejamento Apps Clientes e homologação iFoo
 ## Salão MJ — APK e projeto completo
 
 [Localização permanente e versão entregue](./2026-11-30_a_2026-12-06/2026-11-30/SALAO-MJ-LOCALIZACAO-APK-E-FONTE.md).
+
+## Instalador universal — homologação Windows
+
+- [Etapa 3: EXE instalado, backup recuperado e pendências dos canais](./2026-11-30_a_2026-12-06/2026-12-06/ETAPA3-SETUP-UNIVERSAL-WINDOWS.md).
