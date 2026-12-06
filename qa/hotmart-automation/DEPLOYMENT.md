@@ -18,6 +18,7 @@ Gmail não fornece chave de idempotência. Não se declara envio exatamente uma 
 
 - 30 testes locais de núcleo, HTTP real em localhost, composição MIME, protocolo OAuth/API simulado e descriptografia compatível com o navegador. Gmail foi substituído por transporte de teste; zero mensagens reais.
 - 2 testes com o emulador REAL do Firestore: concorrência de 10 webhooks da mesma compra, transação atômica de cliente/licença/ativação, preservação dos cadastros existentes e arquivados, retomada por outro adaptador e quarentena após lease expirado. Projeto de teste obrigatório `demo-leal-hotmart37`, apenas localhost; nenhum acesso ao projeto real.
+- 1 teste do processo real de arranque: sobe sem credenciais, responde healthz como não pronto e recusa compra até o instalador validado.
 - Compatibilidade da assinatura JavaScript com classes reais do PDV em Windows já validada na execução 47596660356. Alterações posteriores do serviço não modificam o envelope nem as fontes operacionais do PDV.
 
 ## Pendências indispensáveis para implantação

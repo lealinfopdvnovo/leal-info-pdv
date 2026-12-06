@@ -52,6 +52,8 @@ jobs:
       - name: Instalar dependencias fixadas do servico candidato
         working-directory: qa/hotmart-automation
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Testar arranque real sem credenciais e bloqueio de release
+        run: node --test qa/hotmart-automation/runtime.test.mjs
       - name: Testar transacoes reais no emulador sem acesso a producao
         working-directory: qa/hotmart-automation
         run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-leal-hotmart37 --config firebase-emulator.json 'node --test persistent-store.test.mjs'

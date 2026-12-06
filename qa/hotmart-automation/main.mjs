@@ -26,5 +26,5 @@ if(config.releaseValidated===true){
     store=new FirestoreStore(db);
   }catch{console.error('Fulfillment configuration not ready; no orders will be accepted.');signer=mail=store=undefined;}
 }
-startServer({config,store,signer,mail},{port:Number(process.env.PORT||8080)});
-console.log('Hotmart service started; no credentials or customer data are logged.');
+const server=startServer({config,store,signer,mail},{port:Number(process.env.PORT||8080)});
+server.once('listening',()=>console.log('Hotmart service started; no credentials or customer data are logged.'));
