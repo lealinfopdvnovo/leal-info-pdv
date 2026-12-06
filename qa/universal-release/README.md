@@ -1,3 +1,9 @@
+> **Revisão atual: R2.** Corrige a entrada indevida no provisionamento PET relatada na primeira abertura. Instala em `Program Files/LEAL INFO PDV UNIVERSAL`, usa perfil de dados próprio `LocalAppData/LealInfoPDV-Universal` e mantém o programa, o banco e a licença anteriores. O atalho correto é **LEAL INFO PDV UNIVERSAL**. A identificação do produto também está no binário; ausência do arquivo auxiliar não o transforma em cliente PET. Licença de hardware antiga não pode pular a ativação por e-mail/serial.
+>
+> [Windows R2 47674761727 — SUCCESS](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/47674761727), código `544caa42cd0a88b0823ba4d39c82a6738e052e51`. ZIP SHA-256 `660b3ffe7e26f560dcfdb0d379a28ba564f12e87dad9a37bb89b8367b1d476fb`; EXE SHA-256 `4b29d21f85b3315979a520ca9e71af6feea94c79a34a3290e06e0545b1df646a`. [Download atualizado, revisão 1](https://chatgpt.com/library?file_id=libfile_b1b5c70f546c8191bc12976bac45bb82&account_id=personal). Contém `Leal_Info_PDV_Setup_Universal_R2.exe`.
+>
+> O ensaio confirmou abertura com perfil antigo presente, preservação dos arquivos antigos, reparo seguro do produto universal, proteção de PET/edição desconhecida, licença real, restauração SQLite, atualização local/reinício e recuperação externa. Resultados atuais em `evidence-r2/`; os registros abaixo referem-se também à primeira revisão e mantêm seu contexto histórico. Nada foi publicado nos feeds de produção.
+
 # Instalador universal LEAL INFO PDV — projeto 37
 
 Produto limpo para novos compradores, sem dependência dos PETs de Loja, Casa, Gelamaq ou Angra Vidros. As migrações desses clientes são trabalhos separados e não são pré-requisitos deste instalador.
