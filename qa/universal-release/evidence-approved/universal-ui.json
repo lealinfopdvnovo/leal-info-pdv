@@ -1,0 +1,19 @@
+{
+  "Passed": true,
+  "Checks": [
+    "universal assembly has no embedded customer presentation or Casa bundle",
+    "activation form displays only email and serial inputs",
+    "existing first-access form retains new registration and backup recovery",
+    "new-registration button exits the first-access wizard successfully",
+    "installed universal starts without a customer database",
+    "fresh database has no preconfigured customer or administrator",
+    "existing first-access recovery restores an actual SQLite backup through installed core",
+    "selected backup remains byte-for-byte intact",
+    "new administrator can log in after backup recovery",
+    "second login succeeds after logout at authentication layer"
+  ],
+  "BackupRestoreExecuted": true,
+  "RealActivationRepeated": false,
+  "FullLoginAnimationTested": false,
+  "CommercialReady": false
+}

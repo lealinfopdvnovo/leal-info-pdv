@@ -1,0 +1,15 @@
+{
+  "RestoredDataPreserved": true,
+  "CustomerPetRequired": false,
+  "HardInterruptionRecovered": true,
+  "ActualWorkerCommit": true,
+  "LicensePreserved": true,
+  "ActualApplicationRestart": true,
+  "ActualOwnerLicenseReadOnly": true,
+  "ProductionPublished": false,
+  "Version": "10.470",
+  "Passed": true,
+  "ShippedOriginalKeyUnchanged": true,
+  "RemoteChannelTested": false,
+  "BackupBytesPreserved": true
+}
