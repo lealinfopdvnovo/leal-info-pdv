@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Drawing.Imaging;
 using System.Text.Json;
 using LealInfoPDV;
+using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
 
 internal static class Probe
 {
@@ -29,6 +31,28 @@ internal static class Probe
    controls.OfType<Button>().Single(b=>b.Text=="NOVO CADASTRO").PerformClick();Application.DoEvents();
    Check(f.DialogResult==DialogResult.OK,"new-registration button exits the first-access wizard successfully");
   }
-  File.WriteAllText(Path.Combine(args[0],"universal-ui.json"),JsonSerializer.Serialize(new{Passed=true,Checks,BackupRestoreExecuted=false,RealActivationRepeated=false,CommercialReady=false},new JsonSerializerOptions{WriteIndented=true}));
+  QaIsolation.Initialize();
+  Check(!File.Exists(Database.DbPath),"installed universal starts without a customer database");
+  Database.Initialize();
+  Check(Auth.UserCount()==0,"fresh database has no preconfigured customer or administrator");
+  var backup=Path.Combine(Path.GetTempPath(),"universal-restore-"+Guid.NewGuid().ToString("N")+".db");
+  using(var current=new SqliteConnection(Database.ConnectionString))using(var copy=new SqliteConnection($"Data Source={backup};Pooling=False")){
+   current.Open();copy.Open();current.BackupDatabase(copy);
+   using var sql=copy.CreateCommand();sql.CommandText="INSERT INTO products(id,name,price) VALUES(987654,'PRODUTO QA RESTAURADO',25.50);";sql.ExecuteNonQuery();
+  }
+  var before=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(backup)));
+  SqliteConnection.ClearAllPools();
+  Task.Run(()=>FirstAccessSetup.RestoreLocalBackupAsync(backup)).GetAwaiter().GetResult();
+  using(var check=new SqliteConnection(Database.ConnectionString)){
+   check.Open();using var sql=check.CreateCommand();sql.CommandText="SELECT name FROM products WHERE id=987654";
+   Check(Convert.ToString(sql.ExecuteScalar())=="PRODUTO QA RESTAURADO","existing first-access recovery restores an actual SQLite backup through installed core");
+  }
+  Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(backup)))==before,"selected backup remains byte-for-byte intact");
+  Auth.CreateUser("ADMINISTRADOR QA","qa-universal","temporary-qa-only","ADMINISTRADOR","qa@example.com","");
+  Check(Auth.Login("qa-universal","temporary-qa-only")!=null,"new administrator can log in after backup recovery");
+  Auth.Logout();
+  Check(Auth.Login("qa-universal","temporary-qa-only")!=null,"second login succeeds after logout at authentication layer");
+  File.Delete(backup);
+  File.WriteAllText(Path.Combine(args[0],"universal-ui.json"),JsonSerializer.Serialize(new{Passed=true,Checks,BackupRestoreExecuted=true,RealActivationRepeated=false,FullLoginAnimationTested=false,CommercialReady=false},new JsonSerializerOptions{WriteIndented=true}));
  }
 }

@@ -27,3 +27,5 @@ if((Get-FileHash $exe).Hash -ne $exeHash -or [Convert]::ToHexString([IO.File]::R
 foreach($r in @((Join-Path $env:LOCALAPPDATA 'LEAL INFO PDV'),(Join-Path $env:ProgramFiles 'LEAL INFO PDV'))){if(Test-Path $r){throw 'Operational path was touched'}}
 @{Passed=$true;CleanInstallation=$true;InstalledFilesMatch=$true;InstalledExecutableStarted=$true;DataIsolation=$true;ReinstallationRefused=$true;BackupBytesPreserved=$true;ProductionModified=$false;RealChannelsApproved=$false;CommercialReady=$false}|ConvertTo-Json|Set-Content evidence/setup-smoke.json
 Write-Output 'PASS Windows clean installation, installed startup, integrity and refusal of destructive reinstallation'
+# The rejected second installer intentionally returns nonzero; all assertions above passed.
+$global:LASTEXITCODE=0
