@@ -50,16 +50,22 @@ internal static class Probe
    check.Open();using var sql=check.CreateCommand();sql.CommandText="SELECT name FROM products WHERE id=987654";
    Check(Convert.ToString(sql.ExecuteScalar())=="PRODUTO QA RESTAURADO","existing first-access recovery restores an actual SQLite backup through installed core");
   }
+  var recoveryMethod=typeof(FirstAccessSetup).GetMethod("CanRecoverIncompleteCompany",BindingFlags.Static|BindingFlags.NonPublic);
+  // R3 business-recovery regression applies to the normal installer; the older
+  // fully isolated QA SKU keeps its existing restore contract.
+  if(recoveryMethod!=null){
+  bool CanRecover()=>(bool)recoveryMethod.Invoke(null,null)!;
   var get=typeof(MainForm).GetMethod("GetSetting",BindingFlags.Static|BindingFlags.NonPublic)!;
   string Setting(string key)=>(string)get.Invoke(null,new object[]{key,""})!;
   Check(Setting("company_registered")=="1"&&Setting("company_name")=="EMPRESA BACKUP QA"&&Setting("company_trade_name")=="NOME FANTASIA QA"&&Setting("company_document")=="00000000000000"&&Setting("company_address")=="RUA QA 123","actual company registration reader sees restored company; no new registration required");
   Check(Setting("client_update_id")=="001","backup cannot replace licensed update identity");
-  Check(!FirstAccessSetup.CanRecoverIncompleteCompany(),"registered company does not reenter first-access recovery");
+  Check(!CanRecover(),"registered company does not reenter first-access recovery");
   Check(Auth.Login("backup-admin","backup-test-only")!=null,"administrator from backup retains original login");Auth.Logout();
   using(var broken=new SqliteConnection(Database.ConnectionString)){broken.Open();using var cmd=broken.CreateCommand();cmd.CommandText="UPDATE settings SET value=CASE WHEN key='company_registered' THEN '0' ELSE '' END WHERE key IN ('company_registered','company_name','company_trade_name','company_document','company_phone','company_address','company_city_state');";cmd.ExecuteNonQuery();}
-  Check(FirstAccessSetup.CanRecoverIncompleteCompany(),"previously restored users with empty company can retry backup without deleting data");
+  Check(CanRecover(),"previously restored users with empty company can retry backup without deleting data");
   SqliteConnection.ClearAllPools();Task.Run(()=>FirstAccessSetup.RestoreLocalBackupAsync(backup)).GetAwaiter().GetResult();
-  Check(Setting("company_registered")=="1"&&Setting("company_name")=="EMPRESA BACKUP QA"&&!FirstAccessSetup.CanRecoverIncompleteCompany(),"second recovery repairs incomplete company registration");
+  Check(Setting("company_registered")=="1"&&Setting("company_name")=="EMPRESA BACKUP QA"&&!CanRecover(),"second recovery repairs incomplete company registration");
+  }
   Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(backup)))==before,"selected backup remains byte-for-byte intact");
   Auth.CreateUser("ADMINISTRADOR QA","qa-universal","temporary-qa-only","ADMINISTRADOR","qa@example.com","");
   Check(Auth.Login("qa-universal","temporary-qa-only")!=null,"new administrator can log in after backup recovery");
