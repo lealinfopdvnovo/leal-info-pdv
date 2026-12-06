@@ -1,4 +1,4 @@
-import {walletClients,setWalletArchived} from "./client-wallet.mjs";
+import {walletClients,setWalletArchived} from "./client-wallet.mjs?v=376520ac8305";
 import {bindingMode, normalizeEmail, normalizeSerial, newSerial, fingerprint} from "./activation-model.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
