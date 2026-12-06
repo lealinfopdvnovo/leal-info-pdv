@@ -12,5 +12,6 @@
   "sellerContact": "lealinfopdvnovo@gmail.com",
   "releaseValidated": false,
   "downloadUrl": null,
-  "allowedDownloadHosts": []
+  "allowedDownloadHosts": [],
+  "distributionProfile": "universal-v1"
 }

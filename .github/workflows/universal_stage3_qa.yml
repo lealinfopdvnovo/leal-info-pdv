@@ -32,15 +32,11 @@ jobs:
         run: |
           python fixes/qa/pet-provisioning/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Preparacao da candidata reprovada'}
-      - uses: actions/checkout@v4
-        with: {path: angra, ref: 2d575a5a023744b2ff7c2554f68c8b8ddf32c840}
-      - name: Preservar PET Loja aprovado e preparar canais offline
+      - name: Preparar somente produto universal, sem canais de clientes existentes
         shell: pwsh
         run: |
-          dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -p:UseSharedCompilation=false
-          if($LASTEXITCODE -ne 0){throw 'PET original reprovado'}
-          ./fixes/qa/universal-stage3/channels.ps1
-          if($LASTEXITCODE -ne 0){throw 'Canais offline reprovados'}
+          python fixes/qa/universal-stage3/universal/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Perfil universal reprovado'}
           python fixes/qa/universal-stage3/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
       - name: Compilar universal sem personalizacoes e preparar setup QA
@@ -68,6 +64,9 @@ jobs:
           Copy-Item ui-probe/LealInfoPDV.NetworkTests.dll $app
           dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" (Join-Path $PWD 'evidence')
           if($LASTEXITCODE -ne 0){throw 'Telas ou recursos universais reprovados'}
+          node fixes/qa/hotmart-automation/make-compatibility-fixture.mjs (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
+          dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" --universal (Join-Path $PWD 'evidence') (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
+          if($LASTEXITCODE -ne 0){throw 'Licenca e atualizacao universais reprovadas'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,7 +76,3 @@ jobs:
         with:
           name: etapa3-setup-universal-HOMOLOGACAO-NAO-COMERCIAL
           path: setup-output/*.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: etapa3-canais-offline-NAO-PUBLICADOS
-          path: qa-channels/

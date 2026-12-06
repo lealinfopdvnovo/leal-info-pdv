@@ -10,7 +10,7 @@ internal static class Probe
  static readonly List<string> Checks=new();
  static void Check(bool b,string text){if(!b)throw new Exception(text);Checks.Add(text);Console.WriteLine("PASS "+text);}
  static IEnumerable<Control> All(Control root){yield return root;foreach(Control c in root.Controls)foreach(var v in All(c))yield return v;}
- [STAThread] static int Main(string[] args){try{Run(args);return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
+ [STAThread] static int Main(string[] args){try{if(args[0]=="--universal")UniversalTests.Run(args[1],args[2]).GetAwaiter().GetResult();else Run(args);return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
  static void Run(string[] args){
   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new Exception("Windows runner only");
   Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);

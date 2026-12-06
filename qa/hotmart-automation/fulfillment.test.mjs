@@ -48,3 +48,5 @@ test('mail retry reuses same serial and durable provider key',async()=>{const s=
 test('plain SMTP without durable deduplication is refused',async()=>{const s=new MemoryTransactionFixture(),r=await receive(event(),config.hottok,config,s,signer);await assert.rejects(deliver(r.id,config,s,{send:()=>assert.fail()}),{code:'mail_idempotency_not_supported'});});
 
  test('commercial single-computer offer preserves existing network envelope',()=>{const o=approvedOrder(event(),config.hottok,config);assert.throws(()=>signLicense(o,identityFor(o),{clientCode:'101',revision:1},pair.privateKey,pair.publicKey,{...config,computerLimit:1}),{code:'existing_network_contract_required'});});
+
+test("new sale signs universal product entitlement without a customer PET dependency",()=>{const o=approvedOrder(event(),config.hottok,config);assert.equal(signer(o,identityFor(o),{clientCode:"101",revision:1}).terms.DistributionProfile,"universal-v1");});

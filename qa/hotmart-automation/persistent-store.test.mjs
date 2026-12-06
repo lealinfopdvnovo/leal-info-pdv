@@ -20,6 +20,7 @@ test('real Firestore emulator transactions preserve clients and survive adapter 
  const results=await Promise.all(Array.from({length:10},()=>receive(event('SYNTHETIC_DURABLE_1'),config.hottok,config,store,signer)));
  assert.equal(results.filter(r=>!r.duplicate).length,1);
  const order=(await db.doc('hotmartOrders/'+results[0].id).get()).data();assert.equal(order.clientCode,'006');
+ assert.equal((await db.doc('clients/006').get()).data().distributionProfile,'universal-v1');assert.equal((await db.doc('clients/006').get()).data().petProvisioning,'not_required');
  assert.deepEqual((await db.doc('clients/001').get()).data(),before);assert.equal((await db.doc('clients/005').get()).data().walletArchived,true);
  assert.equal((await db.doc('activationKeys/'+order.fingerprint).get()).data().signedLicense,order.signedLicense);
  assert.equal((await db.doc('clients/006').collection('licenses').get()).size,1);

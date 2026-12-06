@@ -35,7 +35,7 @@ export class FirestoreStore {
             plan:record.terms.Plan,billingMode:'unico',expiresLocalDate:'',active:true,
             additionalTerminals:0,sellerContact:record.terms.SellerContact,document:'',
             publishedActivationId:record.fingerprint,lastRevision:record.terms.Revision,
-            source:'hotmart',fulfillmentId:record.id,petProvisioning:'pending',createdAt:stamp,updatedAt:stamp
+            source:'hotmart',fulfillmentId:record.id,distributionProfile:record.terms.DistributionProfile,petProvisioning:'not_required',createdAt:stamp,updatedAt:stamp
           });
           raw.create(allocation.ref.collection('licenses').doc(String(record.terms.Revision)),{
             revision:record.terms.Revision,signedLicense:record.signedLicense,terms:record.terms,generatedAt:stamp

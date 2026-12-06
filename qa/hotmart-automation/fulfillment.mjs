@@ -58,6 +58,7 @@ export function signLicense(order, identity, allocation, privateKey, originalPub
   const terms = {
     ServerSerial: 'EMAIL1-' + identity.fingerprint,
     ActivationBinding:'email-serial-v1', LicensedEmail:order.email,
+    DistributionProfile:'universal-v1',
     ComputerLimit:config.computerLimit, BillingMode:'unico', ExpiresUtc:null,
     SellerContact:config.sellerContact, Revision:allocation.revision, LicenseId:randomUUID(),
     Plan:config.plan, ClientCode:allocation.clientCode, Active:true, AdditionalTerminals:0
