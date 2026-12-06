@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initializeApp,deleteApp} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+import {generateKeyPairSync} from 'node:crypto';
+import {FirestoreStore} from './firestore-store.mjs';
+import {receive,signLicense} from './fulfillment.mjs';
+if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||''))throw Error('Emulator-only test: real cloud access prohibited');
+const app=initializeApp({projectId:'demo-leal-hotmart37'}),db=getFirestore(app),store=new FirestoreStore(db);
+const config={hottok:'synthetic-emulator-token',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid'};
+const keys=generateKeyPairSync('rsa',{modulusLength:2048});
+const publicKey=keys.publicKey.export({format:'pem',type:'spki'});
+const signer=(o,i,a)=>signLicense(o,i,a,keys.privateKey,publicKey,config);
+const event=txn=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:'buyer@example.invalid'},purchase:{transaction:txn,status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:300},payment:{type:'PIX',installments_number:1}}}});
+test('real Firestore emulator transactions preserve clients and survive adapter restart',async()=>{
+ await db.doc('system/clientCounter').set({lastIssued:4});
+ await db.doc('clients/001').set({sequence:1,name:'SYNTHETIC EXISTING',lastRevision:55});
+ await db.doc('clients/005').set({sequence:5,name:'SYNTHETIC ARCHIVED',walletArchived:true});
+ const before=(await db.doc('clients/001').get()).data();
+ const results=await Promise.all(Array.from({length:10},()=>receive(event('SYNTHETIC_DURABLE_1'),config.hottok,config,store,signer)));
+ assert.equal(results.filter(r=>!r.duplicate).length,1);
+ const order=(await db.doc('hotmartOrders/'+results[0].id).get()).data();assert.equal(order.clientCode,'006');
+ assert.deepEqual((await db.doc('clients/001').get()).data(),before);assert.equal((await db.doc('clients/005').get()).data().walletArchived,true);
+ assert.equal((await db.doc('activationKeys/'+order.fingerprint).get()).data().signedLicense,order.signedLicense);
+ assert.equal((await db.doc('clients/006').collection('licenses').get()).size,1);
+ const restarted=new FirestoreStore(db),lease=await restarted.claimOutbox(order.id);assert(lease);
+ assert.equal(await store.claimOutbox(order.id),null);
+ await restarted.releaseOutbox(order.id,lease.lease,{uncertain:true});assert.equal(await new FirestoreStore(db).claimOutbox(order.id),null);
+ const duplicate=await receive(event('SYNTHETIC_DURABLE_1'),config.hottok,config,restarted,signer);assert.equal(duplicate.duplicate,true);
+ assert.equal((await db.collection('clients').get()).size,3);
+});
+test('expired send lease is quarantined rather than retried after crash',async()=>{
+ let now=1000;const s=new FirestoreStore(db,{clock:()=>now,leaseMs:10});
+ const r=await receive(event('SYNTHETIC_DURABLE_2'),config.hottok,config,s,signer);assert(await s.claimOutbox(r.id));now+=11;
+ assert.equal(await s.claimOutbox(r.id),null);assert.equal((await db.doc('hotmartOrders/'+r.id).get()).data().status,'delivery_uncertain');
+});
+test.after(async()=>{await db.terminate();await deleteApp(app);});

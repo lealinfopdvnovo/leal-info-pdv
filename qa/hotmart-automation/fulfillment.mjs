@@ -104,13 +104,15 @@ export async function deliver(id, config, store, mail) {
   if (!leased) return {sent:false};
   try {
     const message = deliveryMessage(leased,config);
-    if (mail.supportsDurableIdempotency !== true) fail('mail_idempotency_not_supported');
+    const durable = mail.supportsDurableIdempotency === true;
+    const quarantined = mail.deliverySemantics === 'at-most-once' && store.supportsAmbiguityQuarantine === true;
+    if (!durable && !quarantined) fail('mail_idempotency_not_supported');
     const receipt = await mail.send(message,{idempotencyKey:leased.mailIdempotencyKey});
     if (!receipt?.id) fail('mail_receipt_missing');
     await store.markDelivered(id,leased.lease,receipt.id);
     return {sent:true};
   } catch (error) {
-    await store.releaseOutbox(id,leased.lease);
+    await store.releaseOutbox(id,leased.lease,{uncertain:mail.supportsDurableIdempotency!==true && error.definitelyNotSent!==true});
     throw error; // Endpoint wrapper must log only error codes, never order bodies or secrets.
   }
 }
