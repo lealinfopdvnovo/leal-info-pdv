@@ -18,7 +18,21 @@ $canary=Join-Path $app 'backup-preservado.db';Set-Content $canary 'SYNTHETIC BAC
 $exe=Join-Path $app 'LealInfoPDV.exe';$initial=Start-Process $exe -PassThru
 $nonce=[Guid]::NewGuid().ToString('N');$started=$initial.StartTime.ToUniversalTime().Ticks
 function Q([string]$s){return '"'+$s.Replace('"','\"')+'"'}
-function CloseFixture($p){$end=(Get-Date).AddSeconds(30);do{if($p.HasExited){return};$p.Refresh();$null=$p.CloseMainWindow();Start-Sleep -Milliseconds 200}while((Get-Date) -lt $end);throw 'Fixture did not close cleanly'}
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class UniversalFlowWindows {
+ delegate bool EnumProc(IntPtr window,IntPtr state);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr state);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,uint message,IntPtr wParam,IntPtr lParam);
+ public static void CloseOwnedWindows(int pid){
+  EnumWindows((window,state)=>{GetWindowThreadProcessId(window,out var owner);if(owner==pid&&IsWindowVisible(window))PostMessage(window,0x10,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);
+ }
+}
+'@
+function CloseFixture($p){$end=(Get-Date).AddSeconds(30);do{if($p.HasExited){return};[UniversalFlowWindows]::CloseOwnedWindows($p.Id);Start-Sleep -Milliseconds 200}while((Get-Date) -lt $end);throw 'Fixture did not close cleanly'}
 $params=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Q $worker),'-Mode','PrepareApply','-App',(Q $app),'-Package',(Q $package),'-Sha256',$hash,'-Version','10.470','-PreviousPid',$initial.Id,'-PreviousStarted',$started,'-Nonce',$nonce)
 $process=Start-Process powershell.exe -ArgumentList $params -PassThru
 try{
