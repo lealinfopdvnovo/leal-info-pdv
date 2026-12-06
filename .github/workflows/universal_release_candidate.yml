@@ -66,7 +66,7 @@ jobs:
           node fixes/qa/hotmart-automation/make-compatibility-fixture.mjs (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
           dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" --universal (Join-Path $PWD 'release-evidence') (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
           if($LASTEXITCODE -ne 0){throw 'Licenca e atualizacao universais reprovadas'}
-          Get-FileHash release-output/Leal_Info_PDV_Setup_Universal.exe | Select-Object Algorithm,Hash | ConvertTo-Json | Set-Content release-evidence/installer-sha256.json
+          Get-FileHash release-output/Leal_Info_PDV_Setup_Universal_R2.exe | Select-Object Algorithm,Hash | ConvertTo-Json | Set-Content release-evidence/installer-sha256.json
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
@@ -100,5 +100,5 @@ jobs:
           path: release-evidence/
       - uses: actions/upload-artifact@v4
         with:
-          name: Leal_Info_PDV_Setup_Universal
+          name: Leal_Info_PDV_Setup_Universal_R2
           path: release-output/*.exe

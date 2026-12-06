@@ -1,9 +1,16 @@
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Disposable Windows runner required'}
 $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV'
-$data=Join-Path $env:LOCALAPPDATA 'LEAL INFO PDV'
+$data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV-Universal'
 if((Test-Path $app) -or (Test-Path $data)){throw 'Runner is not clean'}
-$setup=(Resolve-Path release-output/Leal_Info_PDV_Setup_Universal.exe).Path
+$legacy=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
+if(Test-Path $legacy){throw 'Legacy profile fixture needs clean runner'}
+New-Item -ItemType Directory $legacy -Force|Out-Null
+Set-Content (Join-Path $legacy 'network.license') 'SYNTHETIC OLD LICENSE - DO NOT IMPORT'
+Set-Content (Join-Path $legacy 'lealinfo.db') 'SYNTHETIC OLD DATA - DO NOT MODIFY'
+$legacyHashes=@{};foreach($n in @('network.license','lealinfo.db')){$legacyHashes[$n]=(Get-FileHash (Join-Path $legacy $n)).Hash}
+
+$setup=(Resolve-Path release-output/Leal_Info_PDV_Setup_Universal_R2.exe).Path
 $p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
 if(!$p.WaitForExit(120000) -or $p.ExitCode -ne 0){throw 'Normal clean installation failed'}
 $hashes=Get-Content release-evidence/payload-hashes.json -Raw|ConvertFrom-Json -AsHashtable
@@ -19,8 +26,20 @@ try{
 $sentinel=Join-Path $app 'backup-preservar.db';[IO.File]::WriteAllText($sentinel,'SYNTHETIC BACKUP - PRESERVE')
 $before=(Get-FileHash $sentinel).Hash;$core=(Get-FileHash $exe).Hash
 $p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
-if(!$p.WaitForExit(30000) -or $p.ExitCode -eq 0){throw 'Existing installation was not protected'}
+if(!$p.WaitForExit(30000) -or $p.ExitCode -ne 0){throw 'Recognized universal installation could not be repaired'}
 if((Get-FileHash $sentinel).Hash -ne $before -or (Get-FileHash $exe).Hash -ne $core){throw 'Reinstallation changed existing files'}
-@{Passed=$true;NormalDirectory=$true;NoQaIsolation=$true;CleanInstall=$true;HashesMatch=$true;ActualExeActivationWindow=$true;ExistingInstallRefused=$true;BackupBytesPreserved=$true;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/install.json
+New-Item -ItemType Directory "$app/Extensions/PET" -Force|Out-Null
+Set-Content "$app/Extensions/PET/preserve.txt" 'SYNTHETIC PERSONALIZATION - PRESERVE'
+$petHash=(Get-FileHash "$app/Extensions/PET/preserve.txt").Hash
+$p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
+if(!$p.WaitForExit(30000) -or $p.ExitCode -eq 0){throw 'Existing PET must block setup repair'}
+if((Get-FileHash "$app/Extensions/PET/preserve.txt").Hash -ne $petHash){throw 'Existing PET changed'}
+Remove-Item "$app/Extensions" -Recurse -Force
+Move-Item "$app/universal.profile" "$app/universal.profile.test-preserved"
+$p=Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru
+if(!$p.WaitForExit(30000) -or $p.ExitCode -eq 0){throw 'Unrecognized installation must be preserved'}
+Move-Item "$app/universal.profile.test-preserved" "$app/universal.profile"
+foreach($n in $legacyHashes.Keys){if((Get-FileHash (Join-Path $legacy $n)).Hash -ne $legacyHashes[$n]){throw 'Legacy data or licence was changed'}}
+@{LegacyProfileIgnoredAndPreserved=$true;Passed=$true;Revision='R2';NormalDirectory=$true;NoQaIsolation=$true;CleanInstall=$true;HashesMatch=$true;ActualExeActivationWindow=$true;UniversalRepairSucceeded=$true;ExistingPetProtected=$true;UnrecognizedInstallationProtected=$true;BackupBytesPreserved=$true;ProductionPublished=$false}|ConvertTo-Json|Set-Content release-evidence/install.json
 $global:LASTEXITCODE=0
-Write-Output 'PASS normal Windows installer, actual EXE activation screen and preservation of existing installation'
+Write-Output 'PASS R2 clean installation and safe repair of universal product; PET, unrecognized edition and data preserved'

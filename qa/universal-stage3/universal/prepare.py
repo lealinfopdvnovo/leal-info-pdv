@@ -1,6 +1,6 @@
 """Universal sale path only. No existing customer source/profile/feed is changed."""
 from pathlib import Path
-import shutil,xml.etree.ElementTree as ET
+import shutil,re,xml.etree.ElementTree as ET
 root=Path('candidate')
 shutil.copyfile('fixes/qa/universal-stage3/universal/UniversalDistribution.cs',root/'UniversalDistribution.cs')
 project=root/'LealInfoPDV.csproj';tree=ET.parse(project)
@@ -18,11 +18,17 @@ s=s.replace(marker,'''        if(terms.DistributionProfile!=null &&
 p.write_text(s,encoding='utf-8')
 p=root/'PetFirstProvisioning.cs';s=p.read_text(encoding='utf-8-sig')
 marker='    internal static void EnsurePresent()\n    {';assert s.count(marker)==1
-s=s.replace(marker,marker+'\n        if(UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))return;')
+s=s.replace(marker,marker+'\n        if(UniversalDistribution.IsUniversalProduct(AppContext.BaseDirectory)){UniversalDistribution.RequireUniversalReady(AppContext.BaseDirectory);return;}\n        if(UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))return;')
 p.write_text(s,encoding='utf-8')
 p=root/'PetRuntime.cs';s=p.read_text(encoding='utf-8-sig')
 marker='    internal static void Initialize(string identity){';assert s.count(marker)==1
-s=s.replace(marker,marker+'\n        if(UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))return;')
+s=s.replace(marker,marker+'''\n        if(UniversalDistribution.IsUniversalProduct(AppContext.BaseDirectory)){
+            UniversalDistribution.RequireUniversalReady(AppContext.BaseDirectory);
+            string folder=Path.Combine(AppContext.BaseDirectory,"Extensions","PET");
+            if(File.Exists(folder))throw new InvalidDataException("Caminho de personalização inválido; arquivo existente preservado.");
+            Load(folder,identity);return; // Existing PET is validated; no first-PET download in the universal product.
+        }
+        if(UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))return;''')
 p.write_text(s,encoding='utf-8')
 p=root/'ComponentUpdateCenter.cs';s=p.read_text(encoding='utf-8-sig')
 marker='if(!d.TryGetProperty("SchemaVersion",out var schema)||schema.GetInt32()!=2)throw';assert s.count(marker)==1
@@ -39,5 +45,23 @@ marker='        using(var compatibility=JsonDocument.Parse(File.ReadAllText(Path
 s=s.replace(marker,'        if(!UniversalDistribution.UsesCommonOnly(AppContext.BaseDirectory))\n'+marker)
 marker='        if(channel != "GLOBAL")';assert s.count(marker)==1
 s=s.replace(marker,'        UniversalDistribution.AssertUpdatePreservesActivation(package);\n'+marker)
+p.write_text(s,encoding='utf-8')
+p=root/'Licensing/InstallationLicense.cs';s=p.read_text(encoding='utf-8-sig')
+marker='if(IsActivated(Current!))';assert s.count(marker)==1
+s=s.replace(marker,'if(IsActivated(Current!)&&!UniversalDistribution.RequiresEmailActivation(Current,AppContext.BaseDirectory))')
+p.write_text(s,encoding='utf-8')
+p=root/'Database.cs';s=p.read_text(encoding='utf-8-sig')
+marker='Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LealInfoPDV")';assert s.count(marker)==1
+s=s.replace(marker,'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), UniversalDistribution.IsUniversalProduct(AppContext.BaseDirectory)?"LealInfoPDV-Universal":"LealInfoPDV")')
+p.write_text(s,encoding='utf-8')
+# New product profiles must not inherit or overwrite old customer theme files.
+pattern=re.compile(r'("LEAL INFO CONECTADO"\s*,\s*)"PDV"')
+for p in root.rglob('*.cs'):
+ if any(v in p.parts for v in ['bin','obj','qa','tools','realtime','extensions']):continue
+ s=p.read_text(encoding='utf-8-sig');new=pattern.sub(r'\1(global::LealInfoPDV.UniversalDistribution.IsUniversalProduct(AppContext.BaseDirectory)?"PDV-UNIVERSAL":"PDV")',s)
+ if new!=s:p.write_text(new,encoding='utf-8')
+p=root/'FirstAccessSetup.cs';s=p.read_text(encoding='utf-8-sig')
+marker='            Title = "Selecionar o backup do LEAL INFO PDV",';assert s.count(marker)==1
+s=s.replace(marker,marker+'\n            InitialDirectory = Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LealInfoPDV","Backups"))?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LealInfoPDV","Backups"):Database.BackupFolder,')
 p.write_text(s,encoding='utf-8')
 print('PASS universal sale uses signed product entitlement; no existing customer PET or channel is required or overwritten')

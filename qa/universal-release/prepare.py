@@ -2,6 +2,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET,json,subprocess,hashlib
 root=Path('candidate')
 tree=ET.parse(root/'LealInfoPDV.csproj')
+items=ET.SubElement(tree.getroot(),'ItemGroup')
+ET.SubElement(items,'AssemblyMetadata',Include='InstallerProduct',Value='universal-v1')
+tree.write(root/'LealInfoPDV.csproj',encoding='utf-8',xml_declaration=True)
 for item in tree.iter('EmbeddedResource'):
  value=' '.join(item.attrib.values()).lower()
  assert not any(s in value for s in ['loja','casa','gemini','preservedpresentation','pet.']),value

@@ -11,8 +11,8 @@ internal static class UniversalTests
  static readonly List<string> Checks=new();
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);Checks.Add(message);Console.WriteLine("PASS "+message);}
  static void Reject(Action action,string message){try{action();}catch(InvalidDataException){Check(true,message);return;}throw new Exception(message);}
- static string Bind(string? profile,string plan="standard",string identity="999100",bool active=true){
-  using var key=RSA.Create(2048);var terms=new LicenseTerms("EMAIL1-"+new string('a',64),2,"unico",null,"",1,"SYNTHETIC-UNIVERSAL",plan,identity,active,0){ActivationBinding=EmailSerialActivation.BindingMode,LicensedEmail="qa@example.invalid",DistributionProfile=profile};
+ static string Bind(string? profile,string plan="standard",string identity="999100",bool active=true,bool hardware=false){
+  using var key=RSA.Create(2048);var terms=new LicenseTerms(hardware?"LI-SYNTHETIC-HARDWARE":"EMAIL1-"+new string('a',64),2,"unico",null,"",1,"SYNTHETIC-UNIVERSAL",plan,identity,active,0){ActivationBinding=hardware?null:EmailSerialActivation.BindingMode,LicensedEmail=hardware?null:"qa@example.invalid",DistributionProfile=profile};
   var bytes=JsonSerializer.SerializeToUtf8Bytes(terms);
   var signed=JsonSerializer.Serialize(new SignedLicense(Convert.ToBase64String(bytes),Convert.ToBase64String(key.SignData(bytes,HashAlgorithmName.SHA256,RSASignaturePadding.Pss))));
   InstallationLicense.AcceptServer(signed,terms.ServerSerial,key.ExportSubjectPublicKeyInfoPem());return signed;
@@ -38,12 +38,24 @@ internal static class UniversalTests
    Bind(null,identity:"001");Check(!UniversalDistribution.UsesCommonOnly(app),"legacy Loja licence remains on original PET path");
    File.WriteAllText(Path.Combine(app,"universal.profile"),UniversalDistribution.Profile);
    Check(UniversalDistribution.UsesCommonOnly(app),"clean universal setup accepts existing signed email/serial licence without reissuing or editing it");
+   Bind(null,identity:"001",hardware:true);
+   Check(UniversalDistribution.RequiresEmailActivation(InstallationLicense.Current,app),"cached legacy hardware licence cannot skip email/serial activation in universal setup");
+   Reject(()=>UniversalDistribution.RequireUniversalReady(app),"cached hardware licence cannot reach first-PET download in universal product");
    File.Delete(Path.Combine(app,"universal.profile"));
    try{Bind(UniversalDistribution.Profile,active:false);throw new Exception("Inactive licence accepted");}
    catch(NetworkAccessException){Check(true,"inactive universal entitlement rejected by existing activation gate");}
    Bind(UniversalDistribution.Profile,identity:"004");Check(!UniversalDistribution.UsesCommonOnly(app),"retired identity remains blocked");
    Reject(()=>Bind("unrecognized-profile"),"unknown signed distribution profile refused");
    Bind(UniversalDistribution.Profile);
+   var host=AppContext.BaseDirectory;var productMarker=Path.Combine(host,"universal.profile");
+   if(typeof(UniversalDistribution).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute),false).Cast<System.Reflection.AssemblyMetadataAttribute>().Any(a=>a.Key=="InstallerProduct"&&a.Value==UniversalDistribution.Profile)){
+    var markerBackup=productMarker+".test-preserved";File.Move(productMarker,markerBackup);
+    try{
+     Check(UniversalDistribution.UsesCommonOnly(host),"R2 product remains universal even when installation marker is missing");
+     PetFirstProvisioning.EnsurePresent();PetRuntime.Initialize("999100");
+     Check(PetRuntime.CurrentVersion is null,"actual R2 startup does not request or load a customer PET when marker is missing");
+    }finally{File.Move(markerBackup,productMarker);}
+   }
    var installed=UniversalDistribution.Installed("999100","10.469",app);
    var release=new Release(ComponentKind.GLOBAL,"10.470",null,new string('0',64),"https://github.com/lealinfopdvnovo/leal-info-pdv-updates/releases/download/v10.470-qa/universal.zip");
    var planResult=IndependentUpdater.Plan(installed,release,null);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.IO.Compression;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Reflection;
 using LealInfo.Components;
 using LealInfoPDV.Licensing;
 
@@ -11,6 +12,26 @@ namespace LealInfoPDV;
 internal static class UniversalDistribution
 {
     internal const string Profile="universal-v1";
+    internal static bool IsUniversalProduct(string app)
+    {
+        string marker=Path.Combine(app,"universal.profile");
+        if(File.Exists(marker)&&(File.GetAttributes(marker)&FileAttributes.ReparsePoint)==0&&
+           new FileInfo(marker).Length<=128&&File.ReadAllText(marker).Trim()==Profile)return true;
+        return Path.GetFullPath(app).TrimEnd(Path.DirectorySeparatorChar).Equals(
+            Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)&&
+            typeof(UniversalDistribution).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .Any(a=>a.Key=="InstallerProduct"&&a.Value==Profile);
+    }
+    internal static bool RequiresEmailActivation(LealInfoPDV.Network.LicenseTerms? license,string app)=>
+        IsUniversalProduct(app)&&license?.ActivationBinding!=EmailSerialActivation.BindingMode;
+    internal static void RequireUniversalReady(string app)
+    {
+        if(!IsUniversalProduct(app))return;
+        var license=InstallationLicense.Current;
+        if(license is null||!InstallationLicense.IsActivated(license)||RequiresEmailActivation(license,app)||license.ExpiresUtc<=DateTimeOffset.UtcNow)
+            throw new InvalidDataException("Ative o produto universal com o e-mail e o serial da licença. Seus cadastros e backups foram preservados.");
+        if(!ClientPolicy.Default.IsActive(license.ClientCode))throw new InvalidDataException("Licença inativa para este produto.");
+    }
     internal static bool SupportsLegacyCommonFeed(JsonElement feed)=>
         UsesCommonOnly(AppContext.BaseDirectory)&&!feed.TryGetProperty("SchemaVersion",out _)&&
         feed.TryGetProperty("Component",out var component)&&component.ValueKind==JsonValueKind.String&&component.GetString()=="GLOBAL";
@@ -50,11 +71,7 @@ internal static class UniversalDistribution
            !ClientUpdateIdentity.IsValidClientCode(license.ClientCode) ||
            !ClientPolicy.Default.IsActive(license.ClientCode))return false;
         // The setup identifies the universal PRODUCT, without rewriting older signed licences.
-        if(license.DistributionProfile==null){
-            string marker=Path.Combine(app,"universal.profile");
-            if(!File.Exists(marker)||(File.GetAttributes(marker)&FileAttributes.ReparsePoint)!=0||
-               new FileInfo(marker).Length>128||File.ReadAllText(marker).Trim()!=Profile)return false;
-        }
+        if(license.DistributionProfile==null&&!IsUniversalProduct(app))return false;
         // An existing accessory, even incomplete, stays under the original loader/protections.
         string pet=Path.Combine(app,"Extensions","PET");
         if(Directory.Exists(pet)||File.Exists(pet))return false;
