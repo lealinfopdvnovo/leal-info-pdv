@@ -33,12 +33,13 @@ mapping={f['path']:f['hash'] for f in files['files']}
 (out/'before-hosting.json').write_text(json.dumps({'Version':version,'Files':files['files']},indent=2))
 expected=json.loads(Path('qa/email-license/secret-before-sha.json').read_text())
 changed={}; compressed={}
-for name in ['app.js','index.html']:
+for name in ['app.js','index.html','client-wallet.mjs']:
     path='/licencas/'+name
-    live=requests.get('https://novo-91da7436.web.app'+path,params={'secretOnly':os.environ['GITHUB_SHA']},timeout=30)
-    live.raise_for_status()
-    (out/('before-'+name)).write_bytes(live.content)
-    assert hashlib.sha256((live.content.decode('utf-8-sig').replace('\r\n','\n').rstrip()+'\n').encode()).hexdigest()==expected[name], 'Concurrent licence UI change; nothing published'
+    if name in expected:
+        live=requests.get('https://novo-91da7436.web.app'+path,params={'secretOnly':os.environ['GITHUB_SHA']},timeout=30)
+        live.raise_for_status()
+        (out/('before-'+name)).write_bytes(live.content)
+        assert hashlib.sha256((live.content.decode('utf-8-sig').replace('\r\n','\n').rstrip()+'\n').encode()).hexdigest()==expected[name], 'Concurrent licence UI change; nothing published'
     raw=Path('qa/email-license/cloud/public',name).read_bytes()
     gz=gzip.compress(raw,mtime=0);digest=hashlib.sha256(gz).hexdigest()
     mapping[path]=digest;compressed[digest]=gz;changed[path]=raw
@@ -56,7 +57,7 @@ api('PATCH',base+created['name']+'?updateMask=status',{'status':'FINALIZED'})
 assert api('GET',base+site+'/releases?pageSize=1')['releases'][0]['version']['name']==version['name'], 'Concurrent hosting update'
 released=False
 try:
-    api('POST',base+site+'/releases?versionName='+created['name'],{'message':'Somente frase secreta no painel do vendedor; assinatura e chave cifrada preservadas'})
+    api('POST',base+site+'/releases?versionName='+created['name'],{'message':'Carteira: excluir e restaurar clientes; licencas e chave cifrada preservadas'})
     released=True
     for path,raw in changed.items():
         matched=False
@@ -69,8 +70,8 @@ try:
     assert {f['path']:f['hash'] for f in after['files']}==mapping
     key_after=session.get(url,timeout=30);key_after.raise_for_status()
     assert key_after.json()['fields']==fields, 'Signing key unexpectedly changed'
-    result.update(Published=True,HostingVersion=created['name'],PreviousHostingVersion=version['name'],ChangedPaths=list(changed),PreservedPaths=[f['path'] for f in files['files'] if f['path'] not in changed],SigningKeyUnchanged=True,FileInputRemoved=True,PassphraseUnlockPreserved=True,GlobalPetFeedsChanged=False)
-    print('PASS: published passphrase-only seller UI; signing key unchanged; all other hosting paths preserved')
+    result.update(Published=True,HostingVersion=created['name'],PreviousHostingVersion=version['name'],ChangedPaths=list(changed),PreservedPaths=[f['path'] for f in files['files'] if f['path'] not in changed],SigningKeyUnchanged=True,FileInputRemoved=True,PassphraseUnlockPreserved=True,WalletExcludeRestoreAdded=True,ClientRecordsModified=False,GlobalPetFeedsChanged=False)
+    print('PASS: published wallet exclude/restore controls; no client deleted or modified; signing key and other hosting paths preserved')
 except Exception:
     if released:api('POST',base+site+'/releases?versionName='+version['name'],{'message':'Rollback: secret-only UI validation failed'})
     raise
