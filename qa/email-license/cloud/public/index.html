@@ -38,13 +38,11 @@
       </div>
 
       <section class="card key-card">
-        <div class="section-heading"><div><p class="eyebrow">ASSINATURA DIGITAL</p><h3>Chave do vendedor</h3></div><span id="key-state" class="pill">Não configurada</span></div>
-        <p class="muted">A chave privada é criptografada neste navegador antes de ir para o Firestore. Ela não é enviada em texto aberto.</p>
+        <div class="section-heading"><div><p class="eyebrow">EMISSÃO DE LICENÇAS</p><h3>Liberar emissão</h3></div><span id="key-state" class="pill">Bloqueada</span></div>
+        <p class="muted">Informe sua frase secreta para liberar a emissão de licenças neste navegador. Você não precisa selecionar nenhum arquivo.</p>
         <div class="key-actions">
-          <label class="file-label">Importar chave privada (.pem)<input id="private-key-file" type="file" accept=".pem,.key,text/plain"></label>
-          <label>Frase secreta<input id="key-passphrase" type="password" autocomplete="new-password" minlength="12" placeholder="Use uma frase longa e exclusiva"></label>
-          <button id="save-key" class="secondary" type="button">PROTEGER CHAVE NA NUVEM</button>
-          <button id="unlock-key" class="secondary" type="button" hidden>DESBLOQUEAR NESTE NAVEGADOR</button>
+          <label>Frase secreta<input id="key-passphrase" type="password" autocomplete="current-password" minlength="12" placeholder="Digite sua frase secreta"></label>
+          <button id="unlock-key" class="secondary" type="button" hidden>LIBERAR EMISSÃO</button>
         </div>
       </section>
 

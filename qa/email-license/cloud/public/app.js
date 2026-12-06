@@ -279,20 +279,12 @@ function refreshKeyLock() {
   keyLockTimer = setTimeout(() => {
     privateKey = null;
     $("issue-license").disabled = true;
-    $("key-state").textContent = "Bloqueada por inatividade";
+    $("key-state").textContent = "Emissão bloqueada por inatividade";
     $("key-state").classList.remove("ready");
     message("A chave foi bloqueada após 15 minutos sem atividade. Digite a frase secreta para desbloquear novamente.");
   }, 15 * 60 * 1000);
 }
 for (const eventName of ["pointerdown", "keydown"]) document.addEventListener(eventName, refreshKeyLock, { passive:true });
-async function encryptPrivateKey(pem, passphrase) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(pem));
-  return { version: 1, cipher: bytesToBase64(new Uint8Array(cipher)), salt: bytesToBase64(salt), iv: bytesToBase64(iv), iterations: 600000, updatedAt: serverTimestamp() };
-}
 async function decryptPrivateKey(record, passphrase) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: base64ToBytes(record.salt), iterations: record.iterations, hash: "SHA-256" }, material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
@@ -301,40 +293,24 @@ async function decryptPrivateKey(record, passphrase) {
 }
 async function loadKeyState() {
   const snap = await getDoc(doc(db, "system", "signingKey"));
-  const ready = snap.exists();
-  $("key-state").textContent = ready ? "Protegida na nuvem" : "Não configurada";
-  $("key-state").classList.toggle("ready", ready);
+  const ready = snap.exists() && !!snap.data().cipher && !!snap.data().salt && !!snap.data().iv;
+  $("key-state").textContent = ready ? "Bloqueada" : "Configuração de emissão pendente";
+  $("key-state").classList.remove("ready");
   $("unlock-key").hidden = !ready;
 }
-$("save-key").addEventListener("click", async () => {
-  try {
-    const file = $("private-key-file").files[0];
-    const passphrase = $("key-passphrase").value;
-    if (!file) throw new Error("Selecione a chave privada original do vendedor (.pem).");
-    if (passphrase.length < 12) throw new Error("Use uma frase secreta com pelo menos 12 caracteres.");
-    const pem = await file.text();
-    privateKey = await checkKey(pem);
-    await setDoc(doc(db, "system", "signingKey"), await encryptPrivateKey(pem, passphrase));
-    $("key-state").textContent = "Protegida e desbloqueada"; $("key-state").classList.add("ready");
-    $("unlock-key").hidden = false; $("issue-license").disabled = !$("client-code").value;
-    $("key-passphrase").value = "";
-    refreshKeyLock();
-    message("Chave protegida e sincronizada. Guarde bem a frase secreta; ela será necessária nos outros computadores.", true);
-  } catch (error) { privateKey = null; message(explainError(error)); }
-});
 $("unlock-key").addEventListener("click", async () => {
   try {
     const passphrase = $("key-passphrase").value;
-    if (passphrase.length < 12) throw new Error("Digite a frase secreta usada para proteger a chave.");
+    if (passphrase.length < 12) throw new Error("Digite sua frase secreta.");
     const snap = await getDoc(doc(db, "system", "signingKey"));
-    if (!snap.exists()) throw new Error("A chave protegida ainda não foi configurada.");
+    if (!snap.exists()) throw new Error("Configuração de emissão não encontrada. As licenças existentes foram preservadas. Contate o suporte.");
     privateKey = await checkKey(await decryptPrivateKey(snap.data(), passphrase));
     $("key-passphrase").value = "";
-    $("key-state").textContent = "Desbloqueada neste navegador"; $("key-state").classList.add("ready");
+    $("key-state").textContent = "Emissão liberada"; $("key-state").classList.add("ready");
     $("issue-license").disabled = !$("client-code").value;
     refreshKeyLock();
-    message("Chave desbloqueada neste navegador. Ela será esquecida ao sair da conta.", true);
-  } catch (error) { privateKey = null; message(error?.name === "OperationError" ? "Frase secreta incorreta ou chave criptografada inválida." : explainError(error)); }
+    message("Emissão liberada neste navegador. Ao sair da conta ou após 15 minutos de inatividade, a emissão será bloqueada novamente.", true);
+  } catch (error) { privateKey = null; message(error?.name === "OperationError" ? "Frase secreta incorreta ou configuração de emissão inválida." : explainError(error)); }
 });
 
 function utcExpiry(localDate) {
@@ -352,7 +328,7 @@ function downloadLink(container, fileName, content, mime, label) {
 }
 $("issue-license").addEventListener("click", async () => {
   try {
-    if (!privateKey) throw new Error("Desbloqueie primeiro a chave do vendedor.");
+    if (!privateKey) throw new Error("Digite sua frase secreta e clique em LIBERAR EMISSÃO.");
     let data = readClientForm();
     if (!data.code) { await saveClient(new Event("submit", { cancelable:true })); data = readClientForm(); }
     if (!data.code || !clients.some(c => c.code === data.code)) throw new Error("Salve o cadastro do cliente antes de gerar a licença.");
