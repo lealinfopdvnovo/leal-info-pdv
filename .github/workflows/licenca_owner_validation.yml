@@ -1,0 +1,50 @@
+name: Etapa 1 - validar licenca real em Windows isolado
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/email-license/owner-validation/**','.github/workflows/licenca_owner_validation.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  real-owner-licence:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+          sparse-checkout: Network/SellerPublicKey.cs
+          sparse-checkout-cone-mode: false
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - run: pip install requests google-auth
+      - name: Ler somente a ativacao autorizada sem expor credenciais
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+        run: python fixes/qa/email-license/owner-validation/fetch_owner_activation.py
+      - name: Verificar assinatura e ativacao reais com os fontes do produto
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory owner-evidence -Force|Out-Null
+          Copy-Item baseline/Network/SellerPublicKey.cs fixes/qa/email-license/owner-validation/SellerPublicKey.cs
+          dotnet run --project fixes/qa/email-license/owner-validation/OwnerActivationProbe.csproj -c Release -- (Join-Path $env:RUNNER_TEMP 'owner-activation-private.json') (Join-Path $PWD 'owner-evidence/real-owner-validation.json')
+          if($LASTEXITCODE -ne 0){throw 'Licenca real nao passou na validacao isolada'}
+      - name: Remover entrada privada temporaria
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP 'owner-activation-private.json') -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: etapa1-licenca-real-validacao-windows
+          path: owner-evidence/

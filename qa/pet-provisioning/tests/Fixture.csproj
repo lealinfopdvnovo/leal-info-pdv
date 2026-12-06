@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AssemblyName>LealInfoPDV.Pet.Qa999</AssemblyName></PropertyGroup>
+ <ItemGroup><Compile Include="Fixture.cs"/><ProjectReference Include="../../../../candidate/LealInfoPDV.csproj"/><AssemblyMetadata Include="PetIdentity" Value="999"/><AssemblyMetadata Include="PetVersion" Value="1.0"/></ItemGroup>
+</Project>

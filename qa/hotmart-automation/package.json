@@ -1,0 +1,8 @@
+{
+ "name":"leal-pdv-hotmart37-candidate",
+ "private":true,
+ "type":"module",
+ "engines":{"node":">=22"},
+ "scripts":{"start":"node main.mjs","test":"node --test fulfillment.test.mjs service.test.mjs"},
+ "dependencies":{"firebase-admin":"^13.0.0"}
+}

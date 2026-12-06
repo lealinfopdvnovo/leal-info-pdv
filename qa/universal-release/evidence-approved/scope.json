@@ -1,0 +1,8 @@
+{
+  "ExistingClientDependencies": false,
+  "QaIsolationInShippedBinary": false,
+  "ProductionFeedsModified": false,
+  "RealCommercialActivationIssued": false,
+  "OriginalSellerPublicKeyPreserved": true,
+  "PublicKeySourceSha256": "8d39911c0d74125f4504701b5497c23f4b4b529d513d44691dfa964acae29fad"
+}

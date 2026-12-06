@@ -1,0 +1,16 @@
+{
+  "ExistingPetProtected": true,
+  "Passed": true,
+  "CleanInstall": true,
+  "NoQaIsolation": true,
+  "LegacyApplicationPreserved": true,
+  "NormalDirectory": true,
+  "UnrecognizedInstallationProtected": true,
+  "HashesMatch": true,
+  "ProductionPublished": false,
+  "LegacyProfileIgnoredAndPreserved": true,
+  "Revision": "R2",
+  "UniversalRepairSucceeded": true,
+  "BackupBytesPreserved": true,
+  "ActualExeActivationWindow": true
+}

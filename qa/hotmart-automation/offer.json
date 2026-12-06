@@ -1,0 +1,17 @@
+{
+  "productId": 9163231,
+  "offerCode": "1sgkszfo",
+  "plan": "standard",
+  "billingMode": "unico",
+  "priceCents": 30000,
+  "currency": "BRL",
+  "commercialComputers": 1,
+  "networkPolicy": "preserve-existing-pdv-network-contract",
+  "computerLimit": 2,
+  "additionalTerminals": 0,
+  "sellerContact": "lealinfopdvnovo@gmail.com",
+  "releaseValidated": false,
+  "downloadUrl": null,
+  "allowedDownloadHosts": [],
+  "distributionProfile": "universal-v1"
+}

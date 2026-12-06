@@ -1,0 +1,104 @@
+name: Setup universal - pacote normal e testes Windows
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/universal-release/**','qa/universal-stage3/universal/**','.github/workflows/universal_release_candidate.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Reutilizar receita 37 e integrar primeiro provisionamento sem publicacao
+        shell: pwsh
+        run: |
+          python fixes/qa/pet-provisioning/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Preparacao da candidata reprovada'}
+      - name: Preparar somente produto universal, sem canais de clientes existentes
+        shell: pwsh
+        run: |
+          python fixes/qa/universal-stage3/universal/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Perfil universal reprovado'}
+          python fixes/qa/universal-release/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
+      - name: Compilar instalador normal com compatibilidade de licencas ja emitidas
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o release-payload -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build universal reprovado'}
+          python fixes/qa/universal-release/package.py
+          if($LASTEXITCODE -ne 0){throw 'Payload universal reprovado'}
+          $iscc='C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
+          & $iscc fixes/qa/universal-release/setup.iss
+          if($LASTEXITCODE -ne 0){throw 'Compilacao do instalador reprovada'}
+      - name: Instalar EXE real, conferir integridade e preservar reinstalacao
+        shell: pwsh
+        run: |
+          ./fixes/qa/universal-release/smoke.ps1
+          if($LASTEXITCODE -ne 0){throw 'Instalacao Windows reprovada'}
+      - name: Validar telas Windows e ausencia de recursos de clientes
+        shell: pwsh
+        run: |
+          dotnet build fixes/qa/universal-stage3/Probe.csproj -c Release -o ui-probe -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Probe Windows reprovada'}
+          $app=Join-Path $env:ProgramFiles 'LEAL INFO PDV UNIVERSAL'
+          Copy-Item ui-probe/LealInfoPDV.NetworkTests.dll $app
+          dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" (Join-Path $PWD 'release-evidence')
+          if($LASTEXITCODE -ne 0){throw 'Telas ou recursos universais reprovados'}
+          node fixes/qa/hotmart-automation/make-compatibility-fixture.mjs (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
+          dotnet exec --depsfile "$app/LealInfoPDV.deps.json" --runtimeconfig "$app/LealInfoPDV.runtimeconfig.json" "$app/LealInfoPDV.NetworkTests.dll" --universal (Join-Path $PWD 'release-evidence') (Join-Path $env:RUNNER_TEMP 'universal-license-fixture.json')
+          if($LASTEXITCODE -ne 0){throw 'Licenca e atualizacao universais reprovadas'}
+          Get-FileHash release-output/Leal_Info_PDV_Setup_Universal_R2.exe | Select-Object Algorithm,Hash | ConvertTo-Json | Set-Content release-evidence/installer-sha256.json
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Ler somente a licenca ja autorizada sem emitir ou modificar dados
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+        shell: pwsh
+        run: |
+          pip install requests google-auth
+          if($LASTEXITCODE -ne 0){throw 'Dependencias de leitura indisponiveis'}
+          python fixes/qa/email-license/owner-validation/fetch_owner_activation.py
+          if($LASTEXITCODE -ne 0){throw 'Leitura protegida da licenca indisponivel'}
+      - name: Validar atualizacao real, reinicio e recuperacao com assinatura original
+        shell: pwsh
+        run: |
+          dotnet build fixes/qa/universal-release/FlowSeeder.csproj -c Release -o flow-seeder -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Seeder sintetico reprovado'}
+          python -c "from pathlib import Path; p=Path('candidate/LealInfoPDV.csproj'); p.write_text(p.read_text(encoding='utf-8-sig').replace('10.469','10.470'),encoding='utf-8'); p=Path('candidate/UpdateManager.cs'); p.write_text(p.read_text(encoding='utf-8-sig').replace('10.469','10.470'),encoding='utf-8')"
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o flow-target -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build de fluxo atualizado reprovado'}
+          ./fixes/qa/universal-release/flow.ps1
+          if($LASTEXITCODE -ne 0){throw 'Atualizacao e recuperacao reais reprovadas'}
+      - name: Limpar entrada privada de homologacao
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP 'owner-activation-private.json') -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-normal-evidencias
+          path: release-evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leal_Info_PDV_Setup_Universal_R2
+          path: release-output/*.exe

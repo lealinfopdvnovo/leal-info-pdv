@@ -1,0 +1,33 @@
+name: Etapa 1 - publicar licenciamento email serial no projeto 37
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/email-license/stage1_cloud.py','.github/workflows/licenca_stage1_publish.yml']
+permissions:
+  contents: read
+concurrency:
+  group: leal-license-stage1-publication
+  cancel-in-progress: false
+jobs:
+  stage1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install requests google-auth
+      - name: Preservar versao publicada e regras antes da alteracao
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+          STAGE1_PUBLISH: 'true'
+        run: python qa/email-license/stage1_cloud.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: licenca-etapa1-publicacao-evidencias
+          path: stage1-evidence/

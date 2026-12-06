@@ -1,0 +1,35 @@
+# Reviewable candidate only. No deploy or IAM change has been performed.
+# Image digest, OAuth consent, secrets and billing must be resolved before apply.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: leal-pdv-hotmart37
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: '0'
+        autoscaling.knative.dev/maxScale: '1'
+    spec:
+      serviceAccountName: hotmart-delivery37@novo-91da7436.iam.gserviceaccount.com
+      containerConcurrency: 10
+      timeoutSeconds: 60
+      containers:
+        - image: REPLACE_WITH_REVIEWED_IMAGE_DIGEST
+          resources:
+            limits: {cpu: '1', memory: 512Mi}
+          env:
+            - name: GOOGLE_CLOUD_PROJECT
+              value: novo-91da7436
+            - name: HOTMART_HOTTOK
+              valueFrom: {secretKeyRef: {name: hotmart37-hottok, key: latest}}
+            - name: LEAL_SIGNING_PASSPHRASE
+              valueFrom: {secretKeyRef: {name: hotmart37-signing-passphrase, key: latest}}
+            - name: LEAL_DRAIN_TOKEN
+              valueFrom: {secretKeyRef: {name: hotmart37-drain-token, key: latest}}
+            - name: GMAIL_CLIENT_ID
+              valueFrom: {secretKeyRef: {name: hotmart37-gmail-client-id, key: latest}}
+            - name: GMAIL_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: hotmart37-gmail-client-secret, key: latest}}
+            - name: GMAIL_REFRESH_TOKEN
+              valueFrom: {secretKeyRef: {name: hotmart37-gmail-refresh-token, key: latest}}
