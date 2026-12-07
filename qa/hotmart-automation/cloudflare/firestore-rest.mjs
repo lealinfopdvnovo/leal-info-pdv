@@ -38,7 +38,8 @@ function pathName(path) {
 export function tokenProvider(secret, fetcher=fetch, clock=Date.now) {
   const c=JSON.parse(secret);
   if(c.project_id!==PROJECT || c.client_email!==`hotmart-delivery37@${PROJECT}.iam.gserviceaccount.com`)throw Error('restricted_identity_required');
-  const key=createPrivateKey(c.private_key);
+  createPrivateKey(c.private_key);
+  const key=c.private_key;
   let cached, expires=0, refreshing;
   return async () => {
     if(cached && clock()<expires)return cached;
@@ -88,7 +89,13 @@ export class RestFirestore {
   }
   async read(ref,transaction){
     if(ref instanceof Ref){
-      try{return snapshot(await this.request('/'+ref.path+(transaction?'?transaction='+encodeURIComponent(transaction):''),undefined,'GET'));}
+      if(transaction){
+        const rows=await this.request(':batchGet',{documents:[ref.name],transaction});
+        const row=rows.find(x=>x.found?.name===ref.name||x.missing===ref.name);
+        if(!row)throw Error('firestore_incomplete_read');
+        return snapshot(row.found||null);
+      }
+      try{return snapshot(await this.request('/'+ref.path,undefined,'GET'));}
       catch(e){if(e.status===404)return snapshot(null);throw e;}
     }
     if(!(ref instanceof Query))throw Error('invalid_firestore_reference');

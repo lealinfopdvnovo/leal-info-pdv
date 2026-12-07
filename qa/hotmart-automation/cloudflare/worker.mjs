@@ -1,4 +1,4 @@
-import {createPrivateKey, webcrypto} from 'node:crypto';
+import {webcrypto} from 'node:crypto';
 import offer from '../offer.json' with {type:'json'};
 import originalPublicKey from '../original-seller-public.pem';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
@@ -6,7 +6,7 @@ import {GmailSender} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
-async function unlock(record, passphrase, config){
+export async function unlockForWorker(record, passphrase, config, publicKey=originalPublicKey){
   if(typeof passphrase!=='string'||passphrase.length<12)throw Error('protected_signing_secret_required');
   if(!record||!Number.isInteger(record.iterations)||record.iterations<100000||record.iterations>2000000)throw Error('invalid_encrypted_signer');
   const iv=Buffer.from(record.iv,'base64');
@@ -16,9 +16,9 @@ async function unlock(record, passphrase, config){
   const aes=await subtle.deriveKey({name:'PBKDF2',salt:Buffer.from(record.salt,'base64'),iterations:record.iterations,hash:'SHA-256'},seed,{name:'AES-GCM',length:256},false,['decrypt']);
   const clear=new Uint8Array(await subtle.decrypt({name:'AES-GCM',iv,tagLength:128},aes,Buffer.from(record.cipher,'base64')));
   try{
-    const key=createPrivateKey(Buffer.from(clear));
-    signLicense({email:'signer-check@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1},key,originalPublicKey,config);
-    return (order,identity,allocation)=>signLicense(order,identity,allocation,key,originalPublicKey,config);
+    const key=Buffer.from(clear).toString('utf8');
+    signLicense({email:'signer-check@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1},key,publicKey,config);
+    return (order,identity,allocation)=>signLicense(order,identity,allocation,key,publicKey,config);
   }finally{clear.fill(0);}
 }
 
@@ -30,7 +30,7 @@ async function initialize(env){
   deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},config);
   const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
   const record=await db.doc('system/signingKey').get();
-  const signer=await unlock(record.data(),env.LEAL_SIGNING_PASSPHRASE,config);
+  const signer=await unlockForWorker(record.data(),env.LEAL_SIGNING_PASSPHRASE,config);
   const mail=new GmailSender({clientId:env.GMAIL_CLIENT_ID,clientSecret:env.GMAIL_CLIENT_SECRET,refreshToken:env.GMAIL_REFRESH_TOKEN});
   const Store=firestoreStoreClass(FieldValue);
   return {config,signer,mail,store:new Store(db)};

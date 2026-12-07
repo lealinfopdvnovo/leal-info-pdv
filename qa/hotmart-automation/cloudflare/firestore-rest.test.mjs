@@ -17,7 +17,7 @@ test('REST transaction retry discards writes and uses new transaction after conf
   const db=new RestFirestore({token:async()=>'synthetic',sleep:async()=>{},fetcher:async(url,options)=>{
     const body=options.body&&JSON.parse(options.body);seen.push({url,body});
     if(url.endsWith(':beginTransaction'))return Response.json({transaction:'T'+(++starts)});
-    if(url.includes('/hotmartOrders/id'))return new Response('',{status:404});
+    if(url.endsWith(':batchGet'))return Response.json([{missing:body.documents[0]}]);
     if(url.endsWith(':rollback')){rollbacks++;return Response.json({});}
     if(url.endsWith(':commit')){commits++;return commits===1?new Response('',{status:409}):Response.json({});}
     throw Error('unexpected_url');
