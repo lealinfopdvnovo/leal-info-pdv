@@ -38,10 +38,10 @@ async function initialize(env){
 
 // Dependency injection is only an exported code factory for tests, never a request/env bypass.
 export function workerFor({load=initialize,manifest=offer}={}){
-  let initialized,initEnv;
+  let initialized,initEnv,ready=false;
   async function deps(env){
-    if(initEnv!==env){initialized=undefined;initEnv=env;}
-    if(!initialized)initialized=load(env).catch(e=>{initialized=undefined;throw e;});
+    if(initEnv!==env){initialized=undefined;ready=false;initEnv=env;}
+    if(!initialized)initialized=load(env).then(d=>{ready=true;return d;}).catch(e=>{initialized=undefined;ready=false;throw e;});
     return initialized;
   }
   const reply=(status,v)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
@@ -50,7 +50,7 @@ export function workerFor({load=initialize,manifest=offer}={}){
       const path=new URL(request.url).pathname;
       if(request.method==='GET'&&path==='/healthz'){
         // A health probe cannot unlock the signer or read production data.
-        return reply(200,{ready:manifest.releaseValidated===true&&!!initialized,configured:manifest.releaseValidated===true});
+        return reply(200,{ready:manifest.releaseValidated===true&&ready,configured:manifest.releaseValidated===true});
       }
       if(request.method!=='POST'||!['/hotmart','/internal/drain'].includes(path))return reply(404,{error:'not_found'});
       try{

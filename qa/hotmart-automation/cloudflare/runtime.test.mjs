@@ -41,3 +41,14 @@ test('actual Workers runtime decrypts protected signer at original work factors'
     }
   }finally{await probe.dispose();}
 });
+
+test('actual Workers runtime authenticates a restricted service identity with a signed JWT',async()=>{
+  await build({stdin:{contents:`import {tokenProvider} from './firestore-rest.mjs';import {verify} from 'node:crypto';export default {async fetch(r){const x=await r.json();let checked=false;const token=tokenProvider(x.secret,async(url,o)=>{const jwt=o.body.get('assertion').split('.');if(!verify('RSA-SHA256',Buffer.from(jwt[0]+'.'+jwt[1]),x.publicKey,Buffer.from(jwt[2],'base64url')))throw Error('invalid_signature');const p=JSON.parse(Buffer.from(jwt[1],'base64url'));if(p.scope!=='https://www.googleapis.com/auth/datastore')throw Error('invalid_scope');checked=true;return Response.json({access_token:'synthetic-token',expires_in:3600});});return Response.json({ok:(await token())==='synthetic-token'&&checked});}};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/token-probe.js',bundle:true,format:'esm',platform:'node',external:['node:*']});
+  const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/token-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
+  try{
+    const pair=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
+    const secret=JSON.stringify({project_id:'novo-91da7436',client_email:'hotmart-delivery37@novo-91da7436.iam.gserviceaccount.com',private_key:pair.privateKey});
+    const r=await probe.dispatchFetch('https://example.invalid/',{method:'POST',body:JSON.stringify({secret,publicKey:pair.publicKey})});
+    assert.deepEqual(await r.json(),{ok:true});
+  }finally{await probe.dispose();}
+});
