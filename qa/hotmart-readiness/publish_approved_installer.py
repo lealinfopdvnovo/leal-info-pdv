@@ -47,5 +47,11 @@ if release["draft"]:
  r=s.patch(api+"/releases/"+str(release["id"]),json={"draft":False,"prerelease":True,"make_latest":"false"},timeout=30)
  r.raise_for_status();release=r.json()
 assert latest()==before
+# Publishing replaces the draft's untagged asset URL: reload canonical metadata.
+asset=next(x for x in get("/releases/"+str(release["id"])+"/assets") if x["name"]==name)
+assert asset["browser_download_url"]=="https://github.com/"+repo+"/releases/download/"+tag+"/"+name
+download=requests.get(asset["browser_download_url"],timeout=120)
+download.raise_for_status()
+assert hashlib.sha256(download.content).hexdigest()==zipsha
 report={"release":release["html_url"],"downloadUrl":asset["browser_download_url"],"sha256":zipsha,"assetId":asset["id"],"latestPreserved":True,"sourceRun":47679960461,"rebuilt":False}
 pathlib.Path("hotmart-distribution").mkdir(exist_ok=True);pathlib.Path("hotmart-distribution/result.json").write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2))
