@@ -73,3 +73,10 @@ Continuidade do transbordo Loja, planejamento Apps Clientes e homologação iFoo
 ## Instalador universal — entrega de 06/12/2026
 
 - [ZIP do produto universal, escopo corrigido e evidências Windows](./2026-11-30_a_2026-12-06/2026-12-06/INSTALADOR-UNIVERSAL-ENTREGUE.md).
+
+## Organização de 07/12/2026
+
+- [Semana 07 a 13/12/2026](./2026-12-07_a_2026-12-13/README.md)
+- [Consolidação por projeto, evidências e pendências](./2026-12-07_a_2026-12-13/2026-12-07/CONSOLIDACAO-PROJETOS.md)
+
+Inclui universal R3, Hotmart/Cloudflare com emissão ainda bloqueada, Agenda da Fabiana e continuidade dos demais projetos. Publicação técnica não equivale à liberação comercial.
