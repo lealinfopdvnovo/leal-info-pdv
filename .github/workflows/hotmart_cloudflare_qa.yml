@@ -36,3 +36,8 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           path: qa/hotmart-automation/cloudflare/package/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hotmart37-emulator-synthetic-debug
+          path: qa/hotmart-automation/firestore-debug.log

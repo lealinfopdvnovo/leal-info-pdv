@@ -39,6 +39,6 @@ test('read after writes is refused and rollback attempted',async()=>{
 test('commit transport uncertainty is never retried automatically',async()=>{
   let begins=0;
   const db=new RestFirestore({token:async()=>'synthetic',fetcher:async(url)=>{if(url.endsWith(':beginTransaction')){begins++;return Response.json({transaction:'T'});}if(url.endsWith(':commit'))throw Error('transport_uncertain');return Response.json({});}});
-  await assert.rejects(db.runTransaction(async tx=>tx.update(db.doc('hotmartOrders/id'),{status:'dispatching'})),/transport_uncertain/);
+  await assert.rejects(db.runTransaction(async tx=>tx.update(db.doc('hotmartOrders/id'),{status:'dispatching'})),/firestore_transport_commit/);
   assert.equal(begins,1);
 });

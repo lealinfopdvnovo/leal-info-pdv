@@ -73,7 +73,7 @@ class Query {
 }
 
 export class RestFirestore {
-  constructor({token,fetcher=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms)),retries=5,apiOrigin='https://firestore.googleapis.com',project=PROJECT}){
+  constructor({token,fetcher=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms)),retries=8,apiOrigin='https://firestore.googleapis.com',project=PROJECT}){
     if(apiOrigin!=='https://firestore.googleapis.com' && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(apiOrigin))throw Error('invalid_firestore_origin');
     if(project!==PROJECT && !(project.startsWith('demo-') && apiOrigin.startsWith('http://')))throw Error('invalid_firestore_project');
     this.api=apiOrigin+'/v1/';this.root=`projects/${project}/databases/(default)/documents`;
@@ -82,7 +82,7 @@ export class RestFirestore {
   doc(path){return new Ref(this,path);}
   collection(path){pathName(path);return new Query(this,path);}
   async request(suffix,body,method='POST'){
-    const r=await this.fetcher(this.api+this.root+suffix,{method,headers:{authorization:'Bearer '+await this.token(),'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
+    let r;try{r=await this.fetcher(this.api+this.root+suffix,{method,headers:{authorization:'Bearer '+await this.token(),'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});}catch{throw Error('firestore_transport_'+(suffix.includes(':')?suffix.slice(suffix.lastIndexOf(':')+1).split('?')[0]:'read'));}
     if(!r.ok){const error=Error('firestore_request_failed');error.status=r.status;throw error;}
     return r.status===204?{}:r.json();
   }
