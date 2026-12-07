@@ -30,7 +30,7 @@ jobs:
         run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-leal-hotmart37-rest --config firebase-emulator.json 'node --test rest-persistent.test.mjs'
       - name: Compilar pacote Cloudflare sem publicar
         working-directory: qa/hotmart-automation
-        run: npx wrangler deploy --dry-run --config cloudflare/wrangler.jsonc --outdir cloudflare/package
+        run: npx wrangler deploy --dry-run --config cloudflare/wrangler.jsonc --outdir package
       - uses: actions/upload-artifact@v4
         if: success()
         with:
