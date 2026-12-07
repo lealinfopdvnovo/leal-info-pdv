@@ -1,0 +1,23 @@
+name: Hotmart 37 - disponibilizar instalador R3 aprovado
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/hotmart-readiness/publish_approved_installer.py','.github/workflows/hotmart_distribution.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - name: Publicar somente pacote aprovado sem alterar latest ou feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python qa/hotmart-readiness/publish_approved_installer.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotmart37-approved-distribution
+          path: hotmart-distribution/result.json
