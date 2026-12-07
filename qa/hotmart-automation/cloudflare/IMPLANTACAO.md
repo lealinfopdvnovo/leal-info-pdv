@@ -9,7 +9,7 @@
 - Versão ativa do código observada: `378abad8`.
 - Endpoint observado no navegador: https://leal-pdv-hotmart37.lealinfopdvnovo.workers.dev/healthz
 - Resposta pública: `{"ready":false,"configured":false}`.
-- Identificação GOOGLE_CLOUD_PROJECT=novo-91da7436 enviada ao formulário e acionado salvar/implantar; conferir persistência ao retomar.
+- Identificação GOOGLE_CLOUD_PROJECT=novo-91da7436 salva e persistência confirmada na tabela de variáveis do painel.
 - Não foi ativado plano de cobrança no Firebase.
 
 ## Testes aprovados e limites da conclusão
@@ -36,3 +36,6 @@ O serviço exige identidade dedicada: não substituir silenciosamente pela chave
 ## Estado da publicação comercial
 O Worker está publicado com emissão bloqueada. Hotmart permanece rascunho; não declarar vendas liberadas ou automação concluída.
 Instalador R3 e guia já enviados à Hotmart. Loja 10.468, GLOBAL/PET, licenças existentes, backups e feeds preservados.
+
+## Limitação adicional do teste HTTP externo
+A consulta pelo navegador exibiu o JSON esperado em /healthz. As três consultas técnicas pelo executor (GET /healthz, GET / e POST /hotmart vazio, sem segredos) receberam HTTP 403 e corpo `error code: 1010`. Não repetidas com outro identificador de cliente. Isso não comprova o resultado de uma notificação real da Hotmart e precisa ser verificado no teste oficial antes de liberar vendas.
