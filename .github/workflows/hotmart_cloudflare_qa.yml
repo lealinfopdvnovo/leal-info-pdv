@@ -2,7 +2,7 @@ name: Hotmart 37 - Cloudflare Free QA
 on:
   push:
     branches: [qa/licenca-email-serial-37-20261205]
-    paths: ['qa/hotmart-automation/cloudflare/**','qa/hotmart-automation/offer.json','qa/hotmart-automation/firestore-store-core.mjs','qa/hotmart-automation/rest-persistent.test.mjs','.github/workflows/hotmart_cloudflare_qa.yml']
+    paths: ['qa/hotmart-automation/cloudflare/**','politica-de-privacidade.html','qa/hotmart-automation/offer.json','qa/hotmart-automation/firestore-store-core.mjs','qa/hotmart-automation/rest-persistent.test.mjs','.github/workflows/hotmart_cloudflare_qa.yml']
 permissions:
   contents: read
 jobs:

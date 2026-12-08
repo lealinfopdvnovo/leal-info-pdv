@@ -1,6 +1,8 @@
 import {createPublicKey} from 'node:crypto';
 import offer from '../offer.json' with {type:'json'};
 import originalPublicKey from '../original-seller-public.pem';
+import homePage from './home.html';
+import privacyPage from '../../../politica-de-privacidade.html';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
 import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
@@ -91,6 +93,15 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
   return {
     async fetch(request,env){
       const path=new URL(request.url).pathname;
+      if(request.method==='GET'&&(path==='/'||path==='/privacidade')){
+        return new Response(path==='/'?homePage:privacyPage,{
+          headers:{
+            'content-type':'text/html; charset=utf-8',
+            'x-content-type-options':'nosniff',
+            'content-security-policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+          },
+        });
+      }
       if(request.method==='GET'&&(path==='/healthz'||path==='/health')){
         if(manifest.releaseValidated!==true)return reply(200,{ready:false,configured:false});
         // Initialization validates bindings locally. It performs no external calls or fulfillment.

@@ -12,5 +12,5 @@
     "traces": {"enabled": false}
   },
   "vars": {"GOOGLE_CLOUD_PROJECT": "novo-91da7436"},
-  "rules": [{"type": "Text", "globs": ["**/*.pem"], "fallthrough": true}]
+  "rules": [{"type": "Text", "globs": ["**/*.pem", "**/*.html"], "fallthrough": true}]
 }

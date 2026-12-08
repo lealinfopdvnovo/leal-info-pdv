@@ -5,9 +5,27 @@ import {Miniflare} from 'miniflare';
 import {mkdirSync} from 'node:fs';
 import {generateKeyPairSync,verify,sign,constants} from 'node:crypto';
 mkdirSync('cloudflare/build',{recursive:true});
-await build({entryPoints:['cloudflare/worker.mjs'],outfile:'cloudflare/build/worker.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
+await build({entryPoints:['cloudflare/worker.mjs'],outfile:'cloudflare/build/worker.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text','.html':'text'},external:['node:*']});
 const mf=new Miniflare({modules:true,scriptPath:'cloudflare/build/worker.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat'],bindings:{GOOGLE_CLOUD_PROJECT:'novo-91da7436',HOTMART_HOTTOK:'synthetic-worker-token',LEAL_DRAIN_TOKEN:'synthetic-drain-token'}});
 test.after(()=>mf.dispose());
+test('public product and privacy pages work without credentials or buyer data',async()=>{
+  const home=await mf.dispatchFetch('https://example.invalid/');
+  assert.equal(home.status,200);
+  assert.match(home.headers.get('content-type'),/^text\/html; charset=utf-8$/);
+  const html=await home.text();
+  assert.match(html,/<h1>LEAL INFO PDV<\/h1>/);
+  assert.match(html,/mailto:lealinfopdvnovo@gmail.com/);
+  assert.match(html,/href="\/privacidade"/);
+
+  const privacy=await mf.dispatchFetch('https://example.invalid/privacidade');
+  assert.equal(privacy.status,200);
+  assert.match(privacy.headers.get('content-type'),/^text\/html; charset=utf-8$/);
+  assert.match(await privacy.text(),/enviar a licença e o link de download/);
+  for(const path of ['/','/privacidade']){
+    assert.equal((await mf.dispatchFetch('https://example.invalid'+path,{method:'POST'})).status,404);
+  }
+});
+
 test('actual Workers runtime loads validated bundle but needs production bindings',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/healthz');assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{ready:false,configured:true,error:'signing_key_secret_invalid'});
@@ -26,7 +44,7 @@ test('actual Workers runtime protects drain and unknown endpoints',async()=>{
 });
 
 test('actual Workers runtime signs with the existing-key binding and rejects a different key',async()=>{
-  await build({stdin:{contents:`import {signerFromSecret} from './worker.mjs';export default {async fetch(r){const x=await r.json();try{const signer=signerFromSecret(x.pem,x.config,x.publicKey);const license=await signer({email:'test@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1});return Response.json({ok:true,signed:license.signedLicense});}catch(e){return Response.json({ok:false,code:e.message});}}};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/crypto-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
+  await build({stdin:{contents:`import {signerFromSecret} from './worker.mjs';export default {async fetch(r){const x=await r.json();try{const signer=signerFromSecret(x.pem,x.config,x.publicKey);const license=await signer({email:'test@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1});return Response.json({ok:true,signed:license.signedLicense});}catch(e){return Response.json({ok:false,code:e.message});}}};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/crypto-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text','.html':'text'},external:['node:*']});
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/crypto-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
     const keys=()=>generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
@@ -64,7 +82,7 @@ test('health initializes a cold Worker with valid bindings and respects the rele
       const failure = new URL(request.url).searchParams.get('failure');
       const load = async () => { if(failure)throw Error(failure); return {}; };
       return workerFor({manifest:{releaseValidated:configured},load}).fetch(request, env);
-    }};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/health-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
+    }};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/health-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text','.html':'text'},external:['node:*']});
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/health-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
     for(const path of ['/health','/healthz']){
