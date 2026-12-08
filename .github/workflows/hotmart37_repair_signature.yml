@@ -1,0 +1,42 @@
+name: Hotmart 37 - reparar assinatura da compra HP0375729908
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['.github/workflows/hotmart37_repair_signature.yml']
+permissions:
+  contents: read
+concurrency: hotmart37-repair-HP0375729908
+jobs:
+  repair:
+    if: github.event.head_commit.message == 'ops(hotmart37): reparar assinatura da compra HP0375729908'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cadda04e33cf70e6a0e03f8b2feed8e70f15f618
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Instalar dependências fixadas
+        working-directory: qa/hotmart-automation
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reassinar somente a transação aprovada
+        working-directory: qa/hotmart-automation
+        env:
+          SIGNING_PEM: ${{ secrets.HOTMART37_REPAIR_SIGNING_KEY_PEM }}
+          FIRESTORE_CREDENTIAL: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          : "${SIGNING_PEM:?Segredo HOTMART37_REPAIR_SIGNING_KEY_PEM ausente no GitHub Actions}"
+          : "${FIRESTORE_CREDENTIAL:?Segredo LEAL_FIREBASE_SERVICE_ACCOUNT ausente no GitHub Actions}"
+          umask 077
+          private="$(mktemp -d "$RUNNER_TEMP/hotmart37-repair.XXXXXXXX")"
+          trap 'rm -rf -- "$private"' EXIT
+          printf '%s\n' "$SIGNING_PEM" > "$private/signing.pem"
+          printf '%s' "$FIRESTORE_CREDENTIAL" > "$private/firestore.json"
+          unset SIGNING_PEM FIRESTORE_CREDENTIAL
+          export HOTMART37_SIGNING_PEM_FILE="$private/signing.pem"
+          export GOOGLE_APPLICATION_CREDENTIALS="$private/firestore.json"
+          node repair-hotmart-signature.mjs --apply HP0375729908
