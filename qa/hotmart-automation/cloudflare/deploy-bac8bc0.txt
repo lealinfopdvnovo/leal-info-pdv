@@ -1,2 +1,5 @@
 Implantação autorizada no Hotmart 37.
 Artefato aprovado: bac8bc01604fe4b8a9211c9e51d4115c54d9d6cc, GitHub Actions 48072958607.
+
+Publicação autorizada da oferta de teste de R$ 10,00.
+Candidato: 339374a9c083c74fec22bc4be7b503122e146ce2, GitHub Actions 48142472852, artefato 16208360385.
