@@ -1,10 +1,11 @@
+import offer from './offer.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import {approvedOrder,identityFor,signLicense,deliveryMessage,receive,deliver} from './fulfillment.mjs';
 const pair=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});
-const config={hottok:'synthetic-test-token-only',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'suporte@example.invalid',releaseValidated:true,downloadUrl:'https://downloads.example.invalid/Setup.exe',allowedDownloadHosts:['downloads.example.invalid']};
-const event=()=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:' BUYER@example.invalid '},purchase:{transaction:'SYNTHETIC_12345',status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:300},payment:{type:'PIX',installments_number:1}}}});
+const config={priceCents:offer.priceCents,hottok:'synthetic-test-token-only',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'suporte@example.invalid',releaseValidated:true,downloadUrl:'https://downloads.example.invalid/Setup.exe',allowedDownloadHosts:['downloads.example.invalid']};
+const event=()=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:' BUYER@example.invalid '},purchase:{transaction:'SYNTHETIC_12345',status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:config.priceCents / 100},payment:{type:'PIX',installments_number:1}}}});
 const signer=(o,i,a)=>signLicense(o,i,a,pair.privateKey,pair.publicKey,config);
 class MemoryTransactionFixture {
   orders=new Map(); next=100; delivered=0; tail=Promise.resolve(); leased=new Set();
@@ -29,7 +30,8 @@ for(const [name,mutate,code] of [
   ['refund',e=>e.event='PURCHASE_REFUNDED','event_not_approved'],
   ['other product',e=>e.data.product.id=123,'wrong_product'],
   ['other offer',e=>e.data.purchase.offer.code='another','wrong_offer'],
-  ['discounted price',e=>e.data.purchase.price.value=299,'wrong_price'],
+  ['higher price',e=>e.data.purchase.price.value=(config.priceCents + 1) / 100,'wrong_price'],
+ ['discounted price',e=>e.data.purchase.price.value=(config.priceCents - 1) / 100,'wrong_price'],
   ['comma price',e=>e.data.purchase.price.value='300,00','invalid_amount'],
   ['wrong currency',e=>e.data.purchase.price.currency_value='USD','wrong_price'],
   ['installments',e=>{e.data.purchase.payment.type='CREDIT_CARD';e.data.purchase.payment.installments_number=2;},'installments_not_allowed'],

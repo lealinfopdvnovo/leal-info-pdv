@@ -31,7 +31,7 @@ export function approvedOrder(body, token, config) {
   if (String(data?.product?.id) !== String(config.productId)) fail('wrong_product');
   if (purchase?.status !== 'APPROVED') fail('purchase_not_approved');
   if (!config.offerCode || purchase.offer?.code !== config.offerCode) fail('wrong_offer');
-  if (purchase.price?.currency_value !== 'BRL' || cents(purchase.price?.value) !== 30000) fail('wrong_price');
+  if (purchase.price?.currency_value !== 'BRL' || cents(purchase.price?.value) !== config.priceCents) fail('wrong_price');
   if (!['PIX', 'CREDIT_CARD'].includes(purchase.payment?.type)) fail('unsupported_payment');
   const installments = purchase.payment.installments_number;
   if (installments != null && installments !== 1) fail('installments_not_allowed');

@@ -1,3 +1,4 @@
+import offer from './offer.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,webcrypto} from 'node:crypto';
@@ -7,8 +8,8 @@ import {GmailSender} from './gmail-sender.mjs';
 import {unlockSigner} from './protected-signer.mjs';
 import {signLicense} from './fulfillment.mjs';
 const keys=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});
-const config={hottok:'synthetic-test-token-only',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid',releaseValidated:true,downloadUrl:'https://downloads.example.invalid/Setup.exe',allowedDownloadHosts:['downloads.example.invalid']};
-const approved=()=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:'buyer@example.invalid'},purchase:{transaction:'SYNTHETIC_HTTP_123',status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:300},payment:{type:'PIX',installments_number:1}}}});
+const config={priceCents:offer.priceCents,hottok:'synthetic-test-token-only',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid',releaseValidated:true,downloadUrl:'https://downloads.example.invalid/Setup.exe',allowedDownloadHosts:['downloads.example.invalid']};
+const approved=()=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:'buyer@example.invalid'},purchase:{transaction:'SYNTHETIC_HTTP_123',status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:config.priceCents / 100},payment:{type:'PIX',installments_number:1}}}});
 class StoreFixture{
  supportsAmbiguityQuarantine=true;rows=new Map();sequence=100;tail=Promise.resolve();
  async transaction(fn){const job=this.tail.then(async()=>{const staged=new Map(this.rows);let n=this.sequence;const result=await fn({getOrder:async id=>staged.get(id),reserveNewClient:async()=>({clientCode:String(++n),revision:1}),createFulfillment:async r=>staged.set(r.id,r)});this.rows=staged;this.sequence=n;return result;});this.tail=job.catch(()=>{});return job;}
@@ -34,7 +35,7 @@ test('HTTP rejects malformed, oversized or wrong-price input before issuing',asy
  const store=new StoreFixture();await withServer({config,store,signer,mail:{}},async url=>{
    assert.equal((await fetch(url+'/hotmart',{...options({}),body:'{'})).status,400);
    assert.equal((await fetch(url+'/hotmart',{...options({}),body:'x'.repeat(65537)})).status,413);
-   const bad=approved();bad.data.purchase.price.value=2;assert.equal((await fetch(url+'/hotmart',options(bad))).status,422);
+   const bad=approved();bad.data.purchase.price.value=(config.priceCents + 1) / 100;assert.equal((await fetch(url+'/hotmart',options(bad))).status,422);
    assert.equal(store.rows.size,0);
  });
 });

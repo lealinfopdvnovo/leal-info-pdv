@@ -1,3 +1,4 @@
+import offer from './offer.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
@@ -9,11 +10,11 @@ const FirestoreStore=firestoreStoreClass(FieldValue);
 import {receive,signLicense} from './fulfillment.mjs';
 if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||''))throw Error('Emulator-only test: real cloud access prohibited');
 const app=initializeApp({projectId:'demo-leal-hotmart37-rest'}),db=getFirestore(app),rest=new RestFirestore({project:'demo-leal-hotmart37-rest',apiOrigin:'http://'+process.env.FIRESTORE_EMULATOR_HOST,token:async()=>'owner',retries:24}),store=new FirestoreStore(rest);
-const config={hottok:'synthetic-emulator-token',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid'};
+const config={priceCents:offer.priceCents,hottok:'synthetic-emulator-token',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid'};
 const keys=generateKeyPairSync('rsa',{modulusLength:2048});
 const publicKey=keys.publicKey.export({format:'pem',type:'spki'});
 const signer=(o,i,a)=>signLicense(o,i,a,keys.privateKey,publicKey,config);
-const event=txn=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:'buyer@example.invalid'},purchase:{transaction:txn,status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:300},payment:{type:'PIX',installments_number:1}}}});
+const event=txn=>({version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:9163231},buyer:{email:'buyer@example.invalid'},purchase:{transaction:txn,status:'APPROVED',offer:{code:'1sgkszfo'},price:{currency_value:'BRL',value:config.priceCents / 100},payment:{type:'PIX',installments_number:1}}}});
 test('real Firestore emulator transactions preserve clients and survive adapter restart',async()=>{
  await db.doc('system/clientCounter').set({lastIssued:4});
  await db.doc('clients/001').set({sequence:1,name:'SYNTHETIC EXISTING',lastRevision:55});

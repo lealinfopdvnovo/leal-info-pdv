@@ -111,7 +111,7 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
                   transaction: 'QA37-HP16015479281022',
                   status: 'APPROVED',
                   offer: {code: offer.offerCode},
-                  price: {currency_value: 'BRL', value: 300},
+                  price: {currency_value: 'BRL', value: offer.priceCents / 100},
                   payment: {type: 'PIX', installments_number: 1},
                 },
               },
