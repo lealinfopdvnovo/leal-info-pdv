@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 339374a9c083c74fec22bc4be7b503122e146ce2
+          ref: 829ceb7de58202855644eba65e66e1260c94ce4b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,7 +27,7 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           github-token: ${{ github.token }}
-          run-id: 48142472852
+          run-id: 48145317123
           path: qa/hotmart-automation/cloudflare/approved-package
       - name: Conferir pacote e instalar Wrangler
         working-directory: qa/hotmart-automation/cloudflare
@@ -47,9 +47,9 @@ jobs:
           : "${CLOUDFLARE_API_TOKEN:?Configure o segredo HOTMART37_CLOUDFLARE_API_TOKEN}"
           worker() { npm exec --yes --package=wrangler@4.50.0 -- wrangler "$@" --config wrangler.jsonc; }
           health() {
-            curl --silent --show-error --fail --retry 3 --max-time 15 \
-              https://leal-pdv-hotmart37.lealinfopdvnovo.workers.dev/health |
-              jq -e '.configured == true and .ready == true' >/dev/null
+            health_response="$(curl --silent --show-error --fail --retry 3 --max-time 15 \
+              https://leal-pdv-hotmart37.lealinfopdvnovo.workers.dev/health)" || return 1
+            jq -e '.configured == true and .ready == true' <<< "$health_response" >/dev/null
           }
           existing_secrets() {
             worker secret list --format json | jq -er '[.[].name] | sort | .[]'
@@ -90,7 +90,12 @@ jobs:
             if health; then break; fi
             sleep 3
           done
-          health || { echo "::error::Worker não atingiu ready=true e configured=true"; exit 1; }
+          if ! health; then
+            code="$(jq -r '.error | select(type == "string") |
+              select(test("^(release_not_configured|wrong_project|secrets_missing|invalid_download_url|signing_key_secret_invalid|wrong_signing_key|restricted_identity_required|google_service_account_json_invalid|google_service_account_private_key_invalid|gmail_oauth_not_configured|health_init_unknown)$"))' <<< "${health_response:-}" 2>/dev/null)" || code=""
+            echo "::error::Worker não atingiu ready=true e configured=true. Código: ${code:-health_code_unavailable}"
+            exit 1
+          fi
           [[ "$(existing_secrets)" == "$before" ]]
           [[ "$(active_version)" == "$candidate" ]]
           printf 'Versão ativa: %s\n' "$candidate"
