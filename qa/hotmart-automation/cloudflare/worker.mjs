@@ -28,7 +28,14 @@ async function initialize(env, { preflight = false, authorizedTest = false } = {
   deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},{...config,releaseValidated:true});
   const signer = signerFromSecret(env.LEAL_SIGNING_KEY_PEM, config, originalPublicKey);
   const fetcher = (url, options) => fetch(url, options);
-  const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON, fetcher), fetcher});
+  let token;
+  try {
+    token=tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON, fetcher);
+  } catch (error) {
+    if(error?.message==='restricted_identity_required')throw error;
+    throw Error(error instanceof SyntaxError ? 'google_service_account_json_invalid' : 'google_service_account_private_key_invalid');
+  }
+  const db=new RestFirestore({token, fetcher});
   const mail=new GmailSender({clientId:env.GMAIL_CLIENT_ID,clientSecret:env.GMAIL_CLIENT_SECRET,refreshToken:env.GMAIL_REFRESH_TOKEN});
   const Store=firestoreStoreClass(FieldValue);
   return {config,signer,mail,store:new Store(db)};
@@ -50,6 +57,19 @@ async function verifyDelivery(env){
   if(!response.ok || !(await response.json()).access_token)throw Error('gmail_authorization_failed');
 }
 
+const healthInitErrors=new Set([
+  'release_not_configured',
+  'wrong_project',
+  'secrets_missing',
+  'invalid_download_url',
+  'signing_key_secret_invalid',
+  'wrong_signing_key',
+  'restricted_identity_required',
+  'google_service_account_json_invalid',
+  'google_service_account_private_key_invalid',
+  'gmail_oauth_not_configured',
+]);
+
 // Dependency injection is only an exported code factory for tests, never a request/env bypass.
 export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}={}){
   let initialized,initEnv;
@@ -68,8 +88,10 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
         try{
           await deps(env);
           return reply(200,{ready:true,configured:true});
-        }catch{
-          return reply(200,{ready:false,configured:true});
+        }catch(e){
+          const error=healthInitErrors.has(e?.message)?e.message:'health_init_unknown';
+          console.error('health_init_failed',error);
+          return reply(200,{ready:false,configured:true,error});
         }
       }
       if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
