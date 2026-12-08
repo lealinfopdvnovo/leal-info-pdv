@@ -3,7 +3,7 @@
   "offerCode": "1sgkszfo",
   "plan": "standard",
   "billingMode": "unico",
-  "priceCents": 200,
+  "priceCents": 1000,
   "currency": "BRL",
   "commercialComputers": 1,
   "networkPolicy": "preserve-existing-pdv-network-contract",
