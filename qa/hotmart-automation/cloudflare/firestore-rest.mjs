@@ -83,7 +83,8 @@ export class RestFirestore {
   doc(path){return new Ref(this,path);}
   collection(path){pathName(path);return new Query(this,path);}
   async request(suffix,body,method='POST'){
-    let r;try{r=await this.fetcher(this.api+this.root+suffix,{method,headers:{authorization:'Bearer '+await this.token(),'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});}catch{throw Error('firestore_transport_'+(suffix.includes(':')?suffix.slice(suffix.lastIndexOf(':')+1).split('?')[0]:'read'));}
+    const accessToken=await this.token();
+    let r;try{r=await this.fetcher(this.api+this.root+suffix,{method,headers:{authorization:'Bearer '+accessToken,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});}catch{throw Error('firestore_transport_'+(suffix.includes(':')?suffix.slice(suffix.lastIndexOf(':')+1).split('?')[0]:'read'));}
     if(!r.ok){const error=Error('firestore_request_failed');error.status=r.status;throw error;}
     return r.status===204?{}:r.json();
   }
