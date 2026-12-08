@@ -5,3 +5,6 @@ Publicação autorizada da oferta de teste de R$ 10,00.
 Candidato: 339374a9c083c74fec22bc4be7b503122e146ce2, GitHub Actions 48142472852, artefato 16208360385.
 
 Nova execução autorizada com a checagem corrigida para o mesmo artefato 16208360385.
+
+Publicação autorizada do candidato de diagnóstico de R$ 10,00.
+Candidato: 829ceb7de58202855644eba65e66e1260c94ce4b, GitHub Actions 48145317123, artefato 16205694211.
