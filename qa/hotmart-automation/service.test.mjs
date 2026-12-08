@@ -69,3 +69,13 @@ test('protected signer decrypts browser AES-GCM format and preserves original RS
  const other=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'}});
  assert.throws(()=>unlockSigner(record,passphrase,other.publicKey,config),{code:'wrong_signing_key'});
 });
+
+test('Gmail OAuth exposes only known codes and never sends after refresh rejection',async()=>{
+ for(const [remote,expected] of [['invalid_grant','invalid_grant'],['invalid_client','invalid_client'],['private-detail','gmail_authorization_failed']]){
+   let calls=0;
+   const sender=new GmailSender({clientId:'synthetic',clientSecret:'synthetic',refreshToken:'synthetic',
+     fetcher:async()=>{calls++;return Response.json({error:remote,error_description:'private-detail'},{status:400});}});
+   await assert.rejects(sender.send({},{idempotencyKey:'synthetic'}),{message:expected,definitelyNotSent:true});
+   assert.equal(calls,1);
+ }
+});
