@@ -1,5 +1,5 @@
 // Candidate only. No server, scheduler, publication or live credentials.
-import { createHash, timingSafeEqual, randomBytes, randomUUID, sign, verify, constants, createPublicKey } from 'node:crypto';
+import { createHash, timingSafeEqual, randomBytes, randomUUID, createPrivateKey, createPublicKey } from 'node:crypto';
 
 export class Rejected extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new Rejected(code); };
@@ -48,7 +48,22 @@ export function identityFor(order) {
   return { serial, fingerprint };
 }
 function canonicalPublic(key) { return createPublicKey(key).export({format:'der',type:'spki'}); }
-export function signLicense(order, identity, allocation, privateKey, originalPublicKey, config) {
+export async function signLicensePayload(payload, privateKey, originalPublicKey) {
+  const pkcs8 = (privateKey?.type === 'private' ? privateKey : createPrivateKey(privateKey))
+    .export({format:'der',type:'pkcs8'});
+  const algorithm = {name:'RSA-PSS',hash:'SHA-256'};
+  const operation = {name:'RSA-PSS',saltLength:32};
+  try {
+    const signer = await crypto.subtle.importKey('pkcs8',pkcs8,algorithm,false,['sign']);
+    const verifier = await crypto.subtle.importKey('spki',canonicalPublic(originalPublicKey),algorithm,false,['verify']);
+    const signature = await crypto.subtle.sign(operation,signer,payload);
+    if (!await crypto.subtle.verify(operation,verifier,signature,payload)) fail('signature_verification_failed');
+    return Buffer.from(signature);
+  } finally {
+    pkcs8.fill(0);
+  }
+}
+export async function signLicense(order, identity, allocation, privateKey, originalPublicKey, config) {
   if (!['standard','plus','pro'].includes(config.plan)) fail('plan_not_configured');
   // Existing PDV network envelope with AdditionalTerminals=0 requires 2.
   // This technical field must not be replaced by the commercial workstation count.
@@ -64,8 +79,7 @@ export function signLicense(order, identity, allocation, privateKey, originalPub
     Plan:config.plan, ClientCode:allocation.clientCode, Active:true, AdditionalTerminals:0
   };
   const payload = Buffer.from(JSON.stringify(terms));
-  const signature = sign('sha256',payload,{key:privateKey,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32});
-  if (!verify('sha256',payload,{key:originalPublicKey,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32},signature)) fail('signature_verification_failed');
+  const signature = await signLicensePayload(payload,privateKey,originalPublicKey);
   return {terms, signedLicense:JSON.stringify({Payload:payload.toString('base64'),Signature:signature.toString('base64')})};
 }
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

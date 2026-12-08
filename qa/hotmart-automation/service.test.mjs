@@ -64,10 +64,10 @@ test('protected signer decrypts browser AES-GCM format and preserves original RS
  const key=await webcrypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt']);
  const cipher=await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,Buffer.from(keys.privateKey));
  const record={salt:Buffer.from(salt).toString('base64'),iv:Buffer.from(iv).toString('base64'),cipher:Buffer.from(cipher).toString('base64'),iterations:100000};
- const unlocked=unlockSigner(record,passphrase,keys.publicKey,config);
- assert.equal(typeof unlocked,'function');assert.throws(()=>unlockSigner(record,'wrong-passphrase-value',keys.publicKey,config));
+ const unlocked=await unlockSigner(record,passphrase,keys.publicKey,config);
+ assert.equal(typeof unlocked,'function');await assert.rejects(()=>unlockSigner(record,'wrong-passphrase-value',keys.publicKey,config));
  const other=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'}});
- assert.throws(()=>unlockSigner(record,passphrase,other.publicKey,config),{code:'wrong_signing_key'});
+ await assert.rejects(()=>unlockSigner(record,passphrase,other.publicKey,config),{code:'wrong_signing_key'});
 });
 
 test('Gmail OAuth exposes only known codes and never sends after refresh rejection',async()=>{

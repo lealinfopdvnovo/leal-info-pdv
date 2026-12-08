@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {mkdirSync} from 'node:fs';
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync,verify,sign,constants} from 'node:crypto';
 mkdirSync('cloudflare/build',{recursive:true});
 await build({entryPoints:['cloudflare/worker.mjs'],outfile:'cloudflare/build/worker.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
 const mf=new Miniflare({modules:true,scriptPath:'cloudflare/build/worker.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat'],bindings:{GOOGLE_CLOUD_PROJECT:'novo-91da7436',HOTMART_HOTTOK:'synthetic-worker-token',LEAL_DRAIN_TOKEN:'synthetic-drain-token'}});
@@ -26,14 +26,21 @@ test('actual Workers runtime protects drain and unknown endpoints',async()=>{
 });
 
 test('actual Workers runtime signs with the existing-key binding and rejects a different key',async()=>{
-  await build({stdin:{contents:`import {signerFromSecret} from './worker.mjs';export default {async fetch(r){const x=await r.json();try{const signer=signerFromSecret(x.pem,x.config,x.publicKey);signer({email:'test@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1});return Response.json({ok:true});}catch(e){return Response.json({ok:false,code:e.message});}}};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/crypto-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
+  await build({stdin:{contents:`import {signerFromSecret} from './worker.mjs';export default {async fetch(r){const x=await r.json();try{const signer=signerFromSecret(x.pem,x.config,x.publicKey);const license=await signer({email:'test@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1});return Response.json({ok:true,signed:license.signedLicense});}catch(e){return Response.json({ok:false,code:e.message});}}};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/crypto-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/crypto-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
     const keys=()=>generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
     const pair=keys();
     const config={plan:'standard',computerLimit:2,sellerContact:'test@example.invalid'};
     const call=async(pem,publicKey)=>(await probe.dispatchFetch('https://example.invalid/',{method:'POST',body:JSON.stringify({pem,publicKey,config})})).json();
-    assert.deepEqual(await call(pair.privateKey,pair.publicKey),{ok:true});
+    const signed=await call(pair.privateKey,pair.publicKey);
+    assert.equal(signed.ok,true);
+    const envelope=JSON.parse(signed.signed);
+    const payload=Buffer.from(envelope.Payload,'base64');
+    const pss={key:pair.publicKey,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32};
+    assert.equal(verify('sha256',payload,pss,Buffer.from(envelope.Signature,'base64')),true);
+    const v15=sign('sha256',payload,{key:pair.privateKey,padding:constants.RSA_PKCS1_PADDING});
+    assert.equal(verify('sha256',payload,pss,v15),false);
     assert.deepEqual(await call(pair.privateKey,keys().publicKey),{ok:false,code:'wrong_signing_key'});
     assert.deepEqual(await call('',pair.publicKey),{ok:false,code:'signing_key_secret_invalid'});
   }finally{await probe.dispose();}

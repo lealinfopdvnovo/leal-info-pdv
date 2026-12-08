@@ -1,6 +1,6 @@
 import {pbkdf2Sync,createDecipheriv,createPrivateKey} from 'node:crypto';
 import {signLicense} from './fulfillment.mjs';
-export function unlockSigner(record,passphrase,originalPublicKey,config){
+export async function unlockSigner(record,passphrase,originalPublicKey,config){
   if(typeof passphrase!=='string'||passphrase.length<12)throw Error('protected_signing_secret_required');
   if(!record||!Number.isInteger(record.iterations)||record.iterations<100000||record.iterations>2000000)throw Error('invalid_encrypted_signer');
   const derived=pbkdf2Sync(passphrase,Buffer.from(record.salt,'base64'),record.iterations,32,'sha256');
@@ -14,7 +14,7 @@ export function unlockSigner(record,passphrase,originalPublicKey,config){
     // Check against the ORIGINAL PDV public key before retaining the signer.
     const probe={email:'signer-check@example.invalid'};
     const identity={fingerprint:'a'.repeat(64)};
-    signLicense(probe,identity,{clientCode:'999',revision:1},privateKey,originalPublicKey,config);
+    await signLicense(probe,identity,{clientCode:'999',revision:1},privateKey,originalPublicKey,config);
     return (order,identity,allocation)=>signLicense(order,identity,allocation,privateKey,originalPublicKey,config);
   }finally{derived.fill(0);clear?.fill(0);}
 }

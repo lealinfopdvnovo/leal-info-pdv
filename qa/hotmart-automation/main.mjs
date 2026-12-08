@@ -20,7 +20,7 @@ if(config.releaseValidated===true){
     const db=getFirestore(app);
     const protectedRecord=await db.doc('system/signingKey').get();
     const originalPublicKey=readFileSync(new URL('./original-seller-public.pem',import.meta.url),'utf8');
-    signer=unlockSigner(protectedRecord.data(),process.env.LEAL_SIGNING_PASSPHRASE,originalPublicKey,config);
+    signer=await unlockSigner(protectedRecord.data(),process.env.LEAL_SIGNING_PASSPHRASE,originalPublicKey,config);
     mail=new GmailSender({clientId:process.env.GMAIL_CLIENT_ID,clientSecret:process.env.GMAIL_CLIENT_SECRET,refreshToken:process.env.GMAIL_REFRESH_TOKEN});
     store=new FirestoreStore(db);
   }catch{console.error('Fulfillment configuration not ready; no orders will be accepted.');signer=mail=store=undefined;}
