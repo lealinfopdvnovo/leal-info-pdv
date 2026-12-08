@@ -1,0 +1,2 @@
+Implantação autorizada no Hotmart 37.
+Artefato aprovado: bac8bc01604fe4b8a9211c9e51d4115c54d9d6cc, GitHub Actions 48072958607.
