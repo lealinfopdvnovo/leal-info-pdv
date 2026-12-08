@@ -8,7 +8,8 @@ permissions:
 concurrency: hotmart37-repair-HP0375729908
 jobs:
   repair:
-    if: github.event.head_commit.message == 'ops(hotmart37): reparar assinatura da compra HP0375729908'
+    if: >-
+      github.event.head_commit.message == 'ops(hotmart37): reparar assinatura da compra HP0375729908'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
