@@ -8,3 +8,9 @@ Nova execução autorizada com a checagem corrigida para o mesmo artefato 162083
 
 Publicação autorizada do candidato de diagnóstico de R$ 10,00.
 Candidato: 829ceb7de58202855644eba65e66e1260c94ce4b, GitHub Actions 48145317123, artefato 16205694211.
+
+08/12/2026 — Versão Cloudflare 3184f3a9, publicada pelo proprietário pelo painel.
+Código do candidato de diagnóstico de R$ 10,00 (oferta 1sgkszfo).
+O proprietário corrigiu LEAL_SIGNING_KEY_PEM com os delimitadores BEGIN/END que faltavam.
+GET /health verificado: HTTP 200, ready=true, configured=true.
+Compra real, webhook e recebimento do e-mail ainda pendentes de validação.
