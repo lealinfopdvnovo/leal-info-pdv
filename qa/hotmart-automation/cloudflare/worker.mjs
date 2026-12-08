@@ -1,4 +1,4 @@
-import {webcrypto} from 'node:crypto';
+import {createPrivateKey, createPublicKey} from 'node:crypto';
 import offer from '../offer.json' with {type:'json'};
 import originalPublicKey from '../original-seller-public.pem';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
@@ -6,31 +6,34 @@ import {GmailSender} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
-export async function unlockForWorker(record, passphrase, config, publicKey=originalPublicKey){
-  if(typeof passphrase!=='string'||passphrase.length<12)throw Error('protected_signing_secret_required');
-  if(!record||!Number.isInteger(record.iterations)||record.iterations<100000||record.iterations>2000000)throw Error('invalid_encrypted_signer');
-  const iv=Buffer.from(record.iv,'base64');
-  if(iv.length!==12)throw Error('invalid_encrypted_signer');
-  const subtle=webcrypto.subtle;
-  const seed=await subtle.importKey('raw',new TextEncoder().encode(passphrase),'PBKDF2',false,['deriveKey']);
-  const aes=await subtle.deriveKey({name:'PBKDF2',salt:Buffer.from(record.salt,'base64'),iterations:record.iterations,hash:'SHA-256'},seed,{name:'AES-GCM',length:256},false,['decrypt']);
-  const clear=new Uint8Array(await subtle.decrypt({name:'AES-GCM',iv,tagLength:128},aes,Buffer.from(record.cipher,'base64')));
-  try{
-    const key=Buffer.from(clear).toString('utf8');
-    signLicense({email:'signer-check@example.invalid'},{fingerprint:'a'.repeat(64)},{clientCode:'999',revision:1},key,publicKey,config);
-    return (order,identity,allocation)=>signLicense(order,identity,allocation,key,publicKey,config);
-  }finally{clear.fill(0);}
+export function signerFromSecret(secret, config, publicKey = originalPublicKey) {
+  if (typeof secret !== 'string') throw Error('signing_key_secret_invalid');
+  const text = secret.replace(/\\n/g, '\n').trim();
+  const match = text.match(/^-----BEGIN ((?:RSA )?PRIVATE KEY)-----([A-Za-z0-9+/=\s]+)-----END \1-----$/);
+  const lines = match?.[2].replace(/\s/g, '').match(/.{1,64}/g);
+  if (!lines) throw Error('signing_key_secret_invalid');
+
+  let key;
+  try {
+    key = createPrivateKey('-----BEGIN ' + match[1] + '-----\n' + lines.join('\n') +
+      '\n-----END ' + match[1] + '-----\n');
+  } catch {
+    throw Error('signing_key_secret_invalid');
+  }
+  const spki = value => createPublicKey(value).export({type: 'spki', format: 'der'});
+  if (!spki(key).equals(spki(publicKey))) throw Error('wrong_signing_key');
+  return (order, identity, allocation) => signLicense(order, identity, allocation, key, publicKey, config);
 }
 
-async function initialize(env, { preflight = false } = {}){
-  const config={...offer,hottok:env.HOTMART_HOTTOK,workerToken:env.LEAL_DRAIN_TOKEN};
+async function initialize(env, { preflight = false, authorizedTest = false } = {}){
+  const config={...offer,releaseValidated:offer.releaseValidated===true||authorizedTest,hottok:env.HOTMART_HOTTOK,workerToken:env.LEAL_DRAIN_TOKEN};
   if(!preflight && config.releaseValidated!==true)throw Error('release_not_configured');
   if(env.GOOGLE_CLOUD_PROJECT!==PROJECT)throw Error('wrong_project');
   if(!config.hottok||config.hottok.length<16||!config.workerToken||config.workerToken.length<16)throw Error('secrets_missing');
   deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},{...config,releaseValidated:true});
-  const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
-  const record=await db.doc('system/signingKey').get();
-  const signer=await unlockForWorker(record.data(),env.LEAL_SIGNING_PASSPHRASE,config);
+  const fetcher = (url, options) => fetch(url, options);
+  const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON, fetcher), fetcher});
+  const signer = signerFromSecret(env.LEAL_SIGNING_KEY_PEM, config, originalPublicKey);
   const mail=new GmailSender({clientId:env.GMAIL_CLIENT_ID,clientSecret:env.GMAIL_CLIENT_SECRET,refreshToken:env.GMAIL_REFRESH_TOKEN});
   const Store=firestoreStoreClass(FieldValue);
   return {config,signer,mail,store:new Store(db)};
@@ -75,7 +78,8 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
           await check(env);
           return reply(200,{dependenciesVerified:true});
         }
-        if(manifest.releaseValidated!==true)return reply(503,{error:'fulfillment_not_ready'});
+        const salesBlocked = manifest.releaseValidated !== true;
+        if (salesBlocked && path !== '/hotmart') return reply(503,{error:'fulfillment_not_ready'});
         if(path==='/internal/drain'){
           const d=await deps(env);let sent=0;
           for(const id of await d.store.pendingIds(1))if((await deliver(id,d.config,d.store,d.mail)).sent)sent++;
@@ -86,6 +90,43 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
         if(reader){while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();return reply(413,{error:'payload_too_large'});}chunks.push(value);}}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return reply(400,{error:'invalid_json'});}
         if(!body||typeof body!=='object')return reply(400,{error:'invalid_json'});
+        if (salesBlocked) {
+          const purchase = body.data?.purchase;
+          if (body.id !== '8f3570aa-ab4d-415b-b110-5196ca260da4' ||
+              body.event !== 'PURCHASE_APPROVED' || body.version !== '2.0.0' ||
+              body.data?.product?.id !== 0 || purchase?.transaction !== 'HP16015479281022') {
+            return reply(503,{error:'fulfillment_not_ready'});
+          }
+          let stage = 'initialize';
+          try {
+            const qa = await load(env, {authorizedTest: true});
+            const sample = {
+              version: '2.0.0',
+              event: 'PURCHASE_APPROVED',
+              data: {
+                product: {id: offer.productId},
+                buyer: {email: offer.sellerContact},
+                purchase: {
+                  transaction: 'QA37-HP16015479281022',
+                  status: 'APPROVED',
+                  offer: {code: offer.offerCode},
+                  price: {currency_value: 'BRL', value: 300},
+                  payment: {type: 'PIX', installments_number: 1},
+                },
+              },
+            };
+            stage = 'issue_license';
+            const issued = await receive(sample, request.headers.get('x-hotmart-hottok'), qa.config, qa.store, qa.signer);
+            stage = 'deliver_email';
+            const delivery = await deliver(issued.id, qa.config, qa.store, qa.mail);
+            return reply(delivery.sent ? 200 : 202,{test:true,sent:delivery.sent,duplicate:issued.duplicate});
+          } catch (error) {
+            const code = ['signing_key_secret_invalid','wrong_signing_key'].includes(error?.message)
+              ? error.message : 'test_dependency_failed';
+            console.error('hotmart_qa_dependency_failed',{stage,eventId:body.id,code});
+            return reply(503,{test:true,error:code});
+          }
+        }
         if(body.event!=='PURCHASE_APPROVED')return reply(200,{ignored:true});
         const d=await deps(env),result=await receive(body,request.headers.get('x-hotmart-hottok'),d.config,d.store,d.signer);
         const delivery=await deliver(result.id,d.config,d.store,d.mail);
