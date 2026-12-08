@@ -17,3 +17,6 @@ Compra real, webhook e recebimento do e-mail ainda pendentes de validação.
 
 Publicação autorizada do candidato com diagnóstico de entrega a R$ 10,00.
 Candidato: 333c409a24ba50fbf27d384cf3b1f0994d3cd024, GitHub Actions 48168045669, artefato 16221236577.
+
+Publicação autorizada do diagnóstico OAuth a R$ 10,00.
+Candidato: b6fbca5b9169364ba73d47bf184fdc5d10679190, GitHub Actions 48171755900, artefato 16223770052.
