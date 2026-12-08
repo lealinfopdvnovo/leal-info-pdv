@@ -2,7 +2,7 @@ import {createPublicKey} from 'node:crypto';
 import offer from '../offer.json' with {type:'json'};
 import originalPublicKey from '../original-seller-public.pem';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
-import {GmailSender} from '../gmail-sender.mjs';
+import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
@@ -43,18 +43,7 @@ async function initialize(env, { preflight = false, authorizedTest = false } = {
 
 async function verifyDelivery(env){
   const {mail}=await initialize(env,{preflight:true});
-  const credentials=mail.credentials;
-  const response=await fetch('https://oauth2.googleapis.com/token',{
-    method:'POST',
-    body:new URLSearchParams({
-      client_id:credentials.clientId,
-      client_secret:credentials.clientSecret,
-      refresh_token:credentials.refreshToken,
-      grant_type:'refresh_token',
-    }),
-    signal:AbortSignal.timeout(20000),
-  });
-  if(!response.ok || !(await response.json()).access_token)throw Error('gmail_authorization_failed');
+  await mail.accessToken();
 }
 
 const healthInitErrors=new Set([
@@ -78,7 +67,7 @@ const fulfillmentErrors=new Set([
 
 function fulfillmentErrorCode(error){
   const code=error?.message;
-  if(healthInitErrors.has(code)||fulfillmentErrors.has(code))return code;
+  if(healthInitErrors.has(code)||fulfillmentErrors.has(code)||safeGmailAuthorizationError(error))return code;
   if(code==='datastore_authorization_failed'||code==='invalid_datastore_authorization')return 'firestore_auth_failed';
   if(code==='firestore_request_failed'){
     if(error.status===401)return 'firestore_auth_failed';
@@ -119,8 +108,14 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
       try{
         authenticate(request.headers.get(path==='/hotmart'?'x-hotmart-hottok':'x-worker-token'),path==='/hotmart'?env.HOTMART_HOTTOK:env.LEAL_DRAIN_TOKEN);
         if(path==='/internal/preflight'){
-          await check(env);
-          return reply(200,{dependenciesVerified:true});
+          try{
+            await check(env);
+            return reply(200,{dependenciesVerified:true});
+          }catch(error){
+            const code=safeGmailAuthorizationError(error)||
+              (healthInitErrors.has(error?.message)?error.message:'preflight_failed');
+            return reply(503,{dependenciesVerified:false,error:code});
+          }
         }
         const salesBlocked = manifest.releaseValidated !== true;
         if (salesBlocked && path !== '/hotmart') return reply(503,{error:'fulfillment_not_ready'});
