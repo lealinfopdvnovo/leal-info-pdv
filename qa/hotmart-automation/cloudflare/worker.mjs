@@ -114,6 +114,7 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
             const issued = await receive(sample, request.headers.get('x-hotmart-hottok'), qa.config, qa.store, qa.signer);
             stage = 'deliver_email';
             const delivery = await deliver(issued.id, qa.config, qa.store, qa.mail);
+            if (!delivery.sent) console.warn('hotmart_qa_delivery_pending', {stage, eventId:body.id});
             return reply(delivery.sent ? 200 : 202,{test:true,sent:delivery.sent,duplicate:issued.duplicate});
           } catch (error) {
             const code = ['signing_key_secret_invalid','wrong_signing_key'].includes(error?.message)
