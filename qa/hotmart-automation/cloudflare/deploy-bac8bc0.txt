@@ -14,3 +14,6 @@ Código do candidato de diagnóstico de R$ 10,00 (oferta 1sgkszfo).
 O proprietário corrigiu LEAL_SIGNING_KEY_PEM com os delimitadores BEGIN/END que faltavam.
 GET /health verificado: HTTP 200, ready=true, configured=true.
 Compra real, webhook e recebimento do e-mail ainda pendentes de validação.
+
+Publicação autorizada do candidato com diagnóstico de entrega a R$ 10,00.
+Candidato: 333c409a24ba50fbf27d384cf3b1f0994d3cd024, GitHub Actions 48168045669, artefato 16221236577.
