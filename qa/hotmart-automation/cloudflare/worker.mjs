@@ -22,12 +22,12 @@ export async function unlockForWorker(record, passphrase, config, publicKey=orig
   }finally{clear.fill(0);}
 }
 
-async function initialize(env){
+async function initialize(env, { preflight = false } = {}){
   const config={...offer,hottok:env.HOTMART_HOTTOK,workerToken:env.LEAL_DRAIN_TOKEN};
-  if(config.releaseValidated!==true)throw Error('release_not_configured');
+  if(!preflight && config.releaseValidated!==true)throw Error('release_not_configured');
   if(env.GOOGLE_CLOUD_PROJECT!==PROJECT)throw Error('wrong_project');
   if(!config.hottok||config.hottok.length<16||!config.workerToken||config.workerToken.length<16)throw Error('secrets_missing');
-  deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},config);
+  deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},{...config,releaseValidated:true});
   const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
   const record=await db.doc('system/signingKey').get();
   const signer=await unlockForWorker(record.data(),env.LEAL_SIGNING_PASSPHRASE,config);
@@ -36,8 +36,24 @@ async function initialize(env){
   return {config,signer,mail,store:new Store(db)};
 }
 
+async function verifyDelivery(env){
+  const {mail}=await initialize(env,{preflight:true});
+  const credentials=mail.credentials;
+  const response=await fetch('https://oauth2.googleapis.com/token',{
+    method:'POST',
+    body:new URLSearchParams({
+      client_id:credentials.clientId,
+      client_secret:credentials.clientSecret,
+      refresh_token:credentials.refreshToken,
+      grant_type:'refresh_token',
+    }),
+    signal:AbortSignal.timeout(20000),
+  });
+  if(!response.ok || !(await response.json()).access_token)throw Error('gmail_authorization_failed');
+}
+
 // Dependency injection is only an exported code factory for tests, never a request/env bypass.
-export function workerFor({load=initialize,manifest=offer}={}){
+export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}={}){
   let initialized,initEnv,ready=false;
   async function deps(env){
     if(initEnv!==env){initialized=undefined;ready=false;initEnv=env;}
@@ -52,9 +68,13 @@ export function workerFor({load=initialize,manifest=offer}={}){
         // A health probe cannot unlock the signer or read production data.
         return reply(200,{ready:manifest.releaseValidated===true&&ready,configured:manifest.releaseValidated===true});
       }
-      if(request.method!=='POST'||!['/hotmart','/internal/drain'].includes(path))return reply(404,{error:'not_found'});
+      if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
       try{
         authenticate(request.headers.get(path==='/hotmart'?'x-hotmart-hottok':'x-worker-token'),path==='/hotmart'?env.HOTMART_HOTTOK:env.LEAL_DRAIN_TOKEN);
+        if(path==='/internal/preflight'){
+          await check(env);
+          return reply(200,{dependenciesVerified:true});
+        }
         if(manifest.releaseValidated!==true)return reply(503,{error:'fulfillment_not_ready'});
         if(path==='/internal/drain'){
           const d=await deps(env);let sent=0;
