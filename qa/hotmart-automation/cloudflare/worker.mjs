@@ -70,6 +70,26 @@ const healthInitErrors=new Set([
   'gmail_oauth_not_configured',
 ]);
 
+const fulfillmentErrors=new Set([
+  'signing_failed','gmail_authorization_failed','gmail_access_token_missing',
+  'gmail_authorization_unavailable','gmail_send_rejected','gmail_send_uncertain',
+  'gmail_receipt_uncertain','invalid_mail_headers','stale_delivery_lease',
+]);
+
+function fulfillmentErrorCode(error){
+  const code=error?.message;
+  if(healthInitErrors.has(code)||fulfillmentErrors.has(code))return code;
+  if(code==='datastore_authorization_failed'||code==='invalid_datastore_authorization')return 'firestore_auth_failed';
+  if(code==='firestore_request_failed'){
+    if(error.status===401)return 'firestore_auth_failed';
+    if(error.status===403)return 'firestore_permission_denied';
+    if(error.status===409)return 'firestore_conflict';
+    return 'firestore_request_failed';
+  }
+  if(/^firestore_transport_(read|beginTransaction|batchGet|runQuery|commit|rollback)$/.test(code))return 'firestore_transport_failed';
+  return 'fulfillment_unknown';
+}
+
 // Dependency injection is only an exported code factory for tests, never a request/env bypass.
 export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}={}){
   let initialized,initEnv;
@@ -95,6 +115,7 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
         }
       }
       if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
+      let stage;
       try{
         authenticate(request.headers.get(path==='/hotmart'?'x-hotmart-hottok':'x-worker-token'),path==='/hotmart'?env.HOTMART_HOTTOK:env.LEAL_DRAIN_TOKEN);
         if(path==='/internal/preflight'){
@@ -152,11 +173,23 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
           }
         }
         if(body.event!=='PURCHASE_APPROVED')return reply(200,{ignored:true});
-        const d=await deps(env),result=await receive(body,request.headers.get('x-hotmart-hottok'),d.config,d.store,d.signer);
+        stage='deps';
+        const d=await deps(env);
+        stage='receive';
+        const signer=async (...args)=>{
+          try{return await d.signer(...args);}
+          catch(error){
+            if(error instanceof Rejected)throw error;
+            throw Error('signing_failed');
+          }
+        };
+        const result=await receive(body,request.headers.get('x-hotmart-hottok'),d.config,d.store,signer);
+        stage='deliver';
         const delivery=await deliver(result.id,d.config,d.store,d.mail);
         return reply(delivery.sent?200:202,{accepted:true,duplicate:result.duplicate});
       }catch(e){
         if(e instanceof Rejected)return reply(e.code==='unauthorized'?401:422,{error:e.code});
+        if(stage)console.error('hotmart_fulfillment_failed',{stage,code:fulfillmentErrorCode(e)});
         return reply(503,{error:'fulfillment_temporarily_unavailable'});
       }
     },
