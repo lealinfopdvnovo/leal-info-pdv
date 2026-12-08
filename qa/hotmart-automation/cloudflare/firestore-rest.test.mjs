@@ -67,3 +67,11 @@ test('provisioned Hotmart identity signs scoped JWT and reuses the token without
   assert.equal(await token(),'synthetic-token');
   assert.equal(calls,1);
 });
+
+test('REST preserves credential failure before any Firestore request',async()=>{
+  const db=new RestFirestore({
+    token:async()=>{throw Error('datastore_authorization_failed');},
+    fetcher:async()=>assert.fail('Firestore request must not be sent'),
+  });
+  await assert.rejects(db.doc('system/counter').get(),{message:'datastore_authorization_failed'});
+});
