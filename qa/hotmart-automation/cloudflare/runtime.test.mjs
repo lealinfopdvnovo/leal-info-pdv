@@ -30,7 +30,7 @@ test('actual Workers runtime decrypts protected signer at original work factors'
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/crypto-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
     const pair=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
-    for(const iterations of [100000,250000]){
+    for(const iterations of [100000,250000,600000]){
       const phrase='synthetic-private-test-passphrase',salt=webcrypto.getRandomValues(new Uint8Array(16)),iv=webcrypto.getRandomValues(new Uint8Array(12));
       const seed=await webcrypto.subtle.importKey('raw',Buffer.from(phrase),'PBKDF2',false,['deriveKey']);
       const aes=await webcrypto.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},seed,{name:'AES-GCM',length:256},false,['encrypt']);
@@ -47,7 +47,7 @@ test('actual Workers runtime authenticates a restricted service identity with a 
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/token-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
     const pair=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
-    const secret=JSON.stringify({project_id:'novo-91da7436',client_email:'hotmart-delivery37@novo-91da7436.iam.gserviceaccount.com',private_key:pair.privateKey});
+    const secret=JSON.stringify({project_id:'novo-91da7436',client_email:'hotmart-delivery-37@novo-91da7436.iam.gserviceaccount.com',private_key:pair.privateKey});
     const r=await probe.dispatchFetch('https://example.invalid/',{method:'POST',body:JSON.stringify({secret,publicKey:pair.publicKey})});
     assert.deepEqual(await r.json(),{ok:true});
   }finally{await probe.dispose();}

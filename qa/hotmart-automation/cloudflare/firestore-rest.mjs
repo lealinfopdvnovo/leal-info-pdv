@@ -37,7 +37,7 @@ function pathName(path) {
 // Dedicated service identity only; never accepts the existing Firebase Admin key.
 export function tokenProvider(secret, fetcher=fetch, clock=Date.now) {
   const c=JSON.parse(secret);
-  if(c.project_id!==PROJECT || c.client_email!==`hotmart-delivery37@${PROJECT}.iam.gserviceaccount.com`)throw Error('restricted_identity_required');
+  if(c.project_id!==PROJECT || c.client_email!==`hotmart-delivery-37@${PROJECT}.iam.gserviceaccount.com`)throw Error('restricted_identity_required');
   createPrivateKey(c.private_key);
   const key=c.private_key;
   let cached, expires=0, refreshing;
