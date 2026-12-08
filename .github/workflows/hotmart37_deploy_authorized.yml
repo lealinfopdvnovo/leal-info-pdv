@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           grep -Eq '^[[:space:]]*releaseValidated: true,' approved-package/worker.js
-          grep -Eq '^[[:space:]]*priceCents: 1000,' approved-package/worker.js
+          grep -Eq '^[[:space:]]*priceCents: (1000|1e3),' approved-package/worker.js
           grep -Fq 'LEAL_SIGNING_KEY_PEM' approved-package/worker.js
           npm exec --yes --package=wrangler@4.50.0 -- wrangler versions upload approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
       - name: Implantar pacote e verificar saúde e segredos
