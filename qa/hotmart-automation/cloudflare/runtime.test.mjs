@@ -10,7 +10,7 @@ const mf=new Miniflare({modules:true,scriptPath:'cloudflare/build/worker.js',com
 test.after(()=>mf.dispose());
 test('actual Workers runtime loads validated bundle but needs production bindings',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/healthz');assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{ready:false,configured:true});
+  assert.deepEqual(await r.json(),{ready:false,configured:true,error:'signing_key_secret_invalid'});
 });
 test('actual Workers runtime refuses forged token before secret initialization',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/hotmart',{method:'POST',headers:{'x-hotmart-hottok':'forged','content-type':'application/json'},body:'{}'});
@@ -54,7 +54,9 @@ test('health initializes a cold Worker with valid bindings and respects the rele
   await build({stdin:{contents:`import {workerFor} from './worker.mjs';
     export default {fetch(request, env) {
       const configured = new URL(request.url).searchParams.get('blocked') !== 'true';
-      return workerFor({manifest:{releaseValidated:configured},load:async()=>({})}).fetch(request, env);
+      const failure = new URL(request.url).searchParams.get('failure');
+      const load = async () => { if(failure)throw Error(failure); return {}; };
+      return workerFor({manifest:{releaseValidated:configured},load}).fetch(request, env);
     }};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/health-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
   const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/health-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
   try{
@@ -62,5 +64,10 @@ test('health initializes a cold Worker with valid bindings and respects the rele
       assert.deepEqual(await (await probe.dispatchFetch('https://example.invalid'+path)).json(),{ready:true,configured:true});
     }
     assert.deepEqual(await (await probe.dispatchFetch('https://example.invalid/healthz?blocked=true')).json(),{ready:false,configured:false});
+    for(const [failure,error] of [['wrong_signing_key','wrong_signing_key'],['unexpected-private-detail','health_init_unknown']]){
+      const response=await probe.dispatchFetch('https://example.invalid/health?failure='+failure);
+      assert.equal(response.status,200);
+      assert.deepEqual(await response.json(),{ready:false,configured:true,error});
+    }
   }finally{await probe.dispose();}
 });
