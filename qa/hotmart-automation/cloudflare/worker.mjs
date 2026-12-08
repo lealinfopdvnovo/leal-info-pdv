@@ -1,4 +1,4 @@
-import {createPrivateKey, createPublicKey} from 'node:crypto';
+import {createPublicKey} from 'node:crypto';
 import offer from '../offer.json' with {type:'json'};
 import originalPublicKey from '../original-seller-public.pem';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
@@ -12,17 +12,12 @@ export function signerFromSecret(secret, config, publicKey = originalPublicKey) 
   const match = text.match(/^-----BEGIN ((?:RSA )?PRIVATE KEY)-----([A-Za-z0-9+/=\s]+)-----END \1-----$/);
   const lines = match?.[2].replace(/\s/g, '').match(/.{1,64}/g);
   if (!lines) throw Error('signing_key_secret_invalid');
-
-  let key;
-  try {
-    key = createPrivateKey('-----BEGIN ' + match[1] + '-----\n' + lines.join('\n') +
-      '\n-----END ' + match[1] + '-----\n');
-  } catch {
-    throw Error('signing_key_secret_invalid');
-  }
+  const pem = '-----BEGIN ' + match[1] + '-----\n' + lines.join('\n') + '\n-----END ' + match[1] + '-----\n';
   const spki = value => createPublicKey(value).export({type: 'spki', format: 'der'});
-  if (!spki(key).equals(spki(publicKey))) throw Error('wrong_signing_key');
-  return (order, identity, allocation) => signLicense(order, identity, allocation, key, publicKey, config);
+  let derived;
+  try { derived = spki(pem); } catch { throw Error('signing_key_secret_invalid'); }
+  if (!derived.equals(spki(publicKey))) throw Error('wrong_signing_key');
+  return (order, identity, allocation) => signLicense(order, identity, allocation, pem, publicKey, config);
 }
 
 async function initialize(env, { preflight = false, authorizedTest = false } = {}){
