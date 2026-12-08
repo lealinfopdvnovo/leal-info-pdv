@@ -8,7 +8,7 @@ import {RestFirestore,FieldValue} from './cloudflare/firestore-rest.mjs';
 const FirestoreStore=firestoreStoreClass(FieldValue);
 import {receive,signLicense} from './fulfillment.mjs';
 if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||''))throw Error('Emulator-only test: real cloud access prohibited');
-const app=initializeApp({projectId:'demo-leal-hotmart37-rest'}),db=getFirestore(app),rest=new RestFirestore({project:'demo-leal-hotmart37-rest',apiOrigin:'http://'+process.env.FIRESTORE_EMULATOR_HOST,token:async()=>'owner'}),store=new FirestoreStore(rest);
+const app=initializeApp({projectId:'demo-leal-hotmart37-rest'}),db=getFirestore(app),rest=new RestFirestore({project:'demo-leal-hotmart37-rest',apiOrigin:'http://'+process.env.FIRESTORE_EMULATOR_HOST,token:async()=>'owner',retries:24}),store=new FirestoreStore(rest);
 const config={hottok:'synthetic-emulator-token',productId:9163231,offerCode:'1sgkszfo',plan:'standard',computerLimit:2,sellerContact:'support@example.invalid'};
 const keys=generateKeyPairSync('rsa',{modulusLength:2048});
 const publicKey=keys.publicKey.export({format:'pem',type:'spki'});

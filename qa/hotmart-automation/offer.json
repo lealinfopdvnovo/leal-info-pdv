@@ -10,7 +10,7 @@
   "computerLimit": 2,
   "additionalTerminals": 0,
   "sellerContact": "lealinfopdvnovo@gmail.com",
-  "releaseValidated": false,
+  "releaseValidated": true,
   "downloadUrl": "https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/hotmart-universal-r3/Leal_Info_PDV_Setup_Universal_R3.zip",
   "allowedDownloadHosts": [
     "github.com"

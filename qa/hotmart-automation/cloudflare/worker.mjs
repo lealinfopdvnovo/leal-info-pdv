@@ -52,19 +52,25 @@ async function verifyDelivery(env){
 
 // Dependency injection is only an exported code factory for tests, never a request/env bypass.
 export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}={}){
-  let initialized,initEnv,ready=false;
+  let initialized,initEnv;
   async function deps(env){
-    if(initEnv!==env){initialized=undefined;ready=false;initEnv=env;}
-    if(!initialized)initialized=load(env).then(d=>{ready=true;return d;}).catch(e=>{initialized=undefined;ready=false;throw e;});
+    if(initEnv!==env){initialized=undefined;initEnv=env;}
+    if(!initialized)initialized=load(env).catch(e=>{initialized=undefined;throw e;});
     return initialized;
   }
   const reply=(status,v)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
   return {
     async fetch(request,env){
       const path=new URL(request.url).pathname;
-      if(request.method==='GET'&&path==='/healthz'){
-        // A health probe cannot unlock the signer or read production data.
-        return reply(200,{ready:manifest.releaseValidated===true&&ready,configured:manifest.releaseValidated===true});
+      if(request.method==='GET'&&(path==='/healthz'||path==='/health')){
+        if(manifest.releaseValidated!==true)return reply(200,{ready:false,configured:false});
+        // Initialization validates bindings locally. It performs no external calls or fulfillment.
+        try{
+          await deps(env);
+          return reply(200,{ready:true,configured:true});
+        }catch{
+          return reply(200,{ready:false,configured:true});
+        }
       }
       if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
       try{

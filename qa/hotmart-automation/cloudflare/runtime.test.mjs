@@ -8,17 +8,17 @@ mkdirSync('cloudflare/build',{recursive:true});
 await build({entryPoints:['cloudflare/worker.mjs'],outfile:'cloudflare/build/worker.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
 const mf=new Miniflare({modules:true,scriptPath:'cloudflare/build/worker.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat'],bindings:{GOOGLE_CLOUD_PROJECT:'novo-91da7436',HOTMART_HOTTOK:'synthetic-worker-token',LEAL_DRAIN_TOKEN:'synthetic-drain-token'}});
 test.after(()=>mf.dispose());
-test('actual Workers runtime loads bundle and keeps release gate closed',async()=>{
+test('actual Workers runtime loads validated bundle but needs production bindings',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/healthz');assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{ready:false,configured:false});
+  assert.deepEqual(await r.json(),{ready:false,configured:true});
 });
 test('actual Workers runtime refuses forged token before secret initialization',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/hotmart',{method:'POST',headers:{'x-hotmart-hottok':'forged','content-type':'application/json'},body:'{}'});
   assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:'unauthorized'});
 });
-test('actual Workers runtime cannot bypass gate through environment',async()=>{
+test('actual Workers runtime ignores non-purchase notifications',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/hotmart',{method:'POST',headers:{'x-hotmart-hottok':'synthetic-worker-token','content-type':'application/json'},body:'{}'});
-  assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'fulfillment_not_ready'});
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ignored:true});
 });
 test('actual Workers runtime protects drain and unknown endpoints',async()=>{
   const r=await mf.dispatchFetch('https://example.invalid/internal/drain',{method:'POST'});assert.equal(r.status,401);
@@ -47,5 +47,20 @@ test('actual Workers runtime authenticates a restricted service identity with a 
     const secret=JSON.stringify({project_id:'novo-91da7436',client_email:'hotmart-delivery-37@novo-91da7436.iam.gserviceaccount.com',private_key:pair.privateKey});
     const r=await probe.dispatchFetch('https://example.invalid/',{method:'POST',body:JSON.stringify({secret,publicKey:pair.publicKey})});
     assert.deepEqual(await r.json(),{ok:true});
+  }finally{await probe.dispose();}
+});
+
+test('health initializes a cold Worker with valid bindings and respects the release gate',async()=>{
+  await build({stdin:{contents:`import {workerFor} from './worker.mjs';
+    export default {fetch(request, env) {
+      const configured = new URL(request.url).searchParams.get('blocked') !== 'true';
+      return workerFor({manifest:{releaseValidated:configured},load:async()=>({})}).fetch(request, env);
+    }};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/health-probe.js',bundle:true,format:'esm',platform:'node',loader:{'.pem':'text'},external:['node:*']});
+  const probe=new Miniflare({modules:true,scriptPath:'cloudflare/build/health-probe.js',compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
+  try{
+    for(const path of ['/health','/healthz']){
+      assert.deepEqual(await (await probe.dispatchFetch('https://example.invalid'+path)).json(),{ready:true,configured:true});
+    }
+    assert.deepEqual(await (await probe.dispatchFetch('https://example.invalid/healthz?blocked=true')).json(),{ready:false,configured:false});
   }finally{await probe.dispose();}
 });

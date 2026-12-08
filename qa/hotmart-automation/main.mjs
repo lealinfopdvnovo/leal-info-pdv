@@ -9,7 +9,6 @@ import {deliveryMessage} from './fulfillment.mjs';
 const offer=JSON.parse(readFileSync(new URL('./offer.json',import.meta.url)));
 const config={...offer,hottok:process.env.HOTMART_HOTTOK,workerToken:process.env.LEAL_DRAIN_TOKEN};
 let store,mail,signer;
-// The reviewed release manifest remains false until the final installer is proven.
 // There is deliberately no environment switch to bypass this release gate.
 if(config.releaseValidated===true){
   try{
