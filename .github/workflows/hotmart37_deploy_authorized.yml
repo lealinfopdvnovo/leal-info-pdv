@@ -12,13 +12,13 @@ jobs:
     if: >-
       github.ref == 'refs/heads/qa/licenca-email-serial-37-20261205' &&
       (github.event_name == 'workflow_dispatch' ||
-      github.event.head_commit.message == 'deploy(hotmart37): implantar artefato bac8bc0')
+      github.event.head_commit.message == 'deploy(hotmart37): publicar vendas aprovadas')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: bac8bc01604fe4b8a9211c9e51d4115c54d9d6cc
+          ref: c001c72bc8fd50b9a5c6da8fcb8b5ccb67dfc508
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,16 +27,15 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           github-token: ${{ github.token }}
-          run-id: 48072958607
+          run-id: 48138448436
           path: qa/hotmart-automation/cloudflare/approved-package
       - name: Conferir pacote e instalar Wrangler
         working-directory: qa/hotmart-automation/cloudflare
         run: |
           set -euo pipefail
-          grep -Eq 'releaseValidated: false' approved-package/worker.js
-          grep -Fq '8f3570aa-ab4d-415b-b110-5196ca260da4' approved-package/worker.js
+          grep -Eq '^[[:space:]]*releaseValidated: true,' approved-package/worker.js
           grep -Fq 'LEAL_SIGNING_KEY_PEM' approved-package/worker.js
-          npm exec --yes --package=wrangler@4.50.0 -- wrangler deploy approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
+          npm exec --yes --package=wrangler@4.50.0 -- wrangler versions upload approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
       - name: Implantar pacote e verificar saúde e segredos
         working-directory: qa/hotmart-automation/cloudflare
         env:
@@ -48,22 +47,49 @@ jobs:
           worker() { npm exec --yes --package=wrangler@4.50.0 -- wrangler "$@" --config wrangler.jsonc; }
           health() {
             curl --silent --show-error --fail --retry 3 --max-time 15 \
-              https://leal-pdv-hotmart37.lealinfopdvnovo.workers.dev/healthz |
-              jq -e '.configured == false and .ready == false' >/dev/null
+              https://leal-pdv-hotmart37.lealinfopdvnovo.workers.dev/health |
+              jq -e '.configured == true and .ready == true' >/dev/null
           }
           existing_secrets() {
             worker secret list --format json | jq -er '[.[].name] | sort | .[]'
           }
-          previous="$(worker deployments status --json | jq -er '.versions | select(length == 1) | .[0] | select(.percentage == 100) | .version_id')"
-          [[ "$previous" == 0afa76ec-* ]]
-          health
+          active_version() {
+            worker deployments status --json |
+              jq -er '.versions | select(length == 1) | .[0] | select(.percentage == 100) | .version_id'
+          }
+          previous="$(active_version)"
           before="$(existing_secrets)"
-          for name in GMAIL_CLIENT_ID GMAIL_CLIENT_SECRET GMAIL_REFRESH_TOKEN GOOGLE_SERVICE_ACCOUNT_JSON HOTMART_HOTTOK LEAL_DRAIN_TOKEN LEAL_SIGNING_PASSPHRASE; do
-            grep -Fxq "$name" <<< "$before"
+          for name in GMAIL_CLIENT_ID GMAIL_CLIENT_SECRET GMAIL_REFRESH_TOKEN GOOGLE_SERVICE_ACCOUNT_JSON HOTMART_HOTTOK LEAL_DRAIN_TOKEN LEAL_SIGNING_KEY_PEM; do
+            grep -Fxq "$name" <<< "$before" || { echo "::error::Segredo obrigatório ausente: $name"; exit 1; }
           done
-          worker deploy approved-package/worker.js --no-bundle --keep-vars
-          if ! health || ! after="$(existing_secrets)" || [[ "$before" != "$after" ]]; then
-            worker rollback "$previous" --yes --message 'Hotmart 37: falha na validação após implantação'
-            exit 1
-          fi
-          worker deployments status --json | jq -er '.versions[] | select(.percentage == 100) | .version_id'
+          upload="$(worker versions upload approved-package/worker.js --no-bundle)"
+          printf '%s\n' "$upload"
+          candidate="$(awk '/^Worker Version ID: / {print $4}' <<< "$upload")"
+          [[ "$candidate" =~ ^[0-9a-f-]{36}$ && "$candidate" != "$previous" ]]
+          [[ "$(active_version)" == "$previous" ]]
+
+          rollback_on_error() {
+            local status=$?
+            trap - EXIT
+            if (( status != 0 )); then
+              local active
+              active="$(active_version)" || active=""
+              if [[ "$active" == "$candidate" ]]; then
+                worker rollback "$previous" --yes --message 'Hotmart 37: falha na validação após implantação'
+                [[ "$(active_version)" == "$previous" ]]
+              elif [[ "$active" != "$previous" ]]; then
+                echo "::error::Versão ativa inesperada ou inacessível. Verifique o painel do Worker."
+              fi
+            fi
+            exit "$status"
+          }
+          trap rollback_on_error EXIT
+          worker versions deploy "${candidate}@100%" --yes
+          for attempt in {1..8}; do
+            if health; then break; fi
+            sleep 3
+          done
+          health || { echo "::error::Worker não atingiu ready=true e configured=true"; exit 1; }
+          [[ "$(existing_secrets)" == "$before" ]]
+          [[ "$(active_version)" == "$candidate" ]]
+          printf 'Versão ativa: %s\n' "$candidate"
