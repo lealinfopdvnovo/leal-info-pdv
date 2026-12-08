@@ -31,9 +31,9 @@ async function initialize(env, { preflight = false, authorizedTest = false } = {
   if(env.GOOGLE_CLOUD_PROJECT!==PROJECT)throw Error('wrong_project');
   if(!config.hottok||config.hottok.length<16||!config.workerToken||config.workerToken.length<16)throw Error('secrets_missing');
   deliveryMessage({email:'preflight@example.invalid',serial:'LEAL-00112233-44556677-8899AABB-CCDDEEFF'},{...config,releaseValidated:true});
+  const signer = signerFromSecret(env.LEAL_SIGNING_KEY_PEM, config, originalPublicKey);
   const fetcher = (url, options) => fetch(url, options);
   const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON, fetcher), fetcher});
-  const signer = signerFromSecret(env.LEAL_SIGNING_KEY_PEM, config, originalPublicKey);
   const mail=new GmailSender({clientId:env.GMAIL_CLIENT_ID,clientSecret:env.GMAIL_CLIENT_SECRET,refreshToken:env.GMAIL_REFRESH_TOKEN});
   const Store=firestoreStoreClass(FieldValue);
   return {config,signer,mail,store:new Store(db)};
