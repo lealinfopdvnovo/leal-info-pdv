@@ -64,8 +64,11 @@ patch(main, marker, marker +
 marker = 'SetSetting("company_footer",receiptFooter.Text.Trim()); SetSetting("company_registered","1");'
 patch(main, marker, marker +
       "\n            _ = CompanySync.RememberCompanyAsync(tradeName.Text, companyName.Text);")
-marker = "            OpenFirstAccessTutorial(true);"
-patch(main, marker, '''            if (CompanySync.QaOrigin != null)
+marker = "        Licensing.CompanyBranding.Changed += RefreshCompanyLogo;"
+patch(main, marker, marker + '''
+        Shown += (_, _) =>
+        {
+            if (CompanySync.QaOrigin != null)
             {
                 if (GetSetting("company_registered", "0") == "1")
                     _ = CompanySync.RememberCompanyAsync(GetSetting("company_trade_name"), GetSetting("company_name"));
@@ -75,7 +78,7 @@ patch(main, marker, '''            if (CompanySync.QaOrigin != null)
                 companyRetry.Start();
                 _ = CompanySync.RetryAsync();
             }
-''' + marker)
+        };''' )
 updater = app / "ComponentUpdateCenter.cs"
 marker = '  if(!ClientPolicy.Default.IsActive(identity))'
 patch(updater, marker, '''  if (CompanySync.QaOrigin == null ||
