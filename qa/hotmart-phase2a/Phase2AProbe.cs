@@ -36,6 +36,8 @@ internal static class Phase2AProbe
             InstallationLicense.RefreshLocal();
             if (action == "offline")
                 await RestoreAndQueueAsync();
+            else if (action == "upgraded")
+                await CompanySync.RememberCompanyAsync("Empresa Plus QA", "");
             else if (action is "feeds" or "feeds-second")
                 await VerifyFeedsAsync(customer.GetProperty("code").GetString()!,
                     clients[1 - index].GetProperty("code").GetString()!);
