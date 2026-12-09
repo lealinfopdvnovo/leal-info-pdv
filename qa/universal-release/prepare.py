@@ -75,7 +75,7 @@ project = root / 'LealInfoPDV.csproj'
 project_tree = ET.parse(project)
 file_versions = list(project_tree.iter('FileVersion'))
 assert len(file_versions) == 1 and file_versions[0].text == '10.469.0.0'
-file_versions[0].text = '10.469.0.1'
+file_versions[0].text = '10.469.0.2'
 project_tree.write(project, encoding='utf-8', xml_declaration=True)
 
 program = root / 'Program.cs'
