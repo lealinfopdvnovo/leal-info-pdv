@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: google-github-actions/auth@v2
         with:
           project_id: novo-91da7436
@@ -24,7 +27,7 @@ jobs:
           gcloud firestore fields ttls list "${args[@]}" --format=json > before.json
           access_token="$(gcloud auth print-access-token)"
           endpoint='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents:runQuery'
-          curl --fail-with-body --silent --show-error -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' --data '{"structuredQuery":{"from":[{"collectionId":"companySyncSessions","allDescendants":true}],"limit":1}}' "$endpoint" | jq -e 'type == "array" and all(.[]; has("readTime") and (has("document") | not))' > /dev/null
+          curl --fail --silent --show-error -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' --data '{"structuredQuery":{"from":[{"collectionId":"companySyncSessions","allDescendants":true}],"limit":1}}' "$endpoint" | jq -e 'type == "array" and all(.[]; has("readTime") and (has("document") | not))' > /dev/null
           unset access_token
           gcloud firestore fields ttls update expireAfter --collection-group=companySyncSessions --enable-ttl "${args[@]}" --quiet
           gcloud firestore fields ttls list "${args[@]}" --format=json > after.json
