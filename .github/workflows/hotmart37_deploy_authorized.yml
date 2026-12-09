@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 756b9090f028598aa15007499403b46059d7c472
+          ref: 8ed2468d2fe5cf4cc3286f6c0cf35450f3b7edff
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,7 +27,7 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           github-token: ${{ github.token }}
-          run-id: 48427933515
+          run-id: 48433120475
           path: qa/hotmart-automation/cloudflare/approved-package
       - name: Conferir pacote e instalar Wrangler
         working-directory: qa/hotmart-automation/cloudflare
