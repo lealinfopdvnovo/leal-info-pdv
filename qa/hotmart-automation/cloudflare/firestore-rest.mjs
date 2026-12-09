@@ -8,6 +8,7 @@ export const FieldValue = {serverTimestamp: () => STAMP};
 
 export function encode(v) {
   if (v === null) return {nullValue: null};
+  if (v instanceof Date) return {timestampValue:v.toISOString()};
   if (typeof v === 'string') return {stringValue: v};
   if (typeof v === 'boolean') return {booleanValue: v};
   if (typeof v === 'number' && Number.isFinite(v)) return Number.isSafeInteger(v) ? {integerValue:String(v)} : {doubleValue:v};
@@ -120,6 +121,7 @@ export class RestFirestore {
         const tx={get:ref=>{if(writing)throw Error('read_after_write');return this.read(ref,transaction);},
           set:(ref,value,options)=>{writing=true;writes.push(this.write(ref,value,options?.merge?'merge':'set'));},
           create:(ref,value)=>{writing=true;writes.push(this.write(ref,value,'create'));},
+          delete:ref=>{writing=true;writes.push({delete:ref.name});},
           update:(ref,value)=>{writing=true;writes.push(this.write(ref,value,'update'));}};
         const result=await fn(tx);
         await this.request(':commit',{transaction,writes});return result;
@@ -131,3 +133,4 @@ export class RestFirestore {
     }
   }
 }
+
