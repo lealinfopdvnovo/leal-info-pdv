@@ -8,7 +8,7 @@ import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
 const phase2aPilotCodes = new Set(['006', '007']);
 
-import {companySync} from "../../hotmart-phase2a/sync.mjs";
+import {companySync,logCompanySyncFailure} from "../../hotmart-phase2a/sync.mjs";
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
 export function signerFromSecret(secret, config, publicKey = originalPublicKey) {
@@ -122,11 +122,13 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
         if(request.method!=='POST')return reply(405,{error:'method_not_allowed'});
         if(!env.PHASE2A_SYNC_LIMITER || env.GOOGLE_CLOUD_PROJECT!==PROJECT)
           return reply(503,{error:'sync_unavailable'});
+        let syncStage='limiter';
         try {
           const ip=request.headers.get('CF-Connecting-IP');
           if(!ip)return reply(400,{error:'missing_request_context'});
           const {success}=await env.PHASE2A_SYNC_LIMITER.limit({key:ip});
           if(!success)return reply(429,{error:'rate_limited'});
+          syncStage='sync_dependencies';
           const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
           const store={transaction: action=>db.runTransaction(raw=>action({
             get:async key=>(await raw.get(db.doc(key))).data(),
@@ -134,7 +136,8 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
             delete:key=>raw.delete(db.doc(key))
           }))};
           return await companySync({store,publicKey:originalPublicKey,prefix:'/v1/company-sync',allowedClientCodes:phase2aPilotCodes})(request);
-        } catch {
+        } catch (error) {
+          logCompanySyncFailure(syncStage,error);
           return reply(503,{error:'sync_unavailable'});
         }
       }
