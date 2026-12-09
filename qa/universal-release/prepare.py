@@ -15,6 +15,22 @@ assert not (root/'QaIsolation.cs').exists()
 key=root/'Network/SellerPublicKey.cs'
 original=subprocess.check_output(['git','-C',str(root),'show','HEAD:Network/SellerPublicKey.cs']).decode('utf-8-sig').replace('\r\n','\n')
 assert key.read_text(encoding='utf-8-sig')==original,'Original seller public key changed'
+
+# Enforce the edition at both module entry points in the universal payload.
+main_form = root / 'MainForm.cs'
+source = main_form.read_text(encoding='utf-8-sig')
+for method in ('OpenKitchen', 'OpenDeliveries'):
+    signature = f'    private void {method}()\n    {{\n'
+    assert source.count(signature) == 1, method
+    source = source.replace(signature, signature +
+        '        if (Licensing.InstallationLicense.Current?.Plan == "standard")\n'
+        '        {\n'
+        '            MessageBox.Show(this, "Este recurso está disponível a partir do plano Plus.",\n'
+        '                "Plano Standard", MessageBoxButtons.OK, MessageBoxIcon.Information);\n'
+        '            return;\n'
+        '        }\n')
+main_form.write_text(source, encoding='utf-8')
+
 # Change the disposable probe only; shipped binaries keep the normal Windows data roots.
 p=Path('fixes/qa/universal-stage3/Probe.cs');s=p.read_text(encoding='utf-8-sig')
 assert s.count('  QaIsolation.Initialize();')==1
