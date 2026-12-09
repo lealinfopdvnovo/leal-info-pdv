@@ -2,15 +2,46 @@
   "name": "leal-pdv-hotmart37",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-07",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
   "observability": {
     "enabled": true,
-    "logs": {"enabled": true, "invocation_logs": true, "persist": true, "head_sampling_rate": 1},
-    "traces": {"enabled": false}
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": false
+    }
   },
-  "vars": {"GOOGLE_CLOUD_PROJECT": "novo-91da7436"},
-  "rules": [{"type": "Text", "globs": ["**/*.pem", "**/*.html"], "fallthrough": true}]
+  "vars": {
+    "GOOGLE_CLOUD_PROJECT": "novo-91da7436",
+    "PHASE2A_SYNC_ENABLED": "0"
+  },
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.pem",
+        "**/*.html"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "PHASE2A_SYNC_LIMITER",
+      "namespace_id": "372610509",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ]
 }
