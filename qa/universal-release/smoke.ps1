@@ -19,7 +19,7 @@ foreach($entry in $hashes.GetEnumerator()){if((Get-FileHash (Join-Path $app $ent
 if((Test-Path "$app/Extensions") -or (Test-Path "$app/.qa-test-only")){throw 'Unexpected PET or QA marker'}
 $exe=Join-Path $app 'LealInfoPDV.exe'
 if ($env:GITHUB_REF_NAME -eq 'qa/37-bloqueio-cozinha-motoboy-standard') {
-    $expectedVersion='10.469.0.1'
+    $expectedVersion='10.469.0.2'
     $dll=Join-Path $app 'LealInfoPDV.dll'
     $fileVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
     if ($fileVersion -ne $expectedVersion) { throw "Installed LealInfoPDV.exe: expected $expectedVersion, found $fileVersion" }
