@@ -1,0 +1,104 @@
+name: Hotmart 37 - revisão Worker e EXE do piloto
+on:
+  push:
+    branches: [qa/hotmart-phase2a-pilot]
+    paths: ['qa/hotmart-phase2a/**', 'qa/hotmart-automation/cloudflare/**', '.github/workflows/hotmart_phase2a_pilot.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  workers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - name: Instalar dependencias fixadas sem credenciais
+        working-directory: qa/hotmart-automation
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund wrangler@4.50.0 esbuild@0.25.5
+      - name: Testar REST e runtime real Workers
+        working-directory: qa/hotmart-automation
+        run: |
+          node --test cloudflare/firestore-rest.test.mjs
+          node --test cloudflare/runtime.test.mjs
+          node --test ../hotmart-phase2a/pilot/allowlist.test.mjs
+      - name: Validar transacoes REST reais e concorrencia no emulador isolado
+        working-directory: qa/hotmart-automation
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-leal-hotmart37-rest --config firebase-emulator.json 'node --test rest-persistent.test.mjs'
+      - name: Compilar pacote Cloudflare sem publicar
+        working-directory: qa/hotmart-automation
+        run: npx wrangler deploy --dry-run --config cloudflare/wrangler.jsonc --outdir package
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hotmart37-cloudflare-candidate
+          path: qa/hotmart-automation/cloudflare/package/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hotmart37-emulator-synthetic-debug
+          path: qa/hotmart-automation/firestore-debug.log
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: hotmart-universal-r4}
+      - uses: actions/checkout@v4
+        with: {path: pilot}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Reutilizar receita 37 e integrar primeiro provisionamento sem publicacao
+        shell: pwsh
+        run: |
+          python fixes/qa/pet-provisioning/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Preparacao da candidata reprovada'}
+      - name: Preparar somente produto universal, sem canais de clientes existentes
+        shell: pwsh
+        run: |
+          python fixes/qa/universal-stage3/universal/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Perfil universal reprovado'}
+          python fixes/qa/universal-release/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
+      - name: Gerar e instalar apenas a candidata de QA
+        shell: pwsh
+        run: |
+          python pilot/qa/hotmart-phase2a/pilot/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Integração CompanySync reprovada'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o release-payload -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build reprovado'}
+          New-Item release-evidence -ItemType Directory -Force | Out-Null
+          python fixes/qa/universal-release/package.py
+          if($LASTEXITCODE -ne 0){throw 'Payload reprovado'}
+          & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' fixes/qa/universal-release/setup.iss
+          if($LASTEXITCODE -ne 0){throw 'Setup reprovado'}
+          $installer = Get-Item release-output/Leal_Info_PDV_37_QA_CompanySync_10.469.0.10.exe
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if($install.ExitCode -ne 0){throw 'Instalação QA reprovada'}
+          $exe = Get-Item "$env:ProgramFiles/LEAL INFO PDV FASE 2A QA/LealInfoPDV.exe"
+          if($exe.VersionInfo.FileVersion -ne '10.469.0.10'){throw 'Versão instalada incorreta'}
+          Get-FileHash $installer.FullName | Select-Object -ExpandProperty Hash | Set-Content release-output/SHA256.txt
+          Write-Host "Installed EXE version: $($exe.VersionInfo.FileVersion)"
+          Get-Content release-output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leal_Info_PDV_37_QA_CompanySync_10.469.0.10
+          path: release-output/
+          if-no-files-found: error
