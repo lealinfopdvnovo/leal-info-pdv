@@ -6,6 +6,7 @@ import privacyPage from '../../../politica-de-privacidade.html';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
 import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
+import {companySync} from "../../hotmart-phase2a/sync.mjs";
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
 export function signerFromSecret(secret, config, publicKey = originalPublicKey) {
@@ -114,6 +115,27 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
           return reply(200,{ready:false,configured:true,error});
         }
       }
+      if(path==='/v1/company-sync/reserve'||path==='/v1/company-sync/company'){
+        if(env.PHASE2A_SYNC_ENABLED!=='1')return reply(404,{error:'not_found'});
+        if(request.method!=='POST')return reply(405,{error:'method_not_allowed'});
+        if(!env.PHASE2A_SYNC_LIMITER || env.GOOGLE_CLOUD_PROJECT!==PROJECT)
+          return reply(503,{error:'sync_unavailable'});
+        try {
+          const ip=request.headers.get('CF-Connecting-IP');
+          if(!ip)return reply(400,{error:'missing_request_context'});
+          const {success}=await env.PHASE2A_SYNC_LIMITER.limit({key:ip});
+          if(!success)return reply(429,{error:'rate_limited'});
+          const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
+          const store={transaction: action=>db.runTransaction(raw=>action({
+            get:async key=>(await raw.get(db.doc(key))).data(),
+            set:(key, value, merge)=>raw.set(db.doc(key),value,{merge}),
+            delete:key=>raw.delete(db.doc(key))
+          }))};
+          return await companySync({store,publicKey:originalPublicKey,prefix:'/v1/company-sync'})(request);
+        } catch {
+          return reply(503,{error:'sync_unavailable'});
+        }
+      }
       if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
       let stage;
       try{
@@ -207,3 +229,4 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
   };
 }
 export default workerFor();
+
