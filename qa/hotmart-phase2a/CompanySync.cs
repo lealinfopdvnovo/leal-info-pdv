@@ -72,27 +72,35 @@ internal static class CompanySync
         {
             var pending = Read();
             if (!MatchesActiveLicense(pending)) return;
-            if (pending!.Token == null)
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                using var reserve = await Http.PostAsJsonAsync(new Uri(QaOrigin, "/qa/phase2a/reserve"),
-                    new { pending.Email, pending.Serial });
-                if (!reserve.IsSuccessStatusCode) return;
-                var data = await reserve.Content.ReadFromJsonAsync<Reserved>(Json);
-                if (data?.ClientCode != pending.ClientCode || string.IsNullOrWhiteSpace(data.Token)) return;
-                pending = pending with { Token = data.Token };
-                ProtectedFile.Write(QueuePath, pending);
+                if (pending!.Token == null)
+                {
+                    using var reserve = await Http.PostAsJsonAsync(new Uri(QaOrigin, "/qa/phase2a/reserve"),
+                        new { pending.Email, pending.Serial });
+                    if (!reserve.IsSuccessStatusCode) return;
+                    var data = await reserve.Content.ReadFromJsonAsync<Reserved>(Json);
+                    if (data?.ClientCode != pending.ClientCode || string.IsNullOrWhiteSpace(data.Token)) return;
+                    pending = pending with { Token = data.Token };
+                    ProtectedFile.Write(QueuePath, pending);
+                }
+                if (pending.CompanyName == null || pending.CompanyName == pending.DeliveredName) return;
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(QaOrigin, "/qa/phase2a/company"))
+                {
+                    Content = JsonContent.Create(new { companyName = pending.CompanyName })
+                };
+                request.Headers.Authorization = new("Bearer", pending.ClientCode + "." + pending.Token);
+                using var response = await Http.SendAsync(request);
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    pending = pending with { Token = null };
+                    ProtectedFile.Write(QueuePath, pending);
+                    continue;
+                }
+                if (response.StatusCode == HttpStatusCode.NoContent)
+                    ProtectedFile.Write(QueuePath, pending with { DeliveredName = pending.CompanyName });
+                return;
             }
-            if (pending.CompanyName == null || pending.CompanyName == pending.DeliveredName) return;
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(QaOrigin, "/qa/phase2a/company"))
-            {
-                Content = JsonContent.Create(new { companyName = pending.CompanyName })
-            };
-            request.Headers.Authorization = new("Bearer", pending.ClientCode + "." + pending.Token);
-            using var response = await Http.SendAsync(request);
-            if (response.StatusCode == HttpStatusCode.NoContent)
-                ProtectedFile.Write(QueuePath, pending with { DeliveredName = pending.CompanyName });
-            else if (response.StatusCode == HttpStatusCode.Forbidden)
-                ProtectedFile.Write(QueuePath, pending with { Token = null });
         }
         catch (Exception e) when (e is IOException or HttpRequestException or TaskCanceledException or JsonException
             or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { }
