@@ -61,6 +61,25 @@ async function licenseTerms(record, activationId, verificationKey, now) {
   } catch { return null; }
 }
 
+const syncErrorNames = new Set(['Error', 'TypeError', 'ReferenceError', 'SyntaxError',
+  'AbortError', 'TimeoutError', 'DataError', 'OperationError', 'NotSupportedError']);
+const syncErrorCodes = new Set(['datastore_authorization_failed', 'invalid_datastore_authorization',
+  'restricted_identity_required', 'firestore_incomplete_read', 'read_after_write',
+  'unsupported_firestore_value', 'invalid_firestore_path', 'unsafe_integer']);
+export function logCompanySyncFailure(stage, error) {
+  const name = syncErrorNames.has(error?.name) ? error.name : 'Error';
+  const message = error?.message;
+  let code = 'company_sync_unknown';
+  if (syncErrorCodes.has(message) || /^firestore_transport_(read|beginTransaction|batchGet|commit|rollback)$/.test(message)) {
+    code = message;
+  } else if (message === 'firestore_request_failed') {
+    const knownStatuses = { 400:'firestore_bad_request', 401:'firestore_auth_failed',
+      403:'firestore_permission_denied', 409:'firestore_conflict', 429:'firestore_rate_limited' };
+    code = knownStatuses[error.status] ?? 'firestore_request_failed';
+  }
+  console.error('company_sync_failed', stage, name, code);
+}
+
 const validClient = (client, id, terms) => client?.active === true &&
   client.source === 'hotmart' && client.publishedActivationId === id &&
   client.lastRevision === terms.Revision && client.email === terms.LicensedEmail &&
@@ -82,11 +101,13 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
     const body = await readBody(request);
     if (!body) return failure(400);
 
+    let stage = path.endsWith('/reserve') ? 'reserve_prepare' : 'company_prepare';
     try {
       if (path.endsWith('/reserve')) {
         const proof = activationProof(body);
         if (!proof) return failure(400);
         const token = randomBytes(32).toString('hex');
+        stage = 'reserve_transaction';
         const result = await store.transaction(async tx => {
           const terms = await licenseTerms(await tx.get('activationKeys/' + proof.id), proof.id, verificationKey, clock());
           if (!terms || terms.LicensedEmail !== proof.email) return null;
@@ -117,6 +138,7 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
       if (!companyName || [...companyName].length > 120 || /\p{C}/u.test(companyName)) return failure(400);
       const [, code, token] = match;
       if (allowedClientCodes && !allowedClientCodes.has(code)) return failure(403);
+      stage = 'company_transaction';
       const accepted = await store.transaction(async tx => {
         const sessionPath = 'companySyncSessions/' + code;
         const session = await tx.get(sessionPath);
@@ -147,7 +169,8 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
         return true;
       });
       return accepted ? new Response(null, { status: 204 }) : failure(403);
-    } catch {
+    } catch (error) {
+      logCompanySyncFailure(stage, error);
       return failure(503);
     }
   };
