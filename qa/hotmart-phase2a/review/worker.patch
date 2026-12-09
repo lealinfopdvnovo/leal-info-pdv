@@ -1,0 +1,56 @@
+--- a/qa/hotmart-automation/cloudflare/worker.mjs
++++ b/qa/hotmart-automation/cloudflare/worker.mjs
+@@ -6,6 +6,7 @@
+ import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
+ import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
+ import {firestoreStoreClass} from '../firestore-store-core.mjs';
++import {companySync} from "../../hotmart-phase2a/sync.mjs";
+ import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
+ 
+ export function signerFromSecret(secret, config, publicKey = originalPublicKey) {
+@@ -112,6 +113,27 @@
+           const error=healthInitErrors.has(e?.message)?e.message:'health_init_unknown';
+           console.error('health_init_failed',error);
+           return reply(200,{ready:false,configured:true,error});
++        }
++      }
++      if(path==='/v1/company-sync/reserve'||path==='/v1/company-sync/company'){
++        if(env.PHASE2A_SYNC_ENABLED!=='1')return reply(404,{error:'not_found'});
++        if(request.method!=='POST')return reply(405,{error:'method_not_allowed'});
++        if(!env.PHASE2A_SYNC_LIMITER || env.GOOGLE_CLOUD_PROJECT!==PROJECT)
++          return reply(503,{error:'sync_unavailable'});
++        try {
++          const ip=request.headers.get('CF-Connecting-IP');
++          if(!ip)return reply(400,{error:'missing_request_context'});
++          const {success}=await env.PHASE2A_SYNC_LIMITER.limit({key:ip});
++          if(!success)return reply(429,{error:'rate_limited'});
++          const db=new RestFirestore({token:tokenProvider(env.GOOGLE_SERVICE_ACCOUNT_JSON)});
++          const store={transaction: action=>db.runTransaction(raw=>action({
++            get:async key=>(await raw.get(db.doc(key))).data(),
++            set:(key, value, merge)=>raw.set(db.doc(key),value,{merge}),
++            delete:key=>raw.delete(db.doc(key))
++          }))};
++          return await companySync({store,publicKey:originalPublicKey,prefix:'/v1/company-sync'})(request);
++        } catch {
++          return reply(503,{error:'sync_unavailable'});
+         }
+       }
+       if(request.method!=='POST'||!['/hotmart','/internal/drain','/internal/preflight'].includes(path))return reply(404,{error:'not_found'});
+--- a/qa/hotmart-automation/cloudflare/firestore-rest.mjs
++++ b/qa/hotmart-automation/cloudflare/firestore-rest.mjs
+@@ -8,6 +8,7 @@
+ 
+ export function encode(v) {
+   if (v === null) return {nullValue: null};
++  if (v instanceof Date) return {timestampValue:v.toISOString()};
+   if (typeof v === 'string') return {stringValue: v};
+   if (typeof v === 'boolean') return {booleanValue: v};
+   if (typeof v === 'number' && Number.isFinite(v)) return Number.isSafeInteger(v) ? {integerValue:String(v)} : {doubleValue:v};
+@@ -120,6 +121,7 @@
+         const tx={get:ref=>{if(writing)throw Error('read_after_write');return this.read(ref,transaction);},
+           set:(ref,value,options)=>{writing=true;writes.push(this.write(ref,value,options?.merge?'merge':'set'));},
+           create:(ref,value)=>{writing=true;writes.push(this.write(ref,value,'create'));},
++          delete:ref=>{writing=true;writes.push({delete:ref.name});},
+           update:(ref,value)=>{writing=true;writes.push(this.write(ref,value,'update'));}};
+         const result=await fn(tx);
+         await this.request(':commit',{transaction,writes});return result;
