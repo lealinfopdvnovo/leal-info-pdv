@@ -68,7 +68,7 @@ const validClient = (client, id, terms) => client?.active === true &&
 
 // Store contract: get(path), set(path, fields, merge), transaction(callback).
 // The staging host supplies its own key and datastore; there is no production binding.
-export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/phase2a' }) {
+export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/phase2a', allowedClientCodes }) {
   let verifier;
   function verificationKey() {
     const bytes = Buffer.from(publicKey.replace(/-----[^-]+-----|\s+/g, ''), 'base64');
@@ -91,6 +91,7 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
           const terms = await licenseTerms(await tx.get('activationKeys/' + proof.id), proof.id, verificationKey, clock());
           if (!terms || terms.LicensedEmail !== proof.email) return null;
           const code = terms.ClientCode;
+          if (allowedClientCodes && !allowedClientCodes.has(code)) return null;
           const client = await tx.get('clients/' + code);
           const channelPath = 'clients/' + code + '/pet/channel';
           const channel = await tx.get(channelPath);
@@ -102,7 +103,7 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
           const expiresAt = clock() + 30 * 24 * 60 * 60 * 1000;
           tx.set('companySyncSessions/' + code, {
             tokenHash: digest(token), activationId: proof.id, revision: terms.Revision,
-            expiresAt, expireAfter: new Date(expiresAt)
+            expiresAt
           }, false);
           return { clientCode: code, token };
         });
@@ -115,6 +116,7 @@ export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/
       const companyName = body.companyName.normalize('NFC').trim();
       if (!companyName || [...companyName].length > 120 || /\p{C}/u.test(companyName)) return failure(400);
       const [, code, token] = match;
+      if (allowedClientCodes && !allowedClientCodes.has(code)) return failure(403);
       const accepted = await store.transaction(async tx => {
         const sessionPath = 'companySyncSessions/' + code;
         const session = await tx.get(sessionPath);
