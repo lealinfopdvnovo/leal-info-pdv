@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 02bc16b8a2ea91eda29e52184490b908c5c2684e
+          ref: b4c0171900c3550006cabeb82ac395b06041342e
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,7 +27,7 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           github-token: ${{ github.token }}
-          run-id: 48211907706
+          run-id: 48411288938
           path: qa/hotmart-automation/cloudflare/approved-package
       - name: Conferir pacote e instalar Wrangler
         working-directory: qa/hotmart-automation/cloudflare
@@ -35,6 +35,7 @@ jobs:
           set -euo pipefail
           grep -Eq '^[[:space:]]*releaseValidated: true,' approved-package/worker.js
           grep -Eq '^[[:space:]]*priceCents: 19990,' approved-package/worker.js
+          grep -Fq 'releases/download/hotmart-universal-r4/Leal_Info_PDV_Setup_Universal_R4.zip' approved-package/worker.js
           grep -Fq 'LEAL_SIGNING_KEY_PEM' approved-package/worker.js
           npm exec --yes --package=wrangler@4.50.0 -- wrangler versions upload approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
       - name: Implantar pacote e verificar saúde e segredos
