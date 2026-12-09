@@ -1,3 +1,4 @@
+import {upgradeHotmartPlan} from "./hotmart-plan-upgrade.mjs";
 import {walletClients,setWalletArchived} from "./client-wallet.mjs?v=376520ac8305";
 import {bindingMode, normalizeEmail, normalizeSerial, newSerial, fingerprint} from "./activation-model.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
@@ -134,7 +135,7 @@ function renderWallet() {
   const excluded = $("wallet-view").value === "excluded";
   const visibleClients = walletClients(clients, excluded);
   if (!visibleClients.length) {
-    const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan=5; cell.className="empty"; cell.textContent=excluded ? "Nenhum cliente excluído da carteira." : "Nenhum cliente na carteira.";
+    const row = body.insertRow(); const cell = row.insertCell(); cell.colSpan=6; cell.className="empty"; cell.textContent=excluded ? "Nenhum cliente excluído da carteira." : "Nenhum cliente na carteira.";
   }
   for (const client of visibleClients) {
     const row = body.insertRow(); row.title = "Abrir cadastro";
@@ -142,6 +143,16 @@ function renderWallet() {
     const name = row.insertCell(); name.textContent = client.name || "";
     const plan = row.insertCell(); plan.textContent = (client.plan || "").toUpperCase();
     const state = row.insertCell(); state.textContent = client.active ? "ATIVA" : "INATIVA"; state.className = client.active ? "status-active" : "status-inactive";
+    const petState = row.insertCell();
+    const states = { reserved: "Canal PET reservado", pending: "Aguardando provisionamento",
+      available: "PET disponível", installed: "PET instalado" };
+    petState.textContent = Object.hasOwn(states, client.petProvisioning)
+      ? states[client.petProvisioning] : "—";
+    if (client.companyName && client.companyName !== client.name) {
+      const reportedName = document.createElement("small");
+      reportedName.textContent = "PDV: " + client.companyName;
+      name.append(document.createElement("br"), reportedName);
+    }
     const actions = row.insertCell();
     const action = document.createElement("button"); action.type="button"; action.className="secondary";
     action.textContent=excluded ? "RESTAURAR" : "EXCLUIR";
@@ -255,7 +266,12 @@ async function saveClient(e) {
           tx.set(clientRef, { ...data, sequence, lastRevision: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
           tx.set(counterRef, { lastIssued: Math.max(counter, sequence), updatedAt: serverTimestamp() }, { merge: true });
         } else {
-          tx.update(clientRef, { ...data, updatedAt: serverTimestamp() });
+          const previous = clientSnap.data();
+          if(previous.source === "hotmart" && previous.plan !== data.plan)
+            throw new Error("Para migrar o plano Hotmart, use Gerar / Renovar Licença.");
+          const nameFlag = previous.source === "hotmart" && previous.name !== data.name
+            ? { nameEditedByOwner: true } : {};
+          tx.update(clientRef, { ...data, ...nameFlag, updatedAt: serverTimestamp() });
           tx.set(counterRef, { lastIssued: Math.max(counter, sequence), updatedAt: serverTimestamp() }, { merge: true });
         }
       });
@@ -359,6 +375,25 @@ $("issue-license").addEventListener("click", async () => {
     if (!data.code || !clients.some(c => c.code === data.code)) throw new Error("Salve o cadastro do cliente antes de gerar a licença.");
     if (data.billingMode === "mensal" && !data.expiresLocalDate) throw new Error("Informe a validade da mensalidade.");
     if (data.expiresLocalDate && new Date(`${data.expiresLocalDate}T23:59:59`) <= new Date()) throw new Error("A validade da mensalidade deve ser futura.");
+    const selected = clients.find(client => client.code === data.code);
+    if (selected?.source === "hotmart" && data.plan !== selected.plan) {
+      const allowed = new Set(["name", "document", "plan"]);
+      if (Object.keys(data).some(key => !allowed.has(key) && (selected[key] ?? "") !== data[key]))
+        throw new Error("Para migrar para Plus, preserve os demais campos da licença.");
+      const key = privateKey;
+      const { revision } = await upgradeHotmartPlan({
+        code: data.code, plan: data.plan, timestamp: serverTimestamp,
+        sign: bytes => crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, bytes),
+        transaction: operation => runTransaction(db, raw => operation({
+          get: async path => (await raw.get(doc(db, path))).data(),
+          set: (path, value, merge) => raw.set(doc(db, path), value, { merge })
+        }))
+      });
+      await refreshClients();
+      loadClient(clients.find(client => client.code === data.code));
+      message(`Plano Plus publicado na revisão ${revision}. E-mail e serial foram preservados.`, true);
+      return;
+    }
     const activationId = data.activationBinding === bindingMode ? await fingerprint(data.email, data.activationSerial) : null;
     const ref = doc(db, "clients", data.code);
     const revision = await runTransaction(db, async tx => {
@@ -411,4 +446,5 @@ $("issue-license").addEventListener("click", async () => {
 });
 
 $("client-code").addEventListener("input", () => { $("issue-license").disabled = !privateKey || !clients.some(c => c.code === $("client-code").value.trim()); });
+
 
