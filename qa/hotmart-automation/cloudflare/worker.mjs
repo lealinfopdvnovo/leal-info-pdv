@@ -6,8 +6,6 @@ import privacyPage from '../../../politica-de-privacidade.html';
 import {authenticate, receive, deliver, deliveryMessage, signLicense, Rejected} from '../fulfillment.mjs';
 import {GmailSender,safeGmailAuthorizationError} from '../gmail-sender.mjs';
 import {firestoreStoreClass} from '../firestore-store-core.mjs';
-const phase2aPilotCodes = new Set(['006', '007']);
-
 import {companySync,logCompanySyncFailure} from "../../hotmart-phase2a/sync.mjs";
 import {RestFirestore, FieldValue, tokenProvider, PROJECT} from './firestore-rest.mjs';
 
@@ -135,7 +133,7 @@ export function workerFor({load=initialize,check=verifyDelivery,manifest=offer}=
             set:(key, value, merge)=>raw.set(db.doc(key),value,{merge}),
             delete:key=>raw.delete(db.doc(key))
           }))};
-          return await companySync({store,publicKey:originalPublicKey,prefix:'/v1/company-sync',allowedClientCodes:phase2aPilotCodes})(request);
+          return await companySync({store,publicKey:originalPublicKey,prefix:'/v1/company-sync'})(request);
         } catch (error) {
           logCompanySyncFailure(syncStage,error);
           return reply(503,{error:'sync_unavailable'});
