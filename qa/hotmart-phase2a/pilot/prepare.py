@@ -32,15 +32,19 @@ patch("MainForm.cs", marker, marker +
 marker = 'SetSetting("company_footer",receiptFooter.Text.Trim()); SetSetting("company_registered","1");'
 patch("MainForm.cs", marker, marker +
       "\n            _ = CompanySync.RememberCompanyAsync(tradeName.Text, companyName.Text);")
-marker = "            OpenFirstAccessTutorial(true);"
-patch("MainForm.cs", marker, '''            if (GetSetting("company_registered", "0") == "1")
+marker = "        licenseTimer.Start();"
+patch("MainForm.cs", marker, marker + '''
+        Shown += (_, _) =>
+        {
+            if (GetSetting("company_registered", "0") == "1")
                 _ = CompanySync.RememberCompanyAsync(GetSetting("company_trade_name"), GetSetting("company_name"));
             var companyRetry = new System.Windows.Forms.Timer { Interval = 15000 };
             companyRetry.Tick += (_, _) => _ = CompanySync.RetryAsync();
             FormClosed += (_, _) => companyRetry.Dispose();
             companyRetry.Start();
             _ = CompanySync.RetryAsync();
-''' + marker)
+        };
+''')
 
 # The QA package uses a different installer identity, executable directory and data directory.
 setup = Path("fixes/qa/universal-release/setup.iss")
