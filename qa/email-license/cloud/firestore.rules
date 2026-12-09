@@ -29,6 +29,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /clients/{clientCode}/pet/{document} {
+      allow read: if owner();
+    }
+    match /petProvisioning/{clientCode} {
+      allow read: if owner();
+    }
+    match /companySyncSessions/{clientCode} {
+      allow read, write: if false;
+    }
     match /system/{document} {
       allow read, create, update: if owner();
       allow delete: if false;
@@ -39,4 +48,5 @@ service cloud.firestore {
     }
   }
 }
+
 
