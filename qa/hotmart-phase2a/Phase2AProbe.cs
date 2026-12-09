@@ -35,7 +35,7 @@ internal static class Phase2AProbe
         {
             InstallationLicense.RefreshLocal();
             if (action == "offline")
-                await CompanySync.RememberCompanyAsync("", "Razão Social QA");
+                await RestoreAndQueueAsync();
             else if (action is "feeds" or "feeds-second")
                 await VerifyFeedsAsync(customer.GetProperty("code").GetString()!,
                     clients[1 - index].GetProperty("code").GetString()!);
@@ -49,6 +49,53 @@ internal static class Phase2AProbe
             await Task.Delay(100);
         }
     }
+    private static async Task RestoreAndQueueAsync()
+    {
+        Database.Initialize();
+        Auth.CreateUser("QA", "phase2a-qa", "phase2a-synthetic-only", "ADMINISTRADOR", "qa@example.invalid", "");
+        var backup = Path.Combine(Path.GetTempPath(), "phase2a-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using (var source = new Microsoft.Data.Sqlite.SqliteConnection(Database.ConnectionString))
+            using (var copy = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backup};Pooling=False"))
+            {
+                source.Open();
+                copy.Open();
+                source.BackupDatabase(copy);
+                using var seed = copy.CreateCommand();
+                seed.CommandText = """
+                    UPDATE settings SET value='Razão Social QA' WHERE key='company_name';
+                    UPDATE settings SET value='' WHERE key='company_trade_name';
+                    UPDATE settings SET value='1' WHERE key='company_registered';
+                    """;
+                seed.ExecuteNonQuery();
+            }
+            using (var clean = Database.Open())
+            using (var command = clean.CreateCommand())
+            {
+                command.CommandText = "DELETE FROM user_permissions; DELETE FROM users;";
+                command.ExecuteNonQuery();
+            }
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            await FirstAccessSetup.RestoreLocalBackupAsync(backup);
+            using var db = Database.Open();
+            using var query = db.CreateCommand();
+            query.CommandText = "SELECT key,value FROM settings WHERE key IN ('company_name','company_trade_name')";
+            using var rows = query.ExecuteReader();
+            var legalName = "";
+            var tradeName = "";
+            while (rows.Read())
+            {
+                if (rows.GetString(0) == "company_name") legalName = rows.GetString(1);
+                else tradeName = rows.GetString(1);
+            }
+            if (legalName != "Razão Social QA" || tradeName.Length != 0)
+                throw new InvalidDataException("Synthetic restored company fields differ.");
+            await CompanySync.RememberCompanyAsync(tradeName, legalName);
+        }
+        finally { if (File.Exists(backup)) File.Delete(backup); }
+    }
+
     private static async Task VerifyFeedsAsync(string active, string other)
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
