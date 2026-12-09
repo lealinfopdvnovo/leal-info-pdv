@@ -5,14 +5,14 @@ import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { Miniflare, Response as MockResponse } from 'miniflare';
 
-test('workerd reserves a signed pilot licence through the real REST adapter with a streamed body', async () => {
+test('workerd reserves a signed Hotmart licence outside the pilot through the real REST adapter with a streamed body', async () => {
   const config = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
   const licence = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const service = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const email = 'pilot@example.invalid';
   const serial = 'LEAL-11111111-22222222-33333333-44444444';
   const fingerprint = createHash('sha256').update('LEAL-EMAIL-SERIAL-V1\n' + email + '\n' + serial).digest('hex');
-  const payload = Buffer.from(JSON.stringify({ ClientCode:'007', LicensedEmail:email, Plan:'standard',
+  const payload = Buffer.from(JSON.stringify({ ClientCode:'008', LicensedEmail:email, Plan:'standard',
     Revision:1, Active:true, ActivationBinding:'email-serial-v1',
     ServerSerial:'EMAIL1-' + fingerprint, DistributionProfile:'universal-v1' }));
   const signature = sign('sha256', payload, { key:licence.privateKey, padding:constants.RSA_PKCS1_PSS_PADDING, saltLength:32 });
@@ -21,9 +21,9 @@ test('workerd reserves a signed pilot licence through the real REST adapter with
   const calls = [];
   const root = 'projects/novo-91da7436/databases/(default)/documents/';
   documents.set(root + 'activationKeys/' + fingerprint, { enabled:{ booleanValue:true }, signedLicense:{ stringValue:signed } });
-  documents.set(root + 'clients/007', { active:{ booleanValue:true }, source:{ stringValue:'hotmart' },
+  documents.set(root + 'clients/008', { active:{ booleanValue:true }, source:{ stringValue:'hotmart' },
     email:{ stringValue:email }, lastRevision:{ integerValue:'1' }, plan:{ stringValue:'standard' },
-    name:{ stringValue:'Cliente Hotmart 007' }, publishedActivationId:{ stringValue:fingerprint } });
+    name:{ stringValue:'Cliente Hotmart 008' }, publishedActivationId:{ stringValue:fingerprint } });
   const bundle = await build({
     stdin:{ contents:`import {workerFor} from './worker.mjs';
       export default {fetch(request, env) { return workerFor().fetch(request, {
@@ -81,17 +81,17 @@ test('workerd reserves a signed pilot licence through the real REST adapter with
     });
     assert.equal(response.status, 200, JSON.stringify(calls));
     const reservation = await response.json();
-    assert.equal(reservation.clientCode,'007');
+    assert.equal(reservation.clientCode,'008');
     assert.match(reservation.token,/^[a-f0-9]{64}$/);
     assert.deepEqual(calls,['token','beginTransaction','batchGet','batchGet','batchGet','commit']);
-    assert.equal(documents.get(root + 'clients/007/pet/channel').state.stringValue, 'reserved');
-    assert.equal(documents.get(root + 'companySyncSessions/007').revision.integerValue, '1');
+    assert.equal(documents.get(root + 'clients/008/pet/channel').state.stringValue, 'reserved');
+    assert.equal(documents.get(root + 'companySyncSessions/008').revision.integerValue, '1');
     const company = await mf.dispatchFetch('https://worker.test/v1/company-sync/company', {
       method:'POST', headers:{'CF-Connecting-IP':'192.0.2.7','Content-Type':'application/json',
-        authorization:'Bearer 007.' + reservation.token }, body:JSON.stringify({companyName:'Loja Piloto'})
+        authorization:'Bearer 008.' + reservation.token }, body:JSON.stringify({companyName:'Loja Piloto'})
     });
     assert.equal(company.status, 204);
-    assert.equal(documents.get(root + 'clients/007').companyName.stringValue,'Loja Piloto');
-    assert.equal(documents.get(root + 'petProvisioning/007').state.stringValue,'pending');
+    assert.equal(documents.get(root + 'clients/008').companyName.stringValue,'Loja Piloto');
+    assert.equal(documents.get(root + 'petProvisioning/008').state.stringValue,'pending');
   } finally { await mf.dispose(); }
 });
