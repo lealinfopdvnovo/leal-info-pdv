@@ -75,7 +75,7 @@ class Query {
 }
 
 export class RestFirestore {
-  constructor({token,fetcher=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms)),retries=8,apiOrigin='https://firestore.googleapis.com',project=PROJECT}){
+  constructor({token,fetcher=(input,init)=>fetch(input,init),sleep=ms=>new Promise(r=>setTimeout(r,ms)),retries=8,apiOrigin='https://firestore.googleapis.com',project=PROJECT}){
     if(apiOrigin!=='https://firestore.googleapis.com' && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(apiOrigin))throw Error('invalid_firestore_origin');
     if(project!==PROJECT && !(project.startsWith('demo-') && apiOrigin.startsWith('http://')))throw Error('invalid_firestore_project');
     this.api=apiOrigin+'/v1/';this.root=`projects/${project}/databases/(default)/documents`;
