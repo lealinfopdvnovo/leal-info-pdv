@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   session-ttl:
-    if: github.event.head_commit.message == 'ops(hotmart37): enable company sync session TTL'
+    if: >-
+      github.event.head_commit.message == 'ops(hotmart37): enable company sync session TTL'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
