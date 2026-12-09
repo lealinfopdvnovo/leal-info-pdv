@@ -1,7 +1,7 @@
 name: Setup universal - pacote normal e testes Windows
 on:
   push:
-    branches: [qa/licenca-email-serial-37-20261205]
+    branches: [qa/licenca-email-serial-37-20261205, qa/37-bloqueio-cozinha-motoboy-standard]
     paths: ['qa/universal-release/**','qa/universal-stage3/universal/**','.github/workflows/universal_release_candidate.yml']
 permissions:
   contents: read
