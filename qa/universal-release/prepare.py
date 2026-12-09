@@ -29,6 +29,19 @@ for method in ('OpenKitchen', 'OpenDeliveries'):
         '                "Plano Standard", MessageBoxButtons.OK, MessageBoxIcon.Information);\n'
         '            return;\n'
         '        }\n')
+# Show a non-blocking reminder until a company logo is saved.
+anchor = "        void ApplyReferenceSalesLayout()"
+assert source.count(anchor) == 1, anchor
+source = source.replace(anchor, "        var salesLogoStatus = new ToolStripStatusLabel();\n        void RefreshSalesLogoStatus()\n        {\n            using var logo = Licensing.CompanyBranding.LoadLogo(false);\n            salesLogoStatus.Text = logo == null\n                ? \"Atualize a logo em Configurações > Dados da Empresa\"\n                : $\"LEAL INFO PDV • {Auth.OperatorName}\";\n        }\n        void ApplyReferenceSalesLayout()")
+anchor = "            footer.Items.Add(new ToolStripStatusLabel($\"LEAL INFO PDV PRO • {Auth.OperatorName}\"));"
+assert source.count(anchor) == 1, anchor
+source = source.replace(anchor, "            footer.Items.Add(salesLogoStatus);")
+anchor = "        ApplyReferenceSalesLayout();\n\n        void RefreshSalesLogo()"
+assert source.count(anchor) == 1, anchor
+source = source.replace(anchor, "        RefreshSalesLogoStatus();\n        ApplyReferenceSalesLayout();\n\n        void RefreshSalesLogo()")
+anchor = "            if (salesHeaderLogo != null)\n            {\n                var previous = salesHeaderLogo.Image;"
+assert source.count(anchor) == 1, anchor
+source = source.replace(anchor, "            RefreshSalesLogoStatus();\n            if (salesHeaderLogo != null)\n            {\n                var previous = salesHeaderLogo.Image;")
 main_form.write_text(source, encoding='utf-8')
 
 # Change the disposable probe only; shipped binaries keep the normal Windows data roots.
