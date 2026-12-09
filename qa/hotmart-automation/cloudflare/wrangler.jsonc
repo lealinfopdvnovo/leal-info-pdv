@@ -22,7 +22,7 @@
   },
   "vars": {
     "GOOGLE_CLOUD_PROJECT": "novo-91da7436",
-    "PHASE2A_SYNC_ENABLED": "0"
+    "PHASE2A_SYNC_ENABLED": "1"
   },
   "rules": [
     {
