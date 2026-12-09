@@ -1,5 +1,6 @@
+import { upgradeHotmartPlan } from '../email-license/cloud/public/hotmart-plan-upgrade.mjs';
 import { generateKeyPairSync } from 'node:crypto';
-import { receive, signLicense } from '../hotmart-automation/fulfillment.mjs';
+import { receive, signLicense, signLicensePayload } from '../hotmart-automation/fulfillment.mjs';
 import { firestoreStoreClass } from '../hotmart-automation/firestore-store-core.mjs';
 
 // Disposable Firestore-shaped adapter. No production host, project or credentials.
@@ -33,6 +34,7 @@ export function memoryDb() {
             if (next.has(ref.path)) throw new Error('already_exists');
             this.set(ref, value);
           },
+          delete(ref) { next.delete(ref.path); },
           update(ref, value) {
             if (!next.has(ref.path)) throw new Error('not_found');
             this.set(ref, value, { merge: true });
@@ -51,7 +53,8 @@ export function memoryDb() {
 export const syncStore = db => ({
   transaction: action => db.runTransaction(raw => action({
     get: async path => (await raw.get(db.doc(path))).data(),
-    set: (path, fields, merge) => raw.set(db.doc(path), fields, { merge })
+    set: (path, fields, merge) => raw.set(db.doc(path), fields, { merge }),
+    delete: path => raw.delete(db.doc(path))
   }))
 });
 
@@ -76,5 +79,10 @@ export function fixture() {
       (order, identity, allocation) => signLicense(order, identity, allocation, keys.privateKey, publicPem, config));
     return { ...result, order: db.read('hotmartOrders/' + result.id) };
   }
-  return { db, store: syncStore(db), publicKey: publicPem, purchase };
+  const store = syncStore(db);
+  const upgrade = code => upgradeHotmartPlan({
+    code, plan: 'plus', transaction: store.transaction, timestamp: Date.now,
+    sign: payload => signLicensePayload(payload, keys.privateKey, publicPem)
+  });
+  return { db, store, publicKey: publicPem, purchase, upgrade };
 }
