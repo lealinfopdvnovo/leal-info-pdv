@@ -17,7 +17,29 @@ if(!$p.WaitForExit(120000) -or $p.ExitCode -ne 0){throw 'Normal clean installati
 $hashes=Get-Content release-evidence/payload-hashes.json -Raw|ConvertFrom-Json -AsHashtable
 foreach($entry in $hashes.GetEnumerator()){if((Get-FileHash (Join-Path $app $entry.Key)).Hash.ToLowerInvariant() -ne $entry.Value){throw ('Installed file differs: '+$entry.Key)}}
 if((Test-Path "$app/Extensions") -or (Test-Path "$app/.qa-test-only")){throw 'Unexpected PET or QA marker'}
-$exe=Join-Path $app 'LealInfoPDV.exe';$p=Start-Process $exe -PassThru
+$exe=Join-Path $app 'LealInfoPDV.exe'
+if ($env:GITHUB_REF_NAME -eq 'qa/37-bloqueio-cozinha-motoboy-standard') {
+    $expectedVersion='10.469.0.1'
+    $dll=Join-Path $app 'LealInfoPDV.dll'
+    $fileVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
+    if ($fileVersion -ne $expectedVersion) { throw "Installed LealInfoPDV.exe: expected $expectedVersion, found $fileVersion" }
+    $bytes=[IO.File]::ReadAllBytes($dll)
+    $metadata=[Text.Encoding]::ASCII.GetString($bytes)
+    foreach ($name in @('ReadCompanyBrand','LoadLogo','LogOpening','BrandSplashForm')) {
+        if (!$metadata.Contains($name)) { throw "Installed LealInfoPDV.dll is missing $name" }
+    }
+    $userStrings=[Text.Encoding]::Unicode.GetBytes('abertura.log')
+    $userStringsHex=[Convert]::ToHexString($userStrings)
+    if (![Convert]::ToHexString($bytes).Contains($userStringsHex)) { throw 'Installed LealInfoPDV.dll is missing abertura.log' }
+    @{
+        InstalledExeFileVersion=$fileVersion
+        InstalledExeSha256=(Get-FileHash $exe).Hash
+        InstalledDllSha256=(Get-FileHash $dll).Hash
+        TestedInstallerSha256=(Get-FileHash $setup).Hash
+        OpeningDiagnosticPresent=$true
+    } | ConvertTo-Json | Set-Content release-evidence/installed-build.json
+}
+$p=Start-Process $exe -PassThru
 try{
  $deadline=(Get-Date).AddSeconds(30)
  do{$p.Refresh();if($p.HasExited){throw 'Clean app closed before activation'};Start-Sleep -Milliseconds 100}while($p.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline)
