@@ -1,7 +1,7 @@
 // Manual QA server: loopback only, synthetic orders and an in-memory datastore.
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { companySync } from './sync.mjs';
 import { fixture } from './fixture.mjs';
@@ -25,12 +25,17 @@ const scenario = {
   petCode: process.env.PHASE2A_QA_PET === '1' ? codes[0] : null
 };
 
+let revisionAdvance;
 async function route(request) {
+  if (process.env.PHASE2A_QA_UPGRADE_MARKER && existsSync(process.env.PHASE2A_QA_UPGRADE_MARKER)) {
+    revisionAdvance ??= qa.upgrade(codes[0]).then(() => unlink(process.env.PHASE2A_QA_UPGRADE_MARKER));
+    await revisionAdvance;
+  }
   const { pathname } = new URL(request.url);
   if (pathname === '/qa/phase2a/fixture-wallet' && request.method === 'GET') {
     return Response.json(codes.map(code => {
-      const { name, plan, petProvisioning } = qa.db.read('clients/' + code);
-      return { code, name, plan, petProvisioning };
+      const { name, companyName, plan, petProvisioning } = qa.db.read('clients/' + code);
+      return { code, name, companyName, plan, petProvisioning };
     }), { headers: { 'Cache-Control': 'no-store' } });
   }
   if (pathname === '/' || pathname === '/phase2a-panel.mjs') {
