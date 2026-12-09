@@ -38,7 +38,7 @@ jobs:
           grep -Fq 'releases/download/hotmart-universal-r4/Leal_Info_PDV_Setup_Universal_R4.zip' approved-package/worker.js
           grep -Fq 'LEAL_SIGNING_KEY_PEM' approved-package/worker.js
           grep -Fq '"PHASE2A_SYNC_ENABLED": "1"' wrangler.jsonc
-          grep -Fq "'006'" approved-package/worker.js && grep -Fq "'007'" approved-package/worker.js && grep -Fq 'allowedClientCodes' approved-package/worker.js
+          grep -Eq "[\"']006[\"']" approved-package/worker.js && grep -Eq "[\"']007[\"']" approved-package/worker.js && grep -Fq 'allowedClientCodes' approved-package/worker.js
           npm exec --yes --package=wrangler@4.50.0 -- wrangler versions upload approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
       - name: Implantar pacote e verificar saúde e segredos
         working-directory: qa/hotmart-automation/cloudflare
