@@ -4,6 +4,8 @@ $fixture = Join-Path $env:RUNNER_TEMP 'phase2a-fictitious.json'
 $offline = Join-Path $env:RUNNER_TEMP 'phase2a-offline'
 $env:PHASE2A_QA_FIXTURE_PATH = $fixture
 $env:PHASE2A_QA_OFFLINE_MARKER = $offline
+$upgrade = Join-Path $env:RUNNER_TEMP 'phase2a-upgrade'
+$env:PHASE2A_QA_UPGRADE_MARKER = $upgrade
 $env:PHASE2A_QA_GLOBAL = '1'
 $env:PHASE2A_QA_PET = '1'
 $env:LEAL_PHASE2A_ORIGIN = 'http://127.0.0.1:7312/'
@@ -39,6 +41,11 @@ try {
     $wallet = Read-Wallet
     if ($wallet[0].name -ne 'Razão Social QA' -or $wallet[0].petProvisioning -ne 'pending' -or
         $wallet[1].petProvisioning -eq 'pending') { throw 'Restart did not synchronize the correct customer' }
+    New-Item -ItemType File $upgrade | Out-Null
+    Invoke-Probe $exe 'upgraded'
+    $wallet = Read-Wallet
+    if ($wallet[0].plan -ne 'plus' -or $wallet[0].companyName -ne 'Empresa Plus QA' -or
+        $wallet[0].name -ne 'Razão Social QA') { throw 'Upgrade did not refresh the token and preserve the saved name' }
     Invoke-Probe $exe 'feeds'
     $profile = Join-Path $env:LOCALAPPDATA 'LealInfoPDV-Universal'
     if (!(Test-Path (Join-Path $profile 'phase2a-company-sync.protected'))) { throw 'QA profile not isolated as expected' }
