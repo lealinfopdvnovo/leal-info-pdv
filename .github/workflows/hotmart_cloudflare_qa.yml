@@ -41,3 +41,44 @@ jobs:
         with:
           name: hotmart37-emulator-synthetic-debug
           path: qa/hotmart-automation/firestore-debug.log
+  baseline-rules:
+    if: github.ref == 'refs/heads/qa/hotmart-phase2a-rollout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 65a6a542d743623287dc8de8b51a16cb0f23a81b
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - name: Comparar regras vigentes por consultas GET
+        env:
+          FIREBASE_READ_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request
+
+          api = "https://firebaserules.googleapis.com/v1/"
+          def read(path):
+              req = urllib.request.Request(api + path, headers={
+                  "Authorization": "Bearer " + os.environ["FIREBASE_READ_TOKEN"]
+              })
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  return json.load(response)
+
+          release = read("projects/novo-91da7436/releases/cloud.firestore")
+          name = release["rulesetName"]
+          assert name.startswith("projects/novo-91da7436/rulesets/")
+          files = read(name)["source"]["files"]
+          assert len(files) == 1
+          live = files[0]["content"].encode("utf-8")
+          baseline = pathlib.Path("qa/email-license/cloud/firestore.rules").read_bytes()
+          normalize = lambda b: b.replace(b"\r\n", b"\n").rstrip()
+          print("Ruleset ativo:", name)
+          print("SHA-256 publicado:", hashlib.sha256(live).hexdigest())
+          print("SHA-256 base:", hashlib.sha256(baseline).hexdigest())
+          assert normalize(live) == normalize(baseline), "As regras em produção diferem da base candidata."
+          PY
