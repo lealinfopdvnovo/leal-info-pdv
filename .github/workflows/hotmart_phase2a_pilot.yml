@@ -26,7 +26,7 @@ jobs:
         working-directory: qa/hotmart-automation
         run: |
           node --test cloudflare/firestore-rest.test.mjs
-          node --test cloudflare/runtime.test.mjs
+          node --test cloudflare/runtime.test.mjs cloudflare/company-sync-runtime.test.mjs
           node --test ../hotmart-phase2a/pilot/allowlist.test.mjs
       - name: Validar transacoes REST reais e concorrencia no emulador isolado
         working-directory: qa/hotmart-automation
