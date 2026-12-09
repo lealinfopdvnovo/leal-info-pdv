@@ -82,6 +82,9 @@
            <p class="hint">Os clientes 001 e 002 podem continuar sendo administrados manualmente no PDV atual. O gerador online começa no 003 e atribui os próximos códigos automaticamente, sem duplicação entre computadores.</p>
          </section>
        </div>
+@@ -10,1 +10,1 @@
+-  <script type="module" src="app.js?v=97e3ee25f338"></script>
++  <script type="module" src="app.js?v=phase2a-upgrade-v1"></script>
 --- a/qa/email-license/cloud/firestore.rules
 +++ b/qa/email-license/cloud/firestore.rules
 @@ -29,6 +29,15 @@
