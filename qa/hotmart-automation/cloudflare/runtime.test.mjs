@@ -96,3 +96,28 @@ test('health initializes a cold Worker with valid bindings and respects the rele
     }
   }finally{await probe.dispose();}
 });
+
+
+test('Phase 2A disabled never calls the limiter or initializes Firestore', async () => {
+  const response = await mf.dispatchFetch('https://worker.test/v1/company-sync/reserve', {
+    method:'POST', headers:{'CF-Connecting-IP':'192.0.2.1'}, body:'{}'
+  });
+  assert.equal(response.status, 404);
+});
+test('Phase 2A Worker route checks its limit before Firestore', async () => {
+  await build({stdin:{contents:`import {workerFor} from './worker.mjs';
+    export default {fetch(request) { return workerFor().fetch(request, {
+      PHASE2A_SYNC_ENABLED: '1', GOOGLE_CLOUD_PROJECT: 'novo-91da7436',
+      PHASE2A_SYNC_LIMITER: { limit: async ({key}) => ({success: key === '192.0.2.2'}) }
+    }); }};`,resolveDir:process.cwd()+'/cloudflare'},outfile:'cloudflare/build/phase2a-probe.js',
+    bundle:true,format:'esm',platform:'node',loader:{'.pem':'text','.html':'text'},external:['node:*']});
+  const probe = new Miniflare({modules:true,scriptPath:'cloudflare/build/phase2a-probe.js',
+    compatibilityDate:'2025-09-01',compatibilityFlags:['nodejs_compat']});
+  try {
+    const invoke = ip => probe.dispatchFetch('https://worker.test/v1/company-sync/reserve', {
+      method:'POST',headers:{'CF-Connecting-IP':ip},body:'{}'
+    });
+    assert.equal((await invoke('192.0.2.1')).status, 429);
+    assert.equal((await invoke('192.0.2.2')).status, 503);
+  } finally { await probe.dispose(); }
+});
