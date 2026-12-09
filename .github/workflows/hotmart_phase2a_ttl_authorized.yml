@@ -1,0 +1,37 @@
+name: Phase 2A - Firestore session TTL
+on:
+  push:
+    branches: [qa/hotmart-phase2a-rollout]
+    paths: [.github/workflows/hotmart_phase2a_ttl_authorized.yml]
+permissions:
+  contents: read
+jobs:
+  session-ttl:
+    if: github.event.head_commit.message == 'ops(hotmart37): enable company sync session TTL'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify empty collection group, enable TTL, and compare policies
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--project=novo-91da7436 '--database=(default)')
+          gcloud firestore fields ttls list "${args[@]}" --format=json > before.json
+          access_token="$(gcloud auth print-access-token)"
+          endpoint='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents:runQuery'
+          curl --fail-with-body --silent --show-error -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' --data '{"structuredQuery":{"from":[{"collectionId":"companySyncSessions","allDescendants":true}],"limit":1}}' "$endpoint" | jq -e 'type == "array" and all(.[]; has("readTime") and (has("document") | not))' > /dev/null
+          unset access_token
+          gcloud firestore fields ttls update expireAfter --collection-group=companySyncSessions --enable-ttl "${args[@]}" --quiet
+          gcloud firestore fields ttls list "${args[@]}" --format=json > after.json
+          target='projects/novo-91da7436/databases/(default)/collectionGroups/companySyncSessions/fields/expireAfter'
+          jq -e --arg target "$target" 'any(.[]; .name == $target and .ttlConfig.state == "ACTIVE")' after.json > /dev/null
+          for snapshot in before after; do
+            jq -S --arg target "$target" 'map(select(.name != $target)) | sort_by(.name)' "$snapshot.json" > "$snapshot.other.json"
+          done
+          cmp before.other.json after.other.json
+          echo 'TTL ACTIVE for companySyncSessions.expireAfter. Other TTL policies unchanged.'
