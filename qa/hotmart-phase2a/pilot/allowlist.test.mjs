@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createHash, generateKeyPairSync, sign, constants } from 'node:crypto';
 import { companySync } from '../sync.mjs';
 
-test('signed codes 006 and 007 can sync, an equally valid 005 cannot', async () => {
+test('Hotmart outside the pilot can sync; legacy and PET customers remain isolated', async () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const records = new Map();
   const store = { transaction: async action => action({
@@ -12,12 +12,13 @@ test('signed codes 006 and 007 can sync, an equally valid 005 cannot', async () 
     delete: path => records.delete(path)
   }) };
   const invoke = companySync({ store, publicKey: publicKey.export({ type: 'spki', format: 'pem' }),
-    allowedClientCodes: new Set(['006', '007']), prefix: '/v1/company-sync' });
+    prefix: '/v1/company-sync' });
   const call = (route, body, token) => invoke(new Request('https://worker.invalid/v1/company-sync/' + route, {
     method: 'POST', body: JSON.stringify(body), headers: token ? { authorization: 'Bearer ' + token } : {}
   }));
   const serial = 'LEAL-11111111-22222222-33333333-44444444';
-  for (const code of ['005', '006', '007']) {
+  for (const code of ['001', '003', '005', '006', '007', '008']) {
+    const isHotmart = ['006', '007', '008'].includes(code);
     const email = code + '@example.invalid';
     const id = createHash('sha256').update('LEAL-EMAIL-SERIAL-V1\n' + email + '\n' + serial).digest('hex');
     const payload = Buffer.from(JSON.stringify({ ClientCode: code, LicensedEmail: email,
@@ -27,19 +28,20 @@ test('signed codes 006 and 007 can sync, an equally valid 005 cannot', async () 
     records.set('activationKeys/' + id, { enabled: true, signedLicense: JSON.stringify({
       Payload: payload.toString('base64'), Signature: signature.toString('base64')
     }) });
-    const client = { active: true, source: 'hotmart', publishedActivationId: id,
+    const client = { active: true, source: isHotmart ? 'hotmart' : 'manual', publishedActivationId: id,
       lastRevision: 1, email, plan: 'standard', name: 'Cliente Hotmart ' + code };
     records.set('clients/' + code, client);
     const reserved = await call('reserve', { email, serial });
-    if (code === '005') {
+    if (!isHotmart) {
       assert.equal(reserved.status, 403);
+      assert.equal(records.has('companySyncSessions/' + code), false);
       const token = 'a'.repeat(64);
-      records.set('companySyncSessions/005', { tokenHash: createHash('sha256').update(token).digest('hex'),
+      records.set('companySyncSessions/' + code, { tokenHash: createHash('sha256').update(token).digest('hex'),
         activationId: id, revision: 1, expiresAt: Date.now() + 100000 });
-      assert.equal((await call('company', { companyName: 'Fora do piloto' }, '005.' + token)).status, 403);
-      assert.deepEqual(records.get('clients/005'), client);
-      assert.equal(records.has('clients/005/pet/channel'), false);
-      assert.equal(records.has('petProvisioning/005'), false);
+      assert.equal((await call('company', { companyName: 'Fora do piloto' }, code + '.' + token)).status, 403);
+      assert.deepEqual(records.get('clients/' + code), client);
+      assert.equal(records.has('clients/' + code + '/pet/channel'), false);
+      assert.equal(records.has('petProvisioning/' + code), false);
       continue;
     }
     assert.equal(reserved.status, 200);
