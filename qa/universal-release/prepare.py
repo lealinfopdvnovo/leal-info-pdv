@@ -69,3 +69,20 @@ pem_body = original.split('-----BEGIN PUBLIC KEY-----')[1].split('-----END PUBLI
 spki_sha256 = hashlib.sha256(base64.b64decode(pem_body)).hexdigest()
 assert spki_sha256 == '4cd30e83f79792ecbcffa2259b11a8dd6800c4197d0ae29d03ac5d187523bf16', spki_sha256
 Path('release-evidence/seller-spki-sha256.txt').write_text(spki_sha256 + '\n', encoding='ascii')
+
+# Give this test build a distinct Windows file version without changing the update version.
+project = root / 'LealInfoPDV.csproj'
+project_tree = ET.parse(project)
+file_versions = list(project_tree.iter('FileVersion'))
+assert len(file_versions) == 1 and file_versions[0].text == '10.469.0.0'
+file_versions[0].text = '10.469.0.1'
+project_tree.write(project, encoding='utf-8', xml_declaration=True)
+
+program = root / 'Program.cs'
+startup = program.read_text(encoding='utf-8-sig')
+anchor = "                    if (Licensing.InstallationLicense.Current?.Plan == \"standard\")\n                    {\n                        using(var opening = new Licensing.BrandSplashForm()) opening.ShowDialog();\n                        using var standardLogin = new LoginForm();loginResult = standardLogin.ShowDialog();\n                    }\n                    else { using var entry = new SplashForm(); loginResult = entry.ShowDialog(); }"
+assert startup.count(anchor) == 1, 'Unexpected startup splash branch'
+startup = startup.replace(anchor, "                    var plan = Licensing.InstallationLicense.Current?.Plan;\n                    if (plan is \"plus\" or \"pro\")\n                    {\n                        using var entry = new SplashForm();\n                        entry.Shown += (_, _) => LogOpening(plan, nameof(SplashForm));\n                        loginResult = entry.ShowDialog();\n                    }\n                    else\n                    {\n                        using (var opening = new Licensing.BrandSplashForm())\n                        {\n                            opening.Shown += (_, _) => LogOpening(plan, nameof(Licensing.BrandSplashForm));\n                            opening.ShowDialog();\n                        }\n                        using var standardLogin = new LoginForm();\n                        loginResult = standardLogin.ShowDialog();\n                    }")
+anchor = "    private sealed class OwnershipLifetime"
+assert startup.count(anchor) == 1
+program.write_text(startup.replace(anchor, "    private static void LogOpening(string? plan, string screen)\n    {\n        try\n        {\n            var directory = Path.Combine(\n                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),\n                \"LealInfoPDV-Universal\");\n            Directory.CreateDirectory(directory);\n            var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, \"LealInfoPDV.exe\");\n            var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? \"unknown\";\n            var planLabel = plan is \"standard\" or \"plus\" or \"pro\" ? plan : \"null\";\n            File.AppendAllText(Path.Combine(directory, \"abertura.log\"),\n                $\"{DateTimeOffset.Now:O} | exe={version} | plan={planLabel} | screen={screen}{Environment.NewLine}\");\n        }\n        catch (IOException) { }\n        catch (UnauthorizedAccessException) { }\n    }\n\n    private sealed class OwnershipLifetime"), encoding='utf-8')
