@@ -7,7 +7,8 @@ import { appendPetState } from './panel.mjs';
 
 test('compra simulada, reserva idempotente, nome/backup, revogação e isolamento', async () => {
   const qa = fixture();
-  const invoke = companySync(qa);
+  let clock = Date.now();
+  const invoke = companySync({ ...qa, clock: () => clock });
   const email = 'empresa@example.invalid';
   const first = await qa.purchase('QA-FASE2A-001', email);
   const repeat = await qa.purchase('QA-FASE2A-001', email);
@@ -30,9 +31,11 @@ test('compra simulada, reserva idempotente, nome/backup, revogação e isolament
   assert.equal(qa.db.read(pet).state, 'reserved');
   assert.equal(qa.db.read(path).petProvisioning, 'reserved');
   const channel = qa.db.read(pet);
-  await call('reserve', { email, serial });
+  const replacement = await (await call('reserve', { email, serial })).json();
   assert.deepEqual(qa.db.read(pet), channel);
-  const auth = 'Bearer ' + clientCode + '.' + session.token;
+  assert.equal((await call('company', { companyName: 'Token antigo' },
+    'Bearer ' + clientCode + '.' + session.token)).status, 403);
+  const auth = 'Bearer ' + clientCode + '.' + replacement.token;
   const second = await qa.purchase('QA-FASE2A-002', 'outra@example.invalid');
   const otherPath = 'clients/' + second.order.clientCode;
   const otherBefore = qa.db.read(otherPath);
@@ -54,12 +57,31 @@ test('compra simulada, reserva idempotente, nome/backup, revogação e isolament
   assert.equal((await rebooted(new Request('http://127.0.0.1/qa/phase2a/company', {
     method: 'POST', headers: { Authorization: auth }, body: JSON.stringify({ companyName: 'Nome do backup QA' })
   }))).status, 204);
-  assert.equal(qa.db.read(path).name, 'Nome do backup QA');
-  assert.equal(qa.db.read(path).activationSerial, serial);
+  assert.equal(qa.db.read(path).name, 'Empresa QA');
+  assert.equal(qa.db.read(path).companyName, 'Nome do backup QA');
+  await qa.db.runTransaction(tx => tx.update(qa.db.doc(path), { name: 'Nome do proprietário', nameEditedByOwner: true }));
+  const { revision } = await qa.upgrade(clientCode);
+  const upgraded = qa.db.read(path);
+  assert.equal(upgraded.plan, 'plus');
+  assert.equal(upgraded.lastRevision, revision);
+  assert.equal(upgraded.activationSerial, serial);
+  const issued = qa.db.read(path + '/licenses/' + revision);
+  assert.equal(issued.terms.DistributionProfile, 'universal-v1');
+  assert.equal(issued.terms.Plan, 'plus');
+  assert.equal(issued.terms.LicenseId, first.order.terms.LicenseId);
+  assert.equal(qa.db.read('activationKeys/' + fingerprint).signedLicense, issued.signedLicense);
+  assert.equal((await call('company', { companyName: 'Fila do Plus' }, auth)).status, 403);
+  const renewed = await (await call('reserve', { email, serial })).json();
+  const newAuth = 'Bearer ' + clientCode + '.' + renewed.token;
+  assert.equal((await call('company', { companyName: 'Fila do Plus' }, newAuth)).status, 204);
+  assert.equal(qa.db.read(path).name, 'Nome do proprietário');
+  assert.equal(qa.db.read(path).companyName, 'Fila do Plus');
+  clock += 31 * 24 * 60 * 60 * 1000;
+  assert.equal((await call('company', { companyName: 'Expirado' }, newAuth)).status, 403);
+  assert.equal(qa.db.read('companySyncSessions/' + clientCode), undefined);
   await qa.db.runTransaction(tx => tx.update(qa.db.doc('activationKeys/' + fingerprint), { enabled: false }));
-  assert.equal((await call('company', { companyName: 'Revogado' }, auth)).status, 403);
   assert.equal((await call('reserve', { email, serial })).status, 403);
-  assert.equal(qa.db.read(path).name, 'Nome do backup QA');
+  assert.equal(qa.db.read(path).companyName, 'Fila do Plus');
 });
 
 test('feed vazio, manifesto GLOBAL comum e PET exclusivo', () => {
