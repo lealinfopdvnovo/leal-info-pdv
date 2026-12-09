@@ -90,9 +90,14 @@ export function deliveryMessage(record, config) {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !config.allowedDownloadHosts?.includes(url.hostname)) fail('invalid_download_url');
   const to = email(record.email);
   if (!/^LEAL-(?:[0-9A-F]{8}-){3}[0-9A-F]{8}$/.test(record.serial)) fail('invalid_serial');
-  const text = `LEAL INFO PDV\n\nE-mail de ativação: ${to}\nSerial: ${record.serial}\n\nBaixar programa: ${url.href}\n\nInstale o programa e informe seu e-mail e serial. Depois escolha NOVO CADASTRO ou RECUPERAR BACKUP. Guarde seus backups.\n`;
+  // Standard buyers see the manual Plus upgrade offer, handled by support.
+  const upgrade = config.plan === 'standard';
+  const support = 'mailto:lealinfopdvnovo@gmail.com?subject=Quero%20migrar%20para%20o%20Plus';
+  const upgradeText = upgrade ? `\nQUER MIGRAR PARA O PLANO PLUS?\nVocê já tem o Standard e pode passar para o Plus pagando só R$ 100,00 de diferença.\nFale com o suporte: lealinfopdvnovo@gmail.com (assunto: Quero migrar para o Plus)\n` : '';
+  const upgradeHtml = upgrade ? `<div style="margin:8px 0 16px;padding:16px;border:2px solid #c9961a;border-radius:8px"><p style="margin:0 0 6px;font-weight:bold">QUER MIGRAR PARA O PLANO PLUS?</p><p style="margin:0 0 12px">Você já tem o Standard e pode passar para o Plus pagando só R$ 100,00 de diferença.</p><a href="${escapeHtml(support)}" style="display:inline-block;padding:12px 20px;background:#c9961a;color:#0a0700;text-decoration:none;font-weight:bold">FALAR COM O SUPORTE</a></div>` : '';
+  const text = `LEAL INFO PDV\n\nE-mail de ativação: ${to}\nSerial: ${record.serial}\n\nBaixar programa: ${url.href}\n${upgradeText}\nInstale o programa e informe seu e-mail e serial. Depois escolha NOVO CADASTRO ou RECUPERAR BACKUP. Guarde seus backups.\n`;
   return {to,subject:'Sua licença do LEAL INFO PDV',text,
-    html:`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><body style="font-family:Arial,sans-serif;color:#172331"><h1>LEAL INFO PDV</h1><p>Sua licença está pronta.</p><p><strong>E-mail:</strong> ${escapeHtml(to)}</p><p><strong>Serial:</strong> ${escapeHtml(record.serial)}</p><p><a href="${escapeHtml(url.href)}" style="display:inline-block;padding:16px 24px;background:#09273c;color:white;text-decoration:none">BAIXAR PROGRAMA</a></p><p>Após a ativação, escolha <strong>NOVO CADASTRO</strong> ou <strong>RECUPERAR BACKUP</strong>.</p></body></html>`};
+    html:`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><body style="font-family:Arial,sans-serif;color:#172331"><h1>LEAL INFO PDV</h1><p>Sua licença está pronta.</p><p><strong>E-mail:</strong> ${escapeHtml(to)}</p><p><strong>Serial:</strong> ${escapeHtml(record.serial)}</p><p><a href="${escapeHtml(url.href)}" style="display:inline-block;padding:16px 24px;background:#09273c;color:white;text-decoration:none">BAIXAR PROGRAMA</a></p>${upgradeHtml}<p>Após a ativação, escolha <strong>NOVO CADASTRO</strong> ou <strong>RECUPERAR BACKUP</strong>.</p></body></html>`};
 }
 
 // Durable adapter MUST atomically reserve a NEW client number, record transaction,
