@@ -1,4 +1,4 @@
-import { createHash, randomBytes, verify, constants } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const binding = 'email-serial-v1';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -42,15 +42,14 @@ function activationProof(body) {
   return { email, id: digest('LEAL-EMAIL-SERIAL-V1\n' + email + '\n' + serial) };
 }
 
-function licenseTerms(record, activationId, publicKey, now) {
+async function licenseTerms(record, activationId, verificationKey, now) {
   if (record?.enabled !== true) return null;
   try {
     const envelope = JSON.parse(record.signedLicense);
     const payload = Buffer.from(envelope.Payload, 'base64');
     const signature = Buffer.from(envelope.Signature, 'base64');
-    if (!verify('sha256', payload, {
-      key: publicKey, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32
-    }, signature)) return null;
+    if (!await crypto.subtle.verify({ name: 'RSA-PSS', saltLength: 32 },
+      await verificationKey(), signature, payload)) return null;
     const terms = JSON.parse(payload);
     if (terms.ActivationBinding !== binding || terms.ServerSerial !== 'EMAIL1-' + activationId ||
         terms.Active !== true || terms.DistributionProfile !== 'universal-v1' ||
@@ -69,10 +68,16 @@ const validClient = (client, id, terms) => client?.active === true &&
 
 // Store contract: get(path), set(path, fields, merge), transaction(callback).
 // The staging host supplies its own key and datastore; there is no production binding.
-export function companySync({ store, publicKey, clock = Date.now }) {
+export function companySync({ store, publicKey, clock = Date.now, prefix = '/qa/phase2a' }) {
+  let verifier;
+  function verificationKey() {
+    const bytes = Buffer.from(publicKey.replace(/-----[^-]+-----|\s+/g, ''), 'base64');
+    return verifier ??= crypto.subtle.importKey('spki', bytes,
+      { name: 'RSA-PSS', hash: 'SHA-256' }, false, ['verify']);
+  }
   return async request => {
     const path = new URL(request.url).pathname;
-    if (path !== '/qa/phase2a/reserve' && path !== '/qa/phase2a/company') return failure(404);
+    if (path !== prefix + '/reserve' && path !== prefix + '/company') return failure(404);
     if (request.method !== 'POST') return failure(405);
     const body = await readBody(request);
     if (!body) return failure(400);
@@ -83,7 +88,7 @@ export function companySync({ store, publicKey, clock = Date.now }) {
         if (!proof) return failure(400);
         const token = randomBytes(32).toString('hex');
         const result = await store.transaction(async tx => {
-          const terms = licenseTerms(await tx.get('activationKeys/' + proof.id), proof.id, publicKey, clock());
+          const terms = await licenseTerms(await tx.get('activationKeys/' + proof.id), proof.id, verificationKey, clock());
           if (!terms || terms.LicensedEmail !== proof.email) return null;
           const code = terms.ClientCode;
           const client = await tx.get('clients/' + code);
@@ -94,9 +99,10 @@ export function companySync({ store, publicKey, clock = Date.now }) {
             tx.set(channelPath, { clientCode: code, state: 'reserved', createdAt: clock() }, false);
             tx.set('clients/' + code, { petProvisioning: 'reserved' }, true);
           }
-          tx.set('companySyncSessions/' + digest(token), {
-            clientCode: code, activationId: proof.id, revision: terms.Revision,
-            expiresAt: clock() + 30 * 24 * 60 * 60 * 1000
+          const expiresAt = clock() + 30 * 24 * 60 * 60 * 1000;
+          tx.set('companySyncSessions/' + code, {
+            tokenHash: digest(token), activationId: proof.id, revision: terms.Revision,
+            expiresAt, expireAfter: new Date(expiresAt)
           }, false);
           return { clientCode: code, token };
         });
@@ -110,20 +116,27 @@ export function companySync({ store, publicKey, clock = Date.now }) {
       if (!companyName || [...companyName].length > 120 || /\p{C}/u.test(companyName)) return failure(400);
       const [, code, token] = match;
       const accepted = await store.transaction(async tx => {
-        const session = await tx.get('companySyncSessions/' + digest(token));
-        if (!session || session.clientCode !== code || !(session.expiresAt > clock()) ||
-            !tokenPattern.test(session.activationId)) return false;
-        const terms = licenseTerms(await tx.get('activationKeys/' + session.activationId),
-          session.activationId, publicKey, clock());
+        const sessionPath = 'companySyncSessions/' + code;
+        const session = await tx.get(sessionPath);
+        if (!session) return false;
+        if (!(session.expiresAt > clock())) {
+          tx.delete(sessionPath);
+          return false;
+        }
+        if (!tokenPattern.test(session.tokenHash) || !tokenPattern.test(session.activationId) ||
+            !timingSafeEqual(Buffer.from(session.tokenHash, 'hex'), Buffer.from(digest(token), 'hex'))) return false;
+        const terms = await licenseTerms(await tx.get('activationKeys/' + session.activationId),
+          session.activationId, verificationKey, clock());
         if (!terms || terms.ClientCode !== code || terms.Revision !== session.revision) return false;
         const client = await tx.get('clients/' + code);
         const pending = await tx.get('petProvisioning/' + code);
         if (!validClient(client, session.activationId, terms)) return false;
         const name = 'PET ' + companyName;
-        if (client.name === companyName && pending?.displayName === name) return true;
+        const setName = client.name === 'Cliente Hotmart ' + code && client.nameEditedByOwner !== true;
+        if (!setName && client.companyName === companyName && pending?.displayName === name) return true;
         const stamp = clock();
         tx.set('clients/' + code, {
-          name: companyName, companyConfirmedAt: stamp,
+          ...(setName ? { name: companyName } : {}), companyName, companyConfirmedAt: stamp,
           petProvisioning: pending?.state ?? 'pending'
         }, true);
         tx.set('petProvisioning/' + code, {
