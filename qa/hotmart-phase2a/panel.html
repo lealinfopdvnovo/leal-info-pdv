@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Carteira de licenças · QA Fase 2A</title>
+<h1>Carteira de licenças · QA Fase 2A</h1>
+<button id="refresh" type="button">Atualizar carteira fictícia</button>
+<p id="error" role="status"></p>
+<table>
+<thead><tr><th>Código</th><th>Cliente</th><th>Plano</th><th>PET</th></tr></thead>
+<tbody id="clients"></tbody>
+</table>
+<script type="module">
+import { appendPetState } from './phase2a-panel.mjs';
+async function refresh() {
+  const error = document.querySelector('#error');
+  try {
+    const response = await fetch('/qa/phase2a/fixture-wallet', { cache: 'no-store' });
+    if (!response.ok) throw new Error('wallet_unavailable');
+    const clients = await response.json();
+    const table = document.querySelector('#clients');
+    table.replaceChildren();
+    for (const client of clients) {
+      const row = table.insertRow();
+      for (const value of [client.code, client.name, client.plan.toUpperCase()])
+        row.insertCell().textContent = value;
+      appendPetState(row, client);
+    }
+    error.textContent = '';
+  } catch {
+    error.textContent = 'Carteira de QA indisponível.';
+  }
+}
+document.querySelector('#refresh').addEventListener('click', refresh);
+await refresh();
+</script>
+</html>
