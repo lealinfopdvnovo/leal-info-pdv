@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 env:
   PROJECT: novo-91da7436
-  BASE_SHA256: 0a8547e117a9156ea0e8b9b4bb34f0ad2d212aa9436eaa8c56f0393e2e57b7df
+  BASE_SHA256: 62eb2be76ceda79c72869ba442cfa213ce1a6cec96af596ea5cadb0174e1ea22
   PET_PROD_UID: yPYMPOa6wkdk23aiR1AvkOR5DWl2
   OTHER_UID: lPjaZsm7MuZP2ZT9PDm0ycocg5z1
 jobs:
