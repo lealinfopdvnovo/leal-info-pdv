@@ -75,13 +75,19 @@ test('sessão 007 e Firestore: nenhum outro cliente ou documento pode ser escrit
       activationId:aid,revision:1,expiresAt:2000}],
     ['activationKeys/'+aid,{enabled:true}]
   ]);
-  const tx = {get:async path => { assert.ok(records.has(path),'Unexpected document: '+path); return records.get(path); }};
-  const authorize = sessionResolver({store:{transaction:fn=>fn(tx)},clock:()=>1000,
+  const reads = [];
+  const store = {get:async path => {
+    reads.push(path);
+    assert.ok(records.has(path),'Unexpected document: '+path);
+    return records.get(path);
+  }};
+  const authorize = sessionResolver({store,clock:()=>1000,
     licenseTerms:async item=>item?.enabled ? { ClientCode:'007', Active:true,
       ActivationBinding:'email-serial-v1',DistributionProfile:'universal-v1',Revision:1,
       LicensedEmail:'fixture@example.invalid',Plan:'standard' } : null});
   const auth = 'Bearer 007.'+token;
   assert.equal((await authorize(auth)).code,'007');
+  assert.deepEqual(reads,['companySyncSessions/007','activationKeys/'+aid]);
   assert.equal(await authorize('Bearer 006.'+token),null);
   assert.equal(await authorize('Bearer 007.'+'c'.repeat(64)),null);
   const written = [];
