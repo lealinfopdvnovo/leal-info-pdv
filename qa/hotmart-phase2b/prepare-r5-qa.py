@@ -69,8 +69,8 @@ marker = "  ComponentUpdateForm? view=null;"
 replace(center,marker,'''  var petQa = identity == "007" ? global::LealInfo.PetQa.PetQaUi.Current : null;
   if (petQa is not null) await petQa.CheckAsync(showNotice:false);
 ''' + marker)
-marker = "  }))\\n  {view.ShowDialog(owner);}"
-replace(center,marker,"  },petQa))\\n  {view.ShowDialog(owner);}")
+marker = "  }))\n  {view.ShowDialog(owner);}"
+replace(center,marker,"  },petQa))\n  {view.ShowDialog(owner);}")
 
 update_form = root / "ComponentUpdateForm.cs"
 marker = "    public ComponentUpdateForm(Installed installed, Selection selection, Func<Release,Task> apply)"
