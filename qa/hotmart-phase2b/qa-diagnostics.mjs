@@ -1,0 +1,36 @@
+const labels = Object.freeze({
+  firebase_token_exchange_failed:'firebase_token',
+  firebase_token_response_invalid:'firebase_token',
+  firestore_session_denied:'firestore_session',
+  firestore_session_failed:'firestore_session',
+  firestore_license_denied:'firestore_license',
+  firestore_license_failed:'firestore_license',
+  firestore_channel_denied:'firestore_channel',
+  firestore_channel_failed:'firestore_channel',
+  firestore_transaction_failed:'firestore_session',
+  manifest_verification_failed:'manifest',
+  github_release_failed:'github_download',
+  qa_datastore_not_provisioned:'initialization',
+  qa_request_unexpected:'route'
+});
+export class QaFailure extends Error {
+  constructor(code, status) {
+    super(code);
+    this.code = Object.hasOwn(labels,code) ? code : 'qa_request_unexpected';
+    this.upstreamStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
+  }
+}
+export function safeDiagnostic(error) {
+  const code = error instanceof QaFailure && Object.hasOwn(labels,error.code)
+    ? error.code : 'qa_request_unexpected';
+  return { stage:labels[code], code,
+    ...(error instanceof QaFailure && Number.isInteger(error.upstreamStatus) &&
+       error.upstreamStatus >= 100 && error.upstreamStatus <= 599 ? { upstreamStatus:error.upstreamStatus } : {}) };
+}
+export async function firestoreStep(read, failed, denied = failed) {
+  try { return await read(); }
+  catch (error) {
+    if (error instanceof QaFailure) throw error;
+    throw new QaFailure(error?.status === 403 ? denied : failed,error?.status);
+  }
+}
