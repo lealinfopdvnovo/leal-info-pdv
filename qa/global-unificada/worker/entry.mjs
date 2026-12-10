@@ -91,7 +91,7 @@ async function readBody(request) {
 
 function datastore(env) {
   let token, expiresAt = 0, pending;
-  return new RestFirestore({project:env.PET_PROD_FIREBASE_PROJECT_ID, token:async () => {
+  const db = new RestFirestore({project:env.PET_PROD_FIREBASE_PROJECT_ID, token:async () => {
     if (token && expiresAt > Date.now()) return token;
     pending ??= exchangeFirebaseToken(env.PET_PROD_FIREBASE_WEB_API_KEY,env.PET_PROD_FIREBASE_REFRESH_TOKEN)
       .then(data => {
@@ -101,6 +101,16 @@ function datastore(env) {
       }).finally(() => { pending = null; });
     return pending;
   }});
+  const original = db.request.bind(db);
+  db.request = async (suffix, body, method) => {
+    try { return await original(suffix, body, method); }
+    catch (e) {
+      console.log('pet_firestore_fail', method ?? 'POST', String(suffix).split('?')[0].replace(/[A-Za-z0-9_-]{32,}/g,'<id>'),
+        e?.status ?? '', body?.writes ? body.writes.map(w => (w.update?.name ?? '').split('/documents/')[1]?.replace(/[A-Za-z0-9_-]{32,}/g,'<id>') + ':' + Object.keys(w.update?.fields ?? {}).join('+')).join(';') : '');
+      throw e;
+    }
+  };
+  return db;
 }
 
 function createWorker(db, env) {
