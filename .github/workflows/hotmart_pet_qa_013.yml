@@ -13,7 +13,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {path: fixes, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c}
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c}
       - uses: actions/checkout@v4
         with: {path: pilot}
       - uses: actions/checkout@v4
@@ -44,7 +46,7 @@ jobs:
       - name: Gerar e instalar apenas a candidata de QA
         shell: pwsh
         run: |
-          python fixes/qa/hotmart-phase2a/r5/prepare.py
+          python r5-source/qa/hotmart-phase2a/r5/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Integração CompanySync reprovada'}
           python pilot/qa/hotmart-phase2b/prepare-r5-qa.py
           if($LASTEXITCODE -ne 0){throw 'Integração PET reprovada'}
