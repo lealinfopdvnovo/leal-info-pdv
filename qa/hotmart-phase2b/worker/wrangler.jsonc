@@ -12,7 +12,7 @@
     "nodejs_compat"
   ],
   "vars": {
-    "PET_QA_ENABLED": "0",
+    "PET_QA_ENABLED": "1",
     "PET_QA_CLIENT_CODE": "007",
     "PET_QA_GITHUB_REPOSITORY": "lealinfopdvnovo/leal-info-pdv-pets"
   },
