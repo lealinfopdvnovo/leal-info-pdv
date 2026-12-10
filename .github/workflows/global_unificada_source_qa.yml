@@ -10,7 +10,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {path: integration, persist-credentials: false}
@@ -116,6 +116,47 @@ jobs:
         with:
           name: pet-001-input
           path: ${{ runner.temp }}/global-pet-zips/pet-001.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publicar binários limpos da GLOBAL 10.470 para instalador
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Publish GLOBAL 10.470 falhou'}
+          $exe = Join-Path (Resolve-Path candidate/publish_setup).Path 'LealInfoPDV.exe'
+          if(!(Test-Path $exe)){throw 'Executável principal ausente'}
+          $dll = Join-Path (Resolve-Path candidate/publish_setup).Path 'LealInfoPDV.dll'
+          if(!(Test-Path $dll) -or (Get-Item $dll).VersionInfo.FileVersion -ne '10.470.0.0'){throw 'Versão do instalador divergente'}
+          $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.pem','.license','.protected','.leallicenca','.lealrede')}
+          if($forbidden){throw 'Dados particulares encontrados no instalador'}
+      - name: Gerar setup GLOBAL 10.470 sem publicação
+        shell: pwsh
+        run: |
+          $iss='candidate/INSTALADOR_LEAL_INFO_PDV_V10_130.iss'
+          if(!(Test-Path $iss)){throw 'Receita de instalador original ausente'}
+          $source=Get-Content $iss -Raw -Encoding UTF8
+          $source=[regex]::Replace($source,'#define MyAppVersion[^\r\n]*','#define MyAppVersion "10.470"')
+          $source=[regex]::Replace($source,'OutputBaseFilename=[^\r\n]*','OutputBaseFilename=Setup_LEAL_INFO_PDV_V10_470_FINAL')
+          $source=[regex]::Replace($source,'#define MyAppPublisher[^\r\n]*','#define MyAppPublisher "LEAL INFO PDV"')
+          Set-Content $iss $source -Encoding UTF8
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE -ne 0){throw 'Inno Setup indisponível'}
+          Push-Location candidate
+          try {
+            & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' 'INSTALADOR_LEAL_INFO_PDV_V10_130.iss'
+            if($LASTEXITCODE -ne 0){throw 'Compilação do setup falhou'}
+          } finally {Pop-Location}
+          $exe='candidate/SETUP_PRONTO/Setup_LEAL_INFO_PDV_V10_470_FINAL.exe'
+          if(!(Test-Path $exe)){throw 'Instalador não gerado'}
+          $stage=Join-Path $env:RUNNER_TEMP 'global-10.470-installer'
+          New-Item $stage -ItemType Directory -Force | Out-Null
+          Copy-Item $exe $stage
+          $hash=(Get-FileHash (Join-Path $stage 'Setup_LEAL_INFO_PDV_V10_470_FINAL.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Setup_LEAL_INFO_PDV_V10_470_FINAL.exe" | Set-Content (Join-Path $stage 'SHA256.txt') -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: global-10.470-installer
+          path: ${{ runner.temp }}/global-10.470-installer/
           if-no-files-found: error
           retention-days: 30
   firestore-rules-readonly:
