@@ -138,6 +138,9 @@ jobs:
           $source=[regex]::Replace($source,'#define MyAppVersion[^\r\n]*','#define MyAppVersion "10.470"')
           $source=[regex]::Replace($source,'OutputBaseFilename=[^\r\n]*','OutputBaseFilename=Setup_LEAL_INFO_PDV_V10_470_FINAL')
           $source=[regex]::Replace($source,'#define MyAppPublisher[^\r\n]*','#define MyAppPublisher "LEAL INFO PDV"')
+          if($source -notmatch 'DefaultDirName=C:\\LEAL INFO PDV'){throw 'Diretório legado inesperado no setup'}
+          $source=$source.Replace('DefaultDirName=C:\LEAL INFO PDV','DefaultDirName={autopf}\LEAL INFO PDV')
+          if($source -notmatch 'DefaultDirName=\{autopf\}\\LEAL INFO PDV'){throw 'Program Files não configurado'}
           Set-Content $iss $source -Encoding UTF8
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE -ne 0){throw 'Inno Setup indisponível'}
@@ -153,6 +156,25 @@ jobs:
           Copy-Item $exe $stage
           $hash=(Get-FileHash (Join-Path $stage 'Setup_LEAL_INFO_PDV_V10_470_FINAL.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  Setup_LEAL_INFO_PDV_V10_470_FINAL.exe" | Set-Content (Join-Path $stage 'SHA256.txt') -Encoding ascii
+      - name: Testar instalação silenciosa limpa em Program Files
+        shell: pwsh
+        run: |
+          $setup=(Resolve-Path 'candidate/SETUP_PRONTO/Setup_LEAL_INFO_PDV_V10_470_FINAL.exe').Path
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV'
+          if(Test-Path $target){throw 'Runner não está limpo: pasta de destino já existe'}
+          $p=Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw "Instalação silenciosa falhou: $($p.ExitCode)"}
+          if(!(Test-Path $target)){throw 'Instalação fora de Program Files'}
+          $exe=Join-Path $target 'LealInfoPDV.exe'
+          $dll=Join-Path $target 'LealInfoPDV.dll'
+          if(!(Test-Path $exe) -or !(Test-Path $dll)){throw 'Binários da GLOBAL ausentes'}
+          if((Get-Item $exe).VersionInfo.FileVersion -ne '10.470.0.0' -or (Get-Item $dll).VersionInfo.FileVersion -ne '10.470.0.0'){throw 'Versão instalada diferente de 10.470'}
+          $pet=Join-Path $target 'Extensions/PET'
+          if(Test-Path $pet){
+            $unexpected=@(Get-ChildItem $pet -Force)
+            if($unexpected.Count -gt 0){throw 'Instalação limpa trouxe PET indevido'}
+          }
+          Write-Host 'Setup 10.470 instalado em Program Files; versão conferida; PET vazio ou ausente.'
       - uses: actions/upload-artifact@v4
         with:
           name: global-10.470-installer
