@@ -10,18 +10,27 @@ const codePattern = /^[0-9]{3,9}$/;
 const hex = /^[a-f0-9]{64}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const headers = { 'Cache-Control': 'private, no-store' };
-const seller = createPublicKey(sellerPem);
 const pet = createPublicKey(petPem);
 const fingerprint = digest(pet.export({ type: 'spki', format: 'der' }));
 const fail = status => new Response(null, { status, headers });
 const json = value => Response.json(value, { headers });
 
-function readLicense(value, now) {
+let sellerKey;
+async function sellerVerifyKey() {
+  if (!sellerKey) {
+    const der = Buffer.from(sellerPem.replace(/-----[^-]+-----/g,'').replace(/\s+/g,''), 'base64');
+    sellerKey = await crypto.subtle.importKey('spki', der, {name:'RSA-PSS', hash:'SHA-256'}, false, ['verify']);
+  }
+  return sellerKey;
+}
+
+async function readLicense(value, now) {
   try {
     const e = JSON.parse(value);
     const bytes = Buffer.from(e.Payload, 'base64');
-    if (!verify('sha256', bytes, {key:seller, padding:constants.RSA_PKCS1_PSS_PADDING, saltLength:32},
-                Buffer.from(e.Signature, 'base64'))) return null;
+    const ok = await crypto.subtle.verify({name:'RSA-PSS', saltLength:32}, await sellerVerifyKey(),
+      Buffer.from(e.Signature, 'base64'), bytes);
+    if (!ok) return null;
     const t = JSON.parse(bytes);
     if (!codePattern.test(t.ClientCode) || t.Active !== true || !Number.isSafeInteger(t.Revision) ||
         t.Revision < 1 || !['standard','plus','pro'].includes(t.Plan) ||
@@ -102,7 +111,7 @@ function createWorker(db, env) {
   const legacy = legacySessions({
     approvedDevice: (code, fp) => get(devicePath(code, fp)),
     verifyLicense: async raw => {
-      const t = readLicense(raw, Date.now());
+      const t = await readLicense(raw, Date.now());
       return t && { code:t.ClientCode, active:t.Active, serial:t.ServerSerial, activationBinding:t.ActivationBinding,
         revision:t.Revision, expiresAt:t.ExpiresUtc ? Date.parse(t.ExpiresUtc) : null };
     },
@@ -119,7 +128,7 @@ function createWorker(db, env) {
   });
   async function emailLicense(code,id) {
     const [activation, customer] = await Promise.all([get('activationKeys/' + id), get('clients/' + code)]);
-    const t = activation?.enabled === true ? readLicense(activation.signedLicense,Date.now()) : null;
+    const t = activation?.enabled === true ? await readLicense(activation.signedLicense,Date.now()) : null;
     const checks = { activation:!!activation, enabled:activation?.enabled === true, license:!!t,
       code:t?.ClientCode === code, serial:t?.ServerSerial === 'EMAIL1-' + id,
       binding:t?.ActivationBinding === 'email-serial-v1', profile:t?.DistributionProfile === 'universal-v1',

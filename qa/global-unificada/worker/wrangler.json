@@ -2,11 +2,20 @@
   "name": "leal-pdv-pet-prod",
   "main": "entry.js",
   "compatibility_date": "2026-01-15",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "keep_vars": true,
   "vars": {
     "PET_PROD_ENABLED": "false",
     "PET_PROD_MODE": "homologation"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   }
 }
