@@ -1,0 +1,39 @@
+name: Publicar o instalador Hotmart Universal R5 aprovado
+on:
+  push:
+    branches: [qa/hotmart-universal-r5]
+    paths: ['.github/workflows/hotmart_universal_r5_release.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: >-
+      github.event.head_commit.message == 'release(hotmart): publicar R5 aprovado'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verificar bytes aprovados e publicar novo release
+        run: |
+          set -euo pipefail
+          tag=hotmart-universal-r5
+          zip=Leal_Info_PDV_Setup_Universal_R5.zip
+          exe=Leal_Info_PDV_Setup_Universal_R5.exe
+          zip_hash=d63e3273917725ee716d8591432794246452c5a3ccb3621939018434a2725647
+          exe_hash=052135cfcdfe7458f37785d849870f44a4d15323c2c7ee08a915b133dbc45913
+          gh api "repos/$GH_REPO/actions/artifacts/16349990328/zip" > "$zip"
+          echo "$zip_hash  $zip" | sha256sum -c -
+          unzip -t "$zip"
+          unzip -p "$zip" "$exe" | sha256sum | awk -v want="$exe_hash" '$1 == want {ok=1} END {exit !ok}'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Release R5 já existe. Pare para conferir.' >&2
+            exit 1
+          fi
+          gh release create "$tag" "$zip" --draft --target bf71477b4e3f2a37d08c4c568f0f24ea381d983c --title 'Leal Info PDV Universal R5' --notes 'Versão 10.469.0.11. Instalador aprovado no teste de ativação email-serial-v1 e CompanySync.'
+          mkdir verified
+          gh release download "$tag" --pattern "$zip" --dir verified
+          cmp "$zip" "verified/$zip"
+          gh release edit "$tag" --draft=false --latest=false
+          gh release view "$tag" --json tagName,isDraft,assets
