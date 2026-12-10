@@ -43,3 +43,9 @@ O Worker não recebe a chave privada de assinatura, a chave QA, o token de boots
 - SHA-256 do ZIP: `ccca7115092d69c5131914f03f178d6a650a9026752b75c64c76de8c4ee8d653`.
 - SHA-256 do SPKI DER: `e73e45d9184d31d39dc167f58a48a13c1a65190ebcb4e78b9db4f203f6dfcd2d`.
 - A receita confere esse fingerprint antes de incluir o PEM e o fingerprint como recursos gerenciados.
+
+## Cadastro controlado das licenças legadas
+
+A GLOBAL implementa `POST /clients/<código>/pet/session/challenge` e `session/complete` como cliente dessas rotas. A primeira chamada apresenta a licença assinada e apenas a chave pública da instalação. A prova RSA-PSS usa a chave local protegida. O módulo `worker/legacy-sessions.mjs` verifica a licença por um adaptador que deve usar a chave original do vendedor, exige dispositivo já aprovado no cadastro com serial e revisão correspondentes e consome o desafio de uso único.
+
+Para ativar em produção, ligar o módulo às rotas do Worker, persistir desafios com consumo atômico, persistir apenas o hash dos bearers e revalidar o cadastro e a licença nas rotas de oferta, download e recibo. A inscrição inicial da chave pública do 001 deve vir da instalação real por um canal autorizado. A posse de uma licença assinada, sozinha, não cadastra dispositivos. O teste de integração usa apenas licenças e chaves sintéticas.

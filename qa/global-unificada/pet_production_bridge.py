@@ -76,7 +76,7 @@ def configure(root, pilot, replace_once):
     begin = ui.index("            using var request = new HttpRequestMessage(HttpMethod.Get")
     end = ui.index("            offeredEnvelope = envelope;", begin)
     ui = ui[:begin] + """            var offer = await LealInfoPDV.PetProductionOffers.QueryAsync(
-                bearer, installedVersion, ReadPublic("pet-prod-public.pem"),
+                session, installedVersion, ReadPublic("pet-prod-public.pem"),
                 ReadPublic("pet-prod-spki-sha256.txt").Trim(), CancellationToken.None);
             if (disposed || staged || installing) return;
             if (offer is null)
@@ -97,9 +97,23 @@ def configure(root, pilot, replace_once):
                 throw new InvalidOperationException("A sessão PET mudou durante o download.");
             Verify(envelope,currentActivation);
             await LealInfoPDV.PetTransactionalUpdate.BeginAsync(archive,manifest.Sha256,manifest.Version,"PET",ClientCode);''')
-    ui = replace_once(ui, '                ActivationBinding:"email-serial-v1", DistributionProfile:"universal-v1" } terms ||',
-        '''                ActivationBinding:"email-serial-v1", DistributionProfile:"universal-v1" } terms ||
-            !InstallationLicense.IsActivated(terms) || terms.ExpiresUtc <= DateTimeOffset.UtcNow ||''')
+    ui = ui.replace("var bearer = await LealInfoPDV.CompanySync.GetPetProductionBearerAsync();",
+                    "var session = await LealInfoPDV.PetProductionSession.GetAsync();")
+    ui = ui.replace("if (bearer is null)", "if (session is null)")
+    ui = ui.replace('PostAsync("report",bearer,', 'PostAsync("report",session,')
+    ui = ui.replace('PostAsync("download",bearer,', 'PostAsync("download",session,')
+    ui = replace_once(ui, "PostAsync(string action, string bearer, object body)",
+        "PostAsync(string action, LealInfoPDV.PetProductionSession.Session session, object body)")
+    ui = replace_once(ui, "new AuthenticationHeaderValue(\"Bearer\",bearer)", "new AuthenticationHeaderValue(\"Bearer\",session.Bearer)")
+    ui = replace_once(ui, "        using var request = new HttpRequestMessage(HttpMethod.Post,",
+        "        if (!LealInfoPDV.PetProductionSession.IsCurrent(session)) throw new InvalidOperationException(\"Sessão PET expirada.\");\n"
+        "        using var request = new HttpRequestMessage(HttpMethod.Post,")
+    identity_start = ui.index("    private static bool TryActivation(")
+    identity_end = ui.index("    private static PetManifest Verify(", identity_start)
+    ui = ui[:identity_start] + """    private static bool TryActivation(out string id) =>
+        LealInfoPDV.PetProductionSession.TryIdentity(out _, out id);
+
+""" + ui[identity_end:]
     start = ui.index("    private static PetManifest Verify(")
     end = ui.index("    private async Task<HttpResponseMessage> PostAsync", start)
     ui = ui[:start] + """    private static PetManifest Verify(string envelope, string activationId) =>
@@ -115,8 +129,9 @@ def configure(root, pilot, replace_once):
 
 """ + ui[end:]
     ui = replace_once(ui, 'Origin+"/qa/pet/"+ClientCode+"/"+action',
-        'new Uri(LealInfoPDV.PetProductionRoute.ForClient(ClientCode), action)')
+        'new Uri(LealInfoPDV.PetProductionRoute.ForClient(session.ClientCode), action)')
     (root / "PetProductionUi.cs").write_text(ui, encoding="utf-8")
+    shutil.copyfile(Path(__file__).with_name("PetProductionSession.cs"), root / "PetProductionSession.cs")
 
     main = root / "MainForm.cs"
     source = main.read_text(encoding="utf-8-sig")
@@ -125,7 +140,7 @@ def configure(root, pilot, replace_once):
         Shown += (_, _) =>
         {
             if (!typeof(MainForm).Assembly.GetManifestResourceNames().Contains("pet-prod-public.pem") ||
-                Licensing.InstallationLicense.Current?.ActivationBinding != "email-serial-v1" ||
+                !PetProductionSession.TryIdentity(out _, out _) ||
                 string.IsNullOrWhiteSpace(PetRuntime.CurrentVersion)) return;
             var pet = new global::LealInfo.PetQa.PetProductionUi(this);
             var poll = new System.Windows.Forms.Timer { Interval = 30000 };

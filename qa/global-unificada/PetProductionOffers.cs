@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LealInfo.PetQa;
-using LealInfoPDV.Licensing;
 
 namespace LealInfoPDV;
 
@@ -17,16 +16,11 @@ internal static class PetProductionOffers
     internal sealed record VerifiedOffer(string Envelope, PetManifest Manifest);
 
     internal static async Task<VerifiedOffer?> QueryAsync(
-        string bearer, string installedVersion, string publicKeyPem, string expectedSpkiSha256,
+        PetProductionSession.Session session, string installedVersion, string publicKeyPem, string expectedSpkiSha256,
         CancellationToken cancellationToken)
     {
-        if (InstallationLicense.Current is not { Active: true, ActivationBinding: "email-serial-v1" } license ||
-            !InstallationLicense.IsActivated(license) || license.ExpiresUtc <= DateTimeOffset.UtcNow ||
-            license.ClientCode is not { Length: >= 3 and <= 9 } code ||
-            license.ServerSerial is not { Length: 71 } serial ||
-            !serial.StartsWith("EMAIL1-", StringComparison.Ordinal) ||
-            !bearer.StartsWith(code + ".", StringComparison.Ordinal))
-            return null;
+        if (!PetProductionSession.IsCurrent(session)) return null;
+        string code = session.ClientCode;
 
         using var key = ECDsa.Create();
         key.ImportFromPem(publicKeyPem);
@@ -41,7 +35,7 @@ internal static class PetProductionOffers
             Query = $"installed={Uri.EscapeDataString(installedVersion)}&core={Uri.EscapeDataString(core)}&api={PetRuntime.ApiVersion}"
         };
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint.Uri);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Bearer);
         using var response = await Client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -53,9 +47,8 @@ internal static class PetProductionOffers
             throw new InvalidDataException("Oferta PET de produção incompatível.");
 
         string envelope = descriptor.GetProperty("SignedManifest").GetRawText();
-        var offer = PetVerifier.Verify(envelope, publicKeyPem, code, serial[7..]);
-        if (!ReferenceEquals(InstallationLicense.Current, license) ||
-            license.ExpiresUtc <= DateTimeOffset.UtcNow ||
+        var offer = PetVerifier.Verify(envelope, publicKeyPem, code, session.ActivationId);
+        if (!PetProductionSession.IsCurrent(session) ||
             !PetVerifier.Compatible(offer, core, PetRuntime.ApiVersion) ||
             Normalize(Version.Parse(offer.Version)) <= Normalize(installed))
             return null;

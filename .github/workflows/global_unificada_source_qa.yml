@@ -2,7 +2,7 @@ name: GLOBAL unificada - validar composição no Windows
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
-    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', '.github/workflows/global_unificada_source_qa.yml']
+    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', 'qa/global-unificada/worker/**', '.github/workflows/global_unificada_source_qa.yml']
 permissions:
   contents: read
 env:
@@ -35,6 +35,10 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Validar desafio e sessão PET legada em memória
+        run: node integration/qa/global-unificada/worker/legacy-sessions.test.mjs
       - name: Reconstruir a Loja e conferir os encaixes
         shell: pwsh
         run: |
