@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8ed2468d2fe5cf4cc3286f6c0cf35450f3b7edff
+          ref: 1ee7643bad6d26c90011432bf19be718a5a9dd0d
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,7 +27,7 @@ jobs:
         with:
           name: hotmart37-cloudflare-candidate
           github-token: ${{ github.token }}
-          run-id: 48433120475
+          run-id: 48437263048
           path: qa/hotmart-automation/cloudflare/approved-package
       - name: Conferir pacote e instalar Wrangler
         working-directory: qa/hotmart-automation/cloudflare
@@ -35,10 +35,10 @@ jobs:
           set -euo pipefail
           grep -Eq '^[[:space:]]*releaseValidated: true,' approved-package/worker.js
           grep -Eq '^[[:space:]]*priceCents: 19990,' approved-package/worker.js
-          grep -Fq 'releases/download/hotmart-universal-r4/Leal_Info_PDV_Setup_Universal_R4.zip' approved-package/worker.js
+          grep -Fq 'releases/download/hotmart-universal-r5/Leal_Info_PDV_Setup_Universal_R5.zip' approved-package/worker.js
           grep -Fq 'LEAL_SIGNING_KEY_PEM' approved-package/worker.js
           grep -Fq '"PHASE2A_SYNC_ENABLED": "1"' wrangler.jsonc
-          grep -Eq "[\"']006[\"']" approved-package/worker.js && grep -Eq "[\"']007[\"']" approved-package/worker.js && grep -Fq 'allowedClientCodes' approved-package/worker.js
+          grep -Fq 'company_sync_failed' approved-package/worker.js && ! grep -Fq 'phase2aPilotCodes' approved-package/worker.js
           npm exec --yes --package=wrangler@4.50.0 -- wrangler versions upload approved-package/worker.js --config wrangler.jsonc --no-bundle --dry-run
       - name: Implantar pacote e verificar saúde e segredos
         working-directory: qa/hotmart-automation/cloudflare
