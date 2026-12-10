@@ -16,7 +16,7 @@ replace(root / "LealInfoPDV.csproj","<FileVersion>10.469.0.11</FileVersion>",
 replace(root / "LealInfoPDV.csproj","</Project>",
         '  <ItemGroup><EmbeddedResource Include="PetQaPublic.pem" LogicalName="PetQa.PublicKey" /></ItemGroup>\n</Project>')
 for name in ["PetToolbar.cs","PetVerifier.cs","PetQaUi.cs"]:
-    copyfile(here / "windows" / name,root / name)
+    copyfile(here / name,root / name)
 copyfile(here.parent / "pet-qa-007-public.pem",root / "PetQaPublic.pem")
 
 for path in root.rglob("*.cs"):
