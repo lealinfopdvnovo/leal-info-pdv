@@ -41,14 +41,30 @@ export function createManifest(metadata, bytes, privateKey) {
   return { manifest, signature:sign('sha256', Buffer.from(JSON.stringify(manifest)), signatureKey(privateKey.type === 'private' ? privateKey : createPrivateKey(privateKey))).toString('base64') };
 }
 export function readManifest(envelope, publicKey, activationId) {
-  const manifest = canonical(envelope.manifest);
+  let manifest;
+  try {
+    manifest = canonical(envelope.manifest);
+    if (Object.keys(envelope.manifest).length !== Object.keys(manifest).length) throw new Error();
+  } catch { throw new QaFailure('payload_mismatch'); }
+  if (manifest.activationId !== activationId) throw new QaFailure('identity_mismatch');
+  if (typeof envelope.signature !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(envelope.signature))
+    throw new QaFailure('signature_format');
   const signature = Buffer.from(envelope.signature,'base64');
-  if (Object.keys(envelope.manifest).length !== Object.keys(manifest).length ||
-      manifest.activationId !== activationId ||
-      signature.length !== 64 ||
-      !verify('sha256', Buffer.from(JSON.stringify(manifest)),
-        signatureKey(publicKey.type === 'public' ? publicKey : createPublicKey(publicKey)), signature))
-    throw new Error('invalid_signature_or_identity');
+  if (signature.length !== 64 || signature.toString('base64') !== envelope.signature)
+    throw new QaFailure('signature_format');
+
+  let pem;
+  try {
+    const key = publicKey?.type === 'public' ? publicKey : createPublicKey(publicKey);
+    signatureKey(key); // Validate P-256 without passing the KeyObject to workerd's verify.
+    pem = typeof publicKey === 'string' ? publicKey : key.export({type:'spki',format:'pem'});
+  } catch { throw new QaFailure('key_mismatch'); }
+  let verified;
+  try {
+    verified = verify('sha256', Buffer.from(JSON.stringify(manifest)),
+      {key:pem,dsaEncoding:'ieee-p1363'},signature);
+  } catch { throw new QaFailure('manifest_crypto_failed'); }
+  if (!verified) throw new QaFailure('payload_mismatch');
   return manifest;
 }
 export function validatePackage(manifest, bytes) {
@@ -95,9 +111,7 @@ export function pilot({ authorize, store, assets, publicKey, clock = Date.now })
       const identity = await current(credential);
       const record = await store.get(clientCode);
       if (record?.suspended || !record?.envelope) return null;
-      let m;
-      try { m = readManifest(record.envelope, publicKey, identity.activationId); }
-      catch { throw new QaFailure('manifest_verification_failed'); }
+      const m = readManifest(record.envelope, publicKey, identity.activationId);
       return compatible(m,currentCore,currentApi) && compareVersions(m.petVersion,installedVersion) > 0
         ? record.envelope : null;
     },
