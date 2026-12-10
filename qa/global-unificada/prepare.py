@@ -165,6 +165,9 @@ def main():
     configure_toolbar()
     configure_plan_presentation()
     configure_pet_notifier_route()
+    (ROOT / "PetVerifier.cs").write_bytes((PILOT / "PetVerifier.cs").read_bytes())
+    offers = Path(__file__).with_name("PetProductionOffers.cs")
+    (ROOT / offers.name).write_bytes(offers.read_bytes())
     if any((ROOT / filename).exists() for filename in ("QaIsolation.cs", "PetQaUi.cs", "PetQaPublic.pem")):
         raise ValueError("Unexpected QA-only source in the common composition")
 

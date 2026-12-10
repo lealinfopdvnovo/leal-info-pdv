@@ -1,0 +1,58 @@
+name: PET produção - gerar chave de assinatura
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_key.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-signing-key
+  cancel-in-progress: false
+jobs:
+  bootstrap:
+    if: >-
+      github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.head_commit.message == 'ops(pet-prod): iniciar geração aprovada da chave')
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    env:
+      GH_TOKEN: ${{ secrets.PET_PROD_BOOTSTRAP_TOKEN }}
+      PET_PROD_REVIEWER: ${{ vars.PET_PROD_REQUIRED_REVIEWER }}
+    steps:
+      - name: Conferir proteção, gerar uma vez e gravar no ambiente
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test -n "$PET_PROD_REVIEWER"
+          gh api "repos/$GITHUB_REPOSITORY/environments/pet-prod" |
+            jq -e --arg reviewer "$PET_PROD_REVIEWER" '
+              [.protection_rules[] | select(.type == "required_reviewers"
+                and .prevent_self_review == true
+                and (.reviewers | length) == 1
+                and .reviewers[0].type == "User"
+                and .reviewers[0].reviewer.login == $reviewer)] | length == 1' >/dev/null
+          existing=$(gh secret list --repo "$GITHUB_REPOSITORY" --env pet-prod --json name)
+          if jq -e 'any(.[]; .name == "PET_PROD_SIGNING_KEY_PEM")' <<<"$existing" >/dev/null; then
+            echo 'A chave de produção já existe. A rotação exige outro procedimento.'
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/pet-public"
+          private_dir=$(mktemp -d /dev/shm/pet-prod-key.XXXXXXXX)
+          trap 'rm -rf -- "$private_dir"' EXIT
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$private_dir/key.pem"
+          openssl pkey -in "$private_dir/key.pem" -pubout -out "$RUNNER_TEMP/pet-public/pet-prod-public.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/pet-public/pet-prod-public.pem" -outform DER |
+            openssl dgst -sha256 -r | awk '{print $1}' > "$RUNNER_TEMP/pet-public/pet-prod-spki-sha256.txt"
+          grep -Ex '[0-9a-f]{64}' "$RUNNER_TEMP/pet-public/pet-prod-spki-sha256.txt" >/dev/null
+          gh secret set PET_PROD_SIGNING_KEY_PEM --repo "$GITHUB_REPOSITORY" --env pet-prod < "$private_dir/key.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-prod-public-key
+          path: |
+            ${{ runner.temp }}/pet-public/pet-prod-public.pem
+            ${{ runner.temp }}/pet-public/pet-prod-spki-sha256.txt
+          if-no-files-found: error
