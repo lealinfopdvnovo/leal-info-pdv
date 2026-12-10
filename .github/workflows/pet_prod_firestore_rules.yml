@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 env:
   PROJECT: novo-91da7436
-  BASE_SHA256: fbf50f5eca7f8b1dc523c9f679d0a24eabc7085a2e83fda2d85351cb8c1e2140
+  BASE_SHA256: 0a8547e117a9156ea0e8b9b4bb34f0ad2d212aa9436eaa8c56f0393e2e57b7df
   PET_PROD_UID: yPYMPOa6wkdk23aiR1AvkOR5DWl2
   OTHER_UID: lPjaZsm7MuZP2ZT9PDm0ycocg5z1
 jobs:
@@ -56,11 +56,9 @@ jobs:
           print('Ruleset ativo:', name); print('SHA-256 ativo:', h)
           if h != os.environ['BASE_SHA256']:
               print('ABORTADO: a regra ativa mudou desde a revisão.'); sys.exit(1)
-          open('/tmp/firestore.rules','w').write(base)
-          diff=open('qa/global-unificada/firestore-pet-prod-review.diff').read().replace('__PET_PROD_FIREBASE_UID__', os.environ['PET_PROD_UID'])
-          open('/tmp/review.diff','w').write(diff)
-          subprocess.run(['patch','--no-backup-if-mismatch','-p1','-d','/tmp','-i','/tmp/review.diff'],check=True)
-          new=open('/tmp/firestore.rules').read()
+          anchor="    match /companySyncSessions/{code} {\n      allow get: if petProdWorker() && petCode(code);\n    }\n"
+          assert base.count(anchor)==1 and 'match /activationKeys/{id}' not in base
+          new=base.replace(anchor, anchor+"    match /activationKeys/{id} {\n      allow get: if petProdWorker() && id.matches('^[0-9a-f]{64}$');\n    }\n")
           assert '__PET_PROD_FIREBASE_UID__' not in new and os.environ['PET_PROD_UID'] in new
           nh=hashlib.sha256(new.encode()).hexdigest(); print('SHA-256 novo:', nh)
           W=os.environ['PET_PROD_UID']; O=os.environ['OTHER_UID']
@@ -80,6 +78,10 @@ jobs:
             tc('DENY', W,'outraColecao/007','get'),
             tc('DENY', O,'petProdOffers/007','get'),
             tc('DENY', None,'clients/001','get'),
+            tc('ALLOW',W,'activationKeys/'+'a'*64,'get'),
+            tc('DENY', W,'activationKeys/abc','get'),
+            tc('DENY', W,'activationKeys/'+'a'*64,'update'),
+            tc('DENY', O,'activationKeys/'+'a'*64,'get'),
           ]
           t=s.post(f'{api}projects/{P}:test',json={'source':{'files':[{'name':'firestore.rules','content':new}]},'testSuite':{'testCases':cases}},timeout=30)
           print('Teste HTTP', t.status_code)
