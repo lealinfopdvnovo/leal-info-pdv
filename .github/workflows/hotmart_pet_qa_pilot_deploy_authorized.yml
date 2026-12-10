@@ -17,10 +17,10 @@ jobs:
       github.event.head_commit.message == 'deploy(pet-qa-007): publicar piloto autorizado')
     runs-on: ubuntu-latest
     env:
-      CANDIDATE_SHA: 'fdb771bf501a57d16477199444ef25776809f5cb'
-      CANDIDATE_RUN: '48462428198'
-      CANDIDATE_ARTIFACT: '16360834196'
-      CANDIDATE_DIGEST: '4b7b61919d04eeca8dccc5bc3175ea0c3859710c53f91f503e3a57ea9c5e8889'
+      CANDIDATE_SHA: '7a3de975e686f1a7445b24a24a17cda74a63f854'
+      CANDIDATE_RUN: '48466183510'
+      CANDIDATE_ARTIFACT: '16363662800'
+      CANDIDATE_DIGEST: '9610fc743b7abd76e8b788669c50b572e69bf4ca7d3074cff9c7ebfca3c7ed71'
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
