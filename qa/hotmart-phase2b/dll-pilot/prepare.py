@@ -81,7 +81,7 @@ replace(update_form,marker,marker+'''
         global::LealInfo.PetQa.PetQaUi? petQa)
 '''.rstrip())
 marker = "            panel.Controls.Add(button);"
-replace(update_form,marker,marker+'''
+replace(update_form,marker,marker+r'''
             if (kind == ComponentKind.PET && petQa is not null)
             {
                 void RefreshPet()
