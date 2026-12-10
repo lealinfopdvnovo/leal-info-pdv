@@ -14,6 +14,12 @@
 - O EXE mantém o recibo em memória após falha HTTP e o recria a partir do PET confirmado na próxima abertura. A Central só mostra a confirmação remota depois de o Worker aceitar a gravação.
 - Commit `271b9bb0e41140327260ef5c355940202e565292`, [run 48467409256](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48467409256), artefato `16362609759`, SHA-256 `5abde9d61e373165b361294e8afe4dc9b73a527f46aaa76dcce96756f01476a1`. O Claude publicou este candidato no Worker de QA.
 
+## Teste visual do PET 1.2 aprovado
+
+- Em 10/12/2026, no EXE de QA `10.469.0.16` do cliente `007`, o proprietário confirmou o download pelo botão **ATUALIZAR PET** às **01:21:19** e a confirmação da instalação às **01:22:14**, no horário de Angra dos Reis.
+- O botão **TESTE PET** apareceu no fim da barra superior, sem ícone. Ao clicar, mostrou “Botão de teste do PET 007 — instalado pelo canal PET.” O proprietário aprovou o teste visual.
+- Evidências: [build do EXE de QA](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48470097975) e [release privado PET 1.2](https://github.com/lealinfopdvnovo/leal-info-pdv-pets/releases/tag/pet-qa-007-v1.2).
+
 ## Reversão
 
 Para voltar ao Worker anterior, selecionar o candidato 7a3de975 ou desabilitar PET_QA_ENABLED no QA. Isso não remove o PET já instalado localmente. GLOBAL 10.465, PETs existentes, releases R3/R4/R5 e Worker de produção ficaram fora da mudança.
@@ -22,3 +28,4 @@ Para voltar ao Worker anterior, selecionar o candidato 7a3de975 ou desabilitar P
 
 1. Levar a Fase 2B à produção com o Worker e o instalador R6, após revisão das mudanças e aprovação da publicação.
 2. Conferir o fundo dourado do fade do Standard no pacote de QA 10.469.0.12 e encaminhar a inclusão no R6 após aprovação visual.
+3. Evoluir o formato de PET de produção para aceitar um ícone declarativo no pacote assinado e uma posição configurável para o botão na barra superior.
