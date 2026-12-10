@@ -15,12 +15,13 @@ namespace LealInfo.PetQa;
 internal sealed class PetQaUi : IDisposable
 {
     private const int PetApi = 2;
-    // The file version changes for this UI rebuild; the signed pilot core contract stays at .13.
-    private const string CoreVersion = "10.469.0.13";
+    private const string CoreVersion = "10.469.0.16";
+    private const string LegacyCoreVersion = "10.469.0.13";
     private const string Origin = "https://leal-pdv-pet-qa-007.lealinfopdvnovo.workers.dev";
     private readonly string root = Path.Combine(LealInfoPDV.Database.AppFolder,"pet-qa-007");
     private readonly AtomicPetSlot slot;
     private readonly Form owner;
+    private readonly Action<PetButtonDefinition> showButton;
     private Task? pendingCheck;
     internal static PetQaUi? Current { get; private set; }
     internal string InstalledVersion => installedVersion;
@@ -40,9 +41,10 @@ internal sealed class PetQaUi : IDisposable
     private bool staged;
     private bool disposed;
 
-    internal PetQaUi(Form owner)
+    internal PetQaUi(Form owner, Action<PetButtonDefinition> showButton)
     {
         this.owner = owner;
+        this.showButton = showButton;
         Current = this;
         slot = new(root);
         menu.Items.Add(install);
@@ -66,8 +68,23 @@ internal sealed class PetQaUi : IDisposable
                 {
                     var signed = File.ReadAllText(Path.Combine(active,"manifest.json"));
                     var manifest = Verify(signed, activationId);
-                    if (!PetVerifier.Compatible(manifest,CoreVersion,PetApi)) return;
-                    _ = File.ReadAllText(Path.Combine(active,PetZipStage.LabelFile));
+                    PetButtonDefinition? button = null;
+                    var archive = Path.Combine(active,PetZipStage.VerifiedPackageFile);
+                    if (File.Exists(archive))
+                    {
+                        if (!PetVerifier.Compatible(manifest,CoreVersion,PetApi)) return;
+                        await using var originalZip = File.OpenRead(archive);
+                        button = await PetZipStage.ReadVerifiedButtonAsync(originalZip,manifest);
+                    }
+                    else
+                    {
+                        // PET 1.1 only confirmed an identity file and cannot add a button.
+                        if (manifest.Version != "1.1" ||
+                            !PetVerifier.Compatible(manifest,LegacyCoreVersion,PetApi)) return;
+                        _ = File.ReadAllText(Path.Combine(active,PetZipStage.LabelFile));
+                    }
+                    if (!TryActivation(out var stillActive) || stillActive != activationId) return;
+                    if (button is not null) showButton(button);
                     slot.ConfirmBootIfPending(manifest.Sha256);
                     installedVersion = manifest.Version;
                     reportPending = manifest.Version;
@@ -107,7 +124,7 @@ internal sealed class PetQaUi : IDisposable
             if (showNotice && deferredVersion != offeredVersion) ShowNotice();
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
-                                  JsonException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+                                  JsonException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             CenterStatus = "Não foi possível verificar o PET de QA.";
         }
@@ -183,6 +200,7 @@ internal sealed class PetQaUi : IDisposable
             }
             string ready = Path.Combine(temporary,"validated");
             await using (var zip = File.OpenRead(archive)) await PetZipStage.PrepareAsync(zip,manifest,ready);
+            File.Move(archive,Path.Combine(ready,PetZipStage.VerifiedPackageFile));
             File.WriteAllText(Path.Combine(ready,"manifest.json"),envelope);
             slot.Stage(manifest,ready);
             staged = true;
@@ -191,7 +209,7 @@ internal sealed class PetQaUi : IDisposable
             flag.ShowBalloonTip(3500,"PET de QA preparado","Reabra o PDV para concluir a instalação.",ToolTipIcon.Info);
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
-                                  JsonException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+                                  JsonException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             CenterStatus = "Falha na preparação. A versão anterior foi preservada.";
             flag.ShowBalloonTip(3500,"PET de QA","Falha na preparação. A versão anterior foi preservada.",ToolTipIcon.Warning);
