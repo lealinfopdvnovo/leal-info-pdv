@@ -45,7 +45,7 @@ test('relay performs private download without passing GitHub token to the redire
         return new Response(null,{status:302,headers:{location:'https://release-assets.githubusercontent.com/blob'}});
       }
       assert.equal(options.headers,undefined);
-      assert.equal(options.redirect,'error');
+      assert.equal(options.redirect,'manual');
       return new Response('abc');
     } });
   assert.equal(await (await adapter.open('123',{size:3})).text(),'abc');
@@ -149,7 +149,7 @@ test('Firebase trims credentials and only emits recognized Google messages', asy
   for(const message of ['INVALID_REFRESH_TOKEN','USER_DISABLED','TOKEN_EXPIRED','secret at user@example.invalid']) {
     await assert.rejects(exchangeFirebaseToken(' fixture-key \n',' fixture-token \r\n',async (url,options) => {
       assert.equal(new URL(url).searchParams.get('key'),'fixture-key');
-      assert.equal(options.body.get('refresh_token'),'fixture-token');
+      assert.equal(new URLSearchParams(options.body).get('refresh_token'),'fixture-token');
       return Response.json({error:{message}},{status:400});
     }), error => {
       const expected = { stage:'firebase_token', code:'firebase_token_exchange_failed', upstreamStatus:400 };
