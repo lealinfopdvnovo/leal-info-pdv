@@ -1,0 +1,103 @@
+name: PET produção - regras Firestore (verificar / publicar)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = só valida; publish = publica (exige aprovação no pet-prod)'
+        required: true
+        default: check
+        type: choice
+        options: [check, publish]
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-firestore-rules
+  cancel-in-progress: false
+env:
+  PROJECT: novo-91da7436
+  BASE_SHA256: fbf50f5eca7f8b1dc523c9f679d0a24eabc7085a2e83fda2d85351cb8c1e2140
+  PET_PROD_UID: yPYMPOa6wkdk23aiR1AvkOR5DWl2
+  OTHER_UID: lPjaZsm7MuZP2ZT9PDm0ycocg5z1
+jobs:
+  rules:
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.mode == 'publish' && 'pet-prod' || 'pet-prod-check' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+      - name: Verificar base, aplicar diff, testar e (se autorizado) publicar
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, sys, google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          P=os.environ['PROJECT']; api='https://firebaserules.googleapis.com/v1/'
+          creds,_=google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform'])
+          s=AuthorizedSession(creds)
+          def active():
+              rel=s.get(f'{api}projects/{P}/releases/cloud.firestore',timeout=20); rel.raise_for_status()
+              name=rel.json()['rulesetName']
+              rs=s.get(api+name,timeout=20); rs.raise_for_status()
+              files=rs.json()['source']['files']; assert len(files)==1 and files[0]['name']=='firestore.rules'
+              return name, files[0]['content']
+          name, base = active()
+          h=hashlib.sha256(base.encode()).hexdigest()
+          print('Ruleset ativo:', name); print('SHA-256 ativo:', h)
+          if h != os.environ['BASE_SHA256']:
+              print('ABORTADO: a regra ativa mudou desde a revisão.'); sys.exit(1)
+          open('/tmp/firestore.rules','w').write(base)
+          diff=open('qa/global-unificada/firestore-pet-prod-review.diff').read().replace('__PET_PROD_FIREBASE_UID__', os.environ['PET_PROD_UID'])
+          open('/tmp/review.diff','w').write(diff)
+          subprocess.run(['patch','--no-backup-if-mismatch','-p1','-d','/tmp','-i','/tmp/review.diff'],check=True)
+          new=open('/tmp/firestore.rules').read()
+          assert '__PET_PROD_FIREBASE_UID__' not in new and os.environ['PET_PROD_UID'] in new
+          nh=hashlib.sha256(new.encode()).hexdigest(); print('SHA-256 novo:', nh)
+          W=os.environ['PET_PROD_UID']; O=os.environ['OTHER_UID']
+          doc='/databases/(default)/documents/'
+          def tc(exp, uid, path, method):
+              r={'path':doc+path,'method':method}
+              if uid: r['auth']={'uid':uid}
+              return {'expectation':exp,'request':r,'resource':{'data':{}}}
+          cases=[
+            tc('ALLOW',W,'clients/001','get'),
+            tc('ALLOW',W,'companySyncSessions/007','get'),
+            tc('ALLOW',W,'petProdOffers/007','get'),
+            tc('DENY', W,'clients/abc','get'),
+            tc('DENY', W,'clients/001','update'),
+            tc('DENY', W,'clients/001','delete'),
+            tc('DENY', W,'petProdOffers/007','update'),
+            tc('DENY', W,'outraColecao/007','get'),
+            tc('DENY', O,'petProdOffers/007','get'),
+            tc('DENY', None,'clients/001','get'),
+          ]
+          t=s.post(f'{api}projects/{P}:test',json={'source':{'files':[{'name':'firestore.rules','content':new}]},'testSuite':{'testCases':cases}},timeout=30)
+          print('Teste HTTP', t.status_code)
+          res=t.json(); t.raise_for_status()
+          for i,(c,r) in enumerate(zip(cases,res.get('testResults',[]))):
+              print(f"{i+1:02d} {c['expectation']:5} {c['request'].get('auth',{}).get('uid','anon')[:6]} {c['request']['method']:6} {c['request']['path'].split('documents/')[1]:28} -> {r.get('state')}")
+          issues=res.get('issues',[])
+          if issues: print(json.dumps(issues,indent=1)[:3000])
+          if any(r.get('state')!='SUCCESS' for r in res.get('testResults',[])) or len(res.get('testResults',[]))!=len(cases):
+              print('ABORTADO: testes de autorização falharam.'); sys.exit(1)
+          if os.environ['MODE']!='publish':
+              print('Modo check: nada publicado.'); sys.exit(0)
+          name2, base2 = active()
+          if hashlib.sha256(base2.encode()).hexdigest()!=os.environ['BASE_SHA256']:
+              print('ABORTADO: a regra ativa mudou antes da publicação.'); sys.exit(1)
+          c=s.post(f'{api}projects/{P}/rulesets',json={'source':{'files':[{'name':'firestore.rules','content':new}]}},timeout=30); c.raise_for_status()
+          newname=c.json()['name']; print('Ruleset criado:', newname)
+          u=s.patch(f'{api}projects/{P}/releases/cloud.firestore',json={'release':{'name':f'projects/{P}/releases/cloud.firestore','rulesetName':newname}},timeout=30); u.raise_for_status()
+          name3, live = active()
+          ok = name3==newname and hashlib.sha256(live.encode()).hexdigest()==nh
+          print('Ativo agora:', name3); print('Conteúdo publicado confere:', ok)
+          print('Reversão: apontar release cloud.firestore de volta para', name)
+          sys.exit(0 if ok else 1)
+          PY
