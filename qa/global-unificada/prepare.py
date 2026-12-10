@@ -74,6 +74,19 @@ def configure_toolbar():
     (ROOT / "PetToolbar.cs").write_bytes((PILOT / "PetToolbar.cs").read_bytes())
 
 
+def configure_signed_distribution_profile():
+    original = FIXES / "qa/universal-stage3/universal/prepare.py"
+    source = original.read_text(encoding="utf-8-sig")
+    _, start, rest = source.partition("p=root/'Network/NetworkLicense.cs';")
+    section, end, _ = rest.partition("p=root/'PetFirstProvisioning.cs';")
+    if not start or not end:
+        raise ValueError("Signed distribution profile parser boundaries missing")
+    # Retain the wire value for already issued Hotmart licences. The GLOBAL
+    # shares the profile contract without taking the Universal product paths.
+    section = replace_once(section, "UniversalDistribution.Profile", '"universal-v1"')
+    exec(compile(start + section, str(original), "exec"), {"root": ROOT})
+
+
 def configure_plan_presentation():
     release = FIXES / "qa/universal-release/prepare.py"
     source = release.read_text(encoding="utf-8-sig")
@@ -145,6 +158,7 @@ def main():
     subprocess.run([sys.executable, str(FIXES / "qa/email-license/prepare_email.py")], check=True)
     if 'CurrentVersion="10.469"' not in (ROOT / "UpdateManager.cs").read_text(encoding="utf-8-sig"):
         raise ValueError("Loja 10.469 composition was not reconstructed")
+    configure_signed_distribution_profile()
     configure_company_sync()
     configure_worker()
     configure_toolbar()
