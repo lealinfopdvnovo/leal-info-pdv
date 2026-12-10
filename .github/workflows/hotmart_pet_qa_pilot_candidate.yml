@@ -19,8 +19,8 @@ jobs:
           fixture="$RUNNER_TEMP/petqa-workerd"
           mkdir -p "$fixture"
           npm install --prefix "$fixture" --no-save --no-package-lock miniflare@4.20251118.1 esbuild@0.25.5
-          cp qa/hotmart-phase2b/{firebase-token.mjs,qa-diagnostics.mjs,firebase-token-workerd.test.mjs,pilot.mjs,pet-manifest-workerd.test.mjs} "$fixture/"
-          node --test "$fixture/firebase-token-workerd.test.mjs" "$fixture/pet-manifest-workerd.test.mjs"
+          cp qa/hotmart-phase2b/{firebase-token.mjs,qa-diagnostics.mjs,firebase-token-workerd.test.mjs,pilot.mjs,pet-manifest-workerd.test.mjs,github-assets.mjs,github-assets-workerd.test.mjs} "$fixture/"
+          node --test "$fixture/firebase-token-workerd.test.mjs" "$fixture/pet-manifest-workerd.test.mjs" "$fixture/github-assets-workerd.test.mjs"
       - name: Dry-run do Worker exclusivo de QA restrito ao 007
         run: |
           jq -e '.name == "leal-pdv-pet-qa-007" and .vars.PET_QA_ENABLED == "1" and .vars.PET_QA_CLIENT_CODE == "007"' qa/hotmart-phase2b/worker/wrangler.jsonc
