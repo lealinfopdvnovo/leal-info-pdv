@@ -36,12 +36,14 @@ jobs:
           [[ "$SOURCE_TAG" =~ ^pet-homol-input-[a-zA-Z0-9._-]+$ ]]
           gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
           mkdir -p "$RUNNER_TEMP/pet-homol-private"
-          python - <<'PY'
+          PET_CODES=$(python - <<'PY'
           import json,os
           d=json.loads(os.environ['PET_PROD_HOMOLOGATION_BINDINGS'])
           assert d and set(d).issubset({'001','007'}) and '007' in d
-          with open(os.environ['GITHUB_ENV'],'a') as f: f.write('PET_CODES='+','.join(sorted(d))+'\n')
+          print(','.join(sorted(d)))
           PY
+          )
+          echo "PET_CODES=$PET_CODES" >> "$GITHUB_ENV"
           for code in ${PET_CODES//,/ }; do gh release download "$SOURCE_TAG" --repo "$PET_REPO" --dir "$RUNNER_TEMP/pet-homol-private" --pattern "pet-$code.zip"; done
       - name: Verificar os ZIPs fixados e assinar dentro do ambiente protegido
         env:
