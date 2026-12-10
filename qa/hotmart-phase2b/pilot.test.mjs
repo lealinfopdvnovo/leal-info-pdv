@@ -45,7 +45,7 @@ test('relay performs private download without passing GitHub token to the redire
         return new Response(null,{status:302,headers:{location:'https://release-assets.githubusercontent.com/blob'}});
       }
       assert.equal(options.headers,undefined);
-      assert.equal(options.redirect,'manual');
+      assert.equal(options.redirect,'error');
       return new Response('abc');
     } });
   assert.equal(await (await adapter.open('123',{size:3})).text(),'abc');
@@ -123,7 +123,7 @@ test('Firebase sends the fixed Referer and logs only the stage, code and HTTP st
     () => exchangeFirebaseToken('private-fixture','refresh-fixture',async (url,options) => {
       assert.equal(new URL(url).hostname,'securetoken.googleapis.com');
       assert.equal(options.headers.Referer,'https://novo-91da7436.web.app/');
-      assert.equal(options.redirect,'error');
+      assert.equal(options.redirect,'manual');
       return new Response('secret response details',{status:403});
     }),
     () => firestoreStep(async () => {throw Object.assign(new Error('sensitive data'),{status:403});},
