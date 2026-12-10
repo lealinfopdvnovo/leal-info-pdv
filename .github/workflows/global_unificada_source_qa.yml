@@ -2,7 +2,7 @@ name: GLOBAL unificada - validar composição no Windows
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
-    paths: ['qa/global-unificada/prepare.py', '.github/workflows/global_unificada_source_qa.yml']
+    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', '.github/workflows/global_unificada_source_qa.yml']
 permissions:
   contents: read
 env:

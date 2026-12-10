@@ -1,20 +1,25 @@
 """Reuse the homologated native notice and PET transaction with the production trust boundary."""
+from base64 import b64decode
+from hashlib import sha256
 from pathlib import Path
-import re
 import shutil
 import xml.etree.ElementTree as ET
 
 
 def configure(root, pilot, replace_once):
-    public_key = Path("pet-prod-inputs/pet-prod-public.pem")
-    fingerprint = Path("pet-prod-inputs/pet-prod-spki-sha256.txt")
-    if public_key.exists() != fingerprint.exists():
-        raise ValueError("Both protected workflow public outputs are required")
-    enabled = public_key.is_file()
+    inputs = Path(__file__).with_name("pet-prod-public")
+    public_key = inputs / "pet-prod-public.pem"
+    fingerprint = inputs / "pet-prod-spki-sha256.txt"
+    lines = public_key.read_text(encoding="ascii").strip().splitlines()
+    if len(lines) < 3 or lines[0] != "-----BEGIN PUBLIC KEY-----" or lines[-1] != "-----END PUBLIC KEY-----":
+        raise ValueError("Invalid PET public key envelope")
+    digest = sha256(b64decode("".join(lines[1:-1]), validate=True)).hexdigest()
+    if digest != "e73e45d9184d31d39dc167f58a48a13c1a65190ebcb4e78b9db4f203f6dfcd2d" or digest != fingerprint.read_text(encoding="ascii").strip():
+        raise ValueError("PET production key does not match approved run 48589704079")
 
     host = root / "UpdateNotifierHost.cs"
     source = host.read_text(encoding="utf-8-sig")
-    source = replace_once(source, "PetUpdatesEnabled=0", f"PetUpdatesEnabled={int(enabled)}")
+    source = replace_once(source, "PetUpdatesEnabled=0", "PetUpdatesEnabled=1")
     # Retain the original registration and per-installation startup key.
     host.write_text(source, encoding="utf-8")
 
@@ -40,19 +45,14 @@ def configure(root, pilot, replace_once):
     bridge_native.mkdir(exist_ok=True)
     (bridge_native / "Notifier.cpp").write_text(native, encoding="utf-8")
 
-    if enabled:
-        # The release workflow supplies these two public-only files from the
-        # approved key-generation run and verifies their provenance.
-        digest = fingerprint.read_text(encoding="ascii").strip().lower()
-        if not re.fullmatch("[a-f0-9]{64}", digest):
-            raise ValueError("Invalid production PET SPKI fingerprint")
-        project = root / "LealInfoPDV.csproj"
-        tree = ET.parse(project)
-        resources = ET.SubElement(tree.getroot(), "ItemGroup")
-        for path in (public_key, fingerprint):
-            shutil.copyfile(path, root / path.name)
-            ET.SubElement(resources, "EmbeddedResource", Include=path.name, LogicalName=path.name)
-        tree.write(project, encoding="utf-8", xml_declaration=True)
+    project = root / "LealInfoPDV.csproj"
+    tree = ET.parse(project)
+    resources = ET.SubElement(tree.getroot(), "ItemGroup")
+    for path in (public_key, fingerprint):
+        shutil.copyfile(path, root / path.name)
+        ET.SubElement(resources, "EmbeddedResource", Include=path.name, LogicalName=path.name)
+    tree.write(project, encoding="utf-8", xml_declaration=True)
+    print("Approved PET production SPKI SHA-256:", digest)
 
     sync = root / "CompanySync.cs"
     source = sync.read_text(encoding="utf-8-sig")

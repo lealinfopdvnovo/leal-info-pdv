@@ -36,3 +36,10 @@ O Worker não recebe a chave privada de assinatura, a chave QA, o token de boots
 - Para Hotmart, reaproveitar sessão do company-sync com revalidação no Firebase. A sessão precisa existir, estar válida e corresponder à licença, nunca autorizar só pelo prefixo do bearer. Para licenças antigas, o contrato de emissão da sessão por identidade de instalação ainda precisa ser concluído antes de liberar esses clientes.
 - A bandeirinha recebe apenas a oferta que o PDV já verificou. O bearer e a chave privada ficam fora do processo nativo e dos arquivos do aviso. Em Instalar, confirmar novamente oferta, versão e SHA e usar o aplicador transacional.
 - As coleções de catálogo, a política de leitura/recibo e a emissão de sessão legada ainda precisam ser implementadas e validadas no Worker. O contrato não reaproveita a coleção nem a chave do QA como fonte de produção.
+
+## Chave pública incorporada
+
+- Origem verificada: workflow protegido `pet_prod_key.yml`, execução `48589704079`, artefato `16425434528`.
+- SHA-256 do ZIP: `ccca7115092d69c5131914f03f178d6a650a9026752b75c64c76de8c4ee8d653`.
+- SHA-256 do SPKI DER: `e73e45d9184d31d39dc167f58a48a13c1a65190ebcb4e78b9db4f203f6dfcd2d`.
+- A receita confere esse fingerprint antes de incluir o PEM e o fingerprint como recursos gerenciados.
