@@ -231,6 +231,6 @@ export default {
     try {
       worker ??= createWorker(datastore(env),env);
       return await worker(request);
-    } catch { return fail(503); }
+    } catch (e) { console.log('pet_worker_error', new URL(request.url).pathname, e?.message, e?.status ?? ''); return fail(503); }
   }
 };
