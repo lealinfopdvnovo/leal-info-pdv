@@ -9,13 +9,15 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
       - uses: google-github-actions/auth@v2
         with:
           project_id: novo-91da7436
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
       - name: Conferir campos que o Worker exige (sem expor valores)
         run: |
-          pip install --quiet google-auth requests
+          pip install --quiet google-auth requests cryptography
           python3 - <<'PY'
           import base64, json, google.auth
           from google.auth.transport.requests import AuthorizedSession
@@ -46,6 +48,12 @@ jobs:
                   print('ActivationBinding:', t.get('ActivationBinding'), '| DistributionProfile:', t.get('DistributionProfile'))
                   print('Active:', t.get('Active'), '| Plan:', t.get('Plan'), '| ExpiresUtc set:', t.get('ExpiresUtc') is not None)
                   print('lastRevision==Revision:', cl.get('lastRevision')==t.get('Revision'), '| tipos:', type(cl.get('lastRevision')).__name__, type(t.get('Revision')).__name__)
+                  from cryptography.hazmat.primitives import hashes, serialization
+                  from cryptography.hazmat.primitives.asymmetric import padding
+                  pub=serialization.load_pem_public_key(open('reference/qa/hotmart-automation/original-seller-public.pem','rb').read())
+                  try:
+                      pub.verify(base64.b64decode(e['Signature']), base64.b64decode(e['Payload']), padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256()); print('assinatura confere com a chave do Worker: True')
+                  except Exception as x: print('assinatura confere com a chave do Worker: False', type(x).__name__)
                   print('email==LicensedEmail:', cl.get('email')==t.get('LicensedEmail'), '| LicensedEmail minúsculo:', t.get('LicensedEmail')==str(t.get('LicensedEmail')).lower())
               except Exception as x: print('signedLicense ilegível:', type(x).__name__)
           PY
