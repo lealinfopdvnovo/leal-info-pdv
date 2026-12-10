@@ -31,7 +31,7 @@ try
     string StageDirectory(string name) => Directory.CreateDirectory(Path.Combine(root,name)).FullName;
     slot.Stage(pet,StageDirectory("initial"));
     if (Path.GetFileName(slot.BeginBoot()) != pet.Sha256) throw new Exception("first slot missing");
-    slot.ConfirmBoot(pet.Sha256);
+    slot.ConfirmBootIfPending(pet.Sha256);
     var replacement = pet with { Sha256 = new string('b',64) };
     slot.Stage(replacement,StageDirectory("next"));
     if (Path.GetFileName(slot.BeginBoot()) != replacement.Sha256) throw new Exception("next slot missing");
