@@ -44,11 +44,11 @@ export function firebaseAdapters(env) {
   }
   return {
     db,petPublicKey,licenseTerms,
-    sessionStore:{transaction:fn=>firestoreStep(() => db.runTransaction(tx=>fn({
-      get:path=>firestoreStep(async () => (await tx.get(db.doc(path))).data(),
+    sessionStore:{
+      get:path=>firestoreStep(async () => (await db.doc(path).get()).data(),
         path === 'companySyncSessions/007' ? 'firestore_session_failed' : 'firestore_license_failed',
         path === 'companySyncSessions/007' ? 'firestore_session_denied' : 'firestore_license_denied')
-    })),'firestore_transaction_failed')},
+    },
     async ownerAuthorized(credential) {
       const match = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(credential ?? '');
       if (!match) return false;
