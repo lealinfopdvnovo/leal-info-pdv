@@ -25,6 +25,8 @@ export default {
     if (request.method !== 'GET')
       return new Response(null,{status:405,headers:{...headers,allow:'GET'}});
     return Response.json({ service:SERVICE, clientCode:'007', status:'online',
-      firestoreWrites:'disabled', github:githubHealth(env) },{headers});
+      firestoreWrites:env.PET_QA_ENABLED === '1' && env.PET_QA_CLIENT_CODE === '007' &&
+        env.PET_QA_FIREBASE_REFRESH_TOKEN?.trim() && env.PET_QA_FIREBASE_WEB_API_KEY?.trim()
+        ? 'enabled' : 'disabled', github:githubHealth(env) },{headers});
   }
 };
