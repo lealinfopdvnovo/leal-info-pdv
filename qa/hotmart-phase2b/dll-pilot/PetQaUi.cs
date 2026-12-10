@@ -200,9 +200,10 @@ internal sealed class PetQaUi : IDisposable
             WriteOffer(null);
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
+                                  TimeoutException or System.ComponentModel.Win32Exception or
                                   JsonException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
-            CenterStatus = "Falha na preparação. A versão anterior foi preservada.";
+            CenterStatus = "Falha na preparação do PET.\n\n" + e.Message;
             if (!disposed && !owner.IsDisposed)
                 MessageBox.Show(owner, CenterStatus, "Atualização PET", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }

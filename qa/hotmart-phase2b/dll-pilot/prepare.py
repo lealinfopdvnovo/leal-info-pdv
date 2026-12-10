@@ -1,6 +1,8 @@
 """Add the 007 PET client to the separately installed R5 QA build."""
 from pathlib import Path
 from shutil import copyfile
+from hashlib import sha256
+import xml.etree.ElementTree as ET
 
 root = Path("candidate")
 here = Path(__file__).resolve().parent
@@ -12,7 +14,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old,new),encoding="utf-8")
 
 replace(root / "LealInfoPDV.csproj","<FileVersion>10.469.0.11</FileVersion>",
-        "<FileVersion>10.469.0.18</FileVersion>")
+        "<FileVersion>10.469.0.19</FileVersion>")
 replace(root / "LealInfoPDV.csproj","</Project>",
         '  <ItemGroup><EmbeddedResource Include="PetQaPublic.pem" LogicalName="PetQa.PublicKey" /></ItemGroup>\n</Project>')
 for name in ["PetToolbar.cs","PetVerifier.cs","PetQaUi.cs"]:
@@ -24,6 +26,22 @@ for path in root.rglob("*.cs"):
     isolated = text.replace('"LealInfoPDV-Universal"', '"LealInfoPDV-PetDllQA"')
     if isolated != text:
         path.write_text(isolated,encoding="utf-8")
+
+# Patch only the worker that this QA candidate embeds.
+resources = [item for item in ET.parse(root / "LealInfoPDV.csproj").iter("EmbeddedResource")
+             if item.get("LogicalName") == "PetTransactionalUpdateWorker"]
+assert len(resources) == 1 and resources[0].get("Include") == "PetTransactionalUpdate.ps1"
+worker = root / resources[0].get("Include")
+replace(worker, " if($Identity -notin @('001','002','003')){throw 'Inactive or unregistered client: update refused'}",
+        " if($Identity -cnotmatch '^[0-9]{3,9}$'){throw 'Invalid PET client identity'}")
+replace(worker, "  if($m.Identity -ne $Identity -or", """  # Older signed PETs use Identity as the package target.
+  $targetClientCode=if($m.PSObject.Properties['TargetClientCode']){$m.TargetClientCode}else{$m.Identity}
+  if($targetClientCode -isnot [string] -or $targetClientCode -cne $Identity){throw 'PET target client mismatch'}
+  if($m.Identity -ne $Identity -or""")
+worker_bytes = worker.read_bytes()
+assert b"'001','002','003'" not in worker_bytes
+# The elevated bootstrap computes its validation hash from these embedded bytes at runtime.
+Path("release-evidence/pet-worker-sha256.txt").write_text(sha256(worker_bytes).hexdigest() + "\n", encoding="ascii")
 
 sync = root / "CompanySync.cs"
 marker = "    private static Pending? Read()"
@@ -114,8 +132,8 @@ setup = Path("fixes/qa/universal-release/setup.iss")
 text = setup.read_text(encoding="utf-8-sig")
 text = text.replace("AppId=LEAL_INFO_PDV_UNIVERSAL","AppId=LEAL_INFO_PDV_PET_DLL_QA")
 text = text.replace("LEAL INFO PDV UNIVERSAL","LEAL INFO PDV PET DLL QA")
-text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.18")
-text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_DLL_QA_10.469.0.18")
+text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.19")
+text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_DLL_QA_10.469.0.19")
 setup.write_text(text,encoding="utf-8-sig")
 
 # The Win32 notifier in this QA package uses only the locally verified PET offer.

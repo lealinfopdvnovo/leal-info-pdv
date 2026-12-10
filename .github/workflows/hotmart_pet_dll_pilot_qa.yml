@@ -95,19 +95,42 @@ jobs:
             }
             if($LASTEXITCODE -ne 0){throw 'Empacotamento do PET reprovado'}
           }
+          # Exercise the exact embedded worker against a signed-client-shaped QA package.
+          $assembly = [Reflection.Assembly]::LoadFile($reference)
+          $stream = $assembly.GetManifestResourceStream('PetTransactionalUpdateWorker')
+          if(!$stream){throw 'Aplicador PET ausente no build'}
+          try{
+            $workerPath = Join-Path $env:RUNNER_TEMP 'pet-worker-007.ps1'
+            $file = [IO.File]::Create($workerPath)
+            try{$stream.CopyTo($file)}finally{$file.Dispose()}
+          }finally{$stream.Dispose()}
+          $actual = (Get-FileHash $workerPath).Hash
+          $expected = (Get-Content release-evidence/pet-worker-sha256.txt -Raw).Trim()
+          if($actual -ne $expected){throw 'Hash do aplicador embutido divergente'}
+          $qaFixture = Join-Path $env:RUNNER_TEMP 'pet-worker-fixture-007'
+          New-Item "$qaFixture/Extensions/PET" -ItemType Directory -Force | Out-Null
+          Set-Content "$qaFixture/QA-ISOLATED" 'disposable fixture'
+          Copy-Item release-payload/Extensions/PET/* "$qaFixture/Extensions/PET"
+          $zip = (Resolve-Path dll-pet-packages/pet-007-1.3.zip).Path
+          $zipHash = (Get-FileHash $zip).Hash
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $workerPath -Mode Prepare -App $qaFixture -Identity 006 -Package $zip -Sha256 $zipHash -Version 1.3 -GlobalVersion 10.469
+          if($LASTEXITCODE -eq 0){throw 'Aplicador aceitou código divergente do pacote'}
+          if((Get-Content "$qaFixture/.pdv-pet-update/recovery-error.log" -Raw) -notmatch 'PET target client mismatch'){throw 'Rejeição ocorreu antes de validar o destino do pacote'}
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $workerPath -Mode Prepare -App $qaFixture -Identity 007 -Package $zip -Sha256 $zipHash -Version 1.3 -GlobalVersion 10.469
+          if($LASTEXITCODE -ne 0){Get-Content "$qaFixture/.pdv-pet-update/recovery-error.log";throw 'Preparação do PET 007 reprovada'}
           & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' fixes/qa/universal-release/setup.iss
           if($LASTEXITCODE -ne 0){throw 'Setup reprovado'}
-          $installer = Get-Item release-output/Leal_Info_PDV_PET_DLL_QA_10.469.0.18.exe
+          $installer = Get-Item release-output/Leal_Info_PDV_PET_DLL_QA_10.469.0.19.exe
           $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if($install.ExitCode -ne 0){throw 'Instalação QA reprovada'}
           $exe = Get-Item "$env:ProgramFiles/LEAL INFO PDV PET DLL QA/LealInfoPDV.exe"
-          if($exe.VersionInfo.FileVersion -ne '10.469.0.18'){throw 'Versão instalada incorreta'}
+          if($exe.VersionInfo.FileVersion -ne '10.469.0.19'){throw 'Versão instalada incorreta'}
           Get-FileHash $installer.FullName | Select-Object -ExpandProperty Hash | Set-Content release-output/SHA256.txt
           Write-Host "Installed EXE version: $($exe.VersionInfo.FileVersion)"
           Get-Content release-output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Leal_Info_PDV_PET_DLL_QA_10.469.0.18
+          name: Leal_Info_PDV_PET_DLL_QA_10.469.0.19
           path: release-output/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
