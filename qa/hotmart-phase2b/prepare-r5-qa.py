@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old,new),encoding="utf-8")
 
 replace(root / "LealInfoPDV.csproj","<FileVersion>10.469.0.11</FileVersion>",
-        "<FileVersion>10.469.0.14</FileVersion>")
+        "<FileVersion>10.469.0.15</FileVersion>")
 replace(root / "LealInfoPDV.csproj","</Project>",
         '  <ItemGroup><EmbeddedResource Include="PetQaPublic.pem" LogicalName="PetQa007.PublicKey" /></ItemGroup>\n</Project>')
 for name in ["AtomicPetSlot.cs","PetVerifier.cs","PetZipStage.cs","PetQaUi.cs"]:
@@ -62,10 +62,50 @@ replace(main,marker,marker+'''
             petPoll.Start();
         };
 ''')
+
+# Attach only the signed 007 QA instance to the PET card of the existing center.
+center = root / "ComponentUpdateCenter.cs"
+marker = "  ComponentUpdateForm? view=null;"
+replace(center,marker,'''  var petQa = identity == "007" ? global::LealInfo.PetQa.PetQaUi.Current : null;
+  if (petQa is not null) await petQa.CheckAsync(showNotice:false);
+''' + marker)
+marker = "  }))\\n  {view.ShowDialog(owner);}"
+replace(center,marker,"  },petQa))\\n  {view.ShowDialog(owner);}")
+
+update_form = root / "ComponentUpdateForm.cs"
+marker = "    public ComponentUpdateForm(Installed installed, Selection selection, Func<Release,Task> apply)"
+replace(update_form,marker,marker+'''
+        : this(installed,selection,apply,null) { }
+
+    internal ComponentUpdateForm(Installed installed, Selection selection, Func<Release,Task> apply,
+        global::LealInfo.PetQa.PetQaUi? petQa)
+'''.rstrip())
+marker = "            panel.Controls.Add(button);"
+replace(update_form,marker,marker+'''
+            if (kind == ComponentKind.PET && installed.Identity == "007" && petQa is not null)
+            {
+                void RefreshPet()
+                {
+                    info.Text = name + "\\nInstalado: " + petQa.InstalledVersion + "\\n" + petQa.CenterStatus;
+                    button.Enabled = petQa.AvailableVersion is not null;
+                }
+                RefreshPet();
+                button.Click += async (_, _) =>
+                {
+                    if (applying || petQa.AvailableVersion is null) return;
+                    applying = true;
+                    button.Enabled = false;
+                    try { await petQa.InstallFromCenterAsync(); }
+                    finally { applying = false; if (!IsDisposed) RefreshPet(); }
+                };
+                return;
+            }
+''')
+
 setup = Path("fixes/qa/universal-release/setup.iss")
 text = setup.read_text(encoding="utf-8-sig")
 text = text.replace("AppId=LEAL_INFO_PDV_UNIVERSAL","AppId=LEAL_INFO_PDV_PET_QA_007")
 text = text.replace("LEAL INFO PDV UNIVERSAL","LEAL INFO PDV PET QA 007")
-text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.14")
-text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_QA_007_10.469.0.14")
+text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.15")
+text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_QA_007_10.469.0.15")
 setup.write_text(text,encoding="utf-8-sig")
