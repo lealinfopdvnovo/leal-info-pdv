@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'lealinfopdvnovo@gmail.com';
+    }
+
+    match /clients/{clientCode} {
+      allow read, create, update: if owner();
+      allow delete: if false;
+      match /licenses/{licenseRevision} {
+        allow read, create: if owner();
+        allow update, delete: if false;
+      }
+    }
+
+    // 128-bit random serial + normalized email: exact capability only.
+    // No listing, client collection access or signing key access is granted.
+    match /activationKeys/{fingerprint} {
+      allow get: if owner() || (fingerprint.matches('^[0-9a-f]{64}$') && resource.data.enabled == true);
+      allow list: if owner();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['signedLicense', 'enabled'])
+        && request.resource.data.signedLicense is string
+        && request.resource.data.signedLicense.size() < 32768
+        && request.resource.data.enabled is bool;
+      allow delete: if false;
+    }
+
+    match /clients/{clientCode}/pet/{document} {
+      allow read: if owner();
+    }
+    match /petProvisioning/{clientCode} {
+      allow read: if owner();
+    }
+    match /companySyncSessions/{clientCode} {
+      allow read, write: if false;
+    }
+    function petQa007() {
+      return request.auth != null
+        && request.auth.uid == 'lPjaZsm7MuZP2ZT9PDm0ycocg5z1';
+    }
+
+    match /petQaPhase2B/007 {
+      allow read, write: if petQa007();
+    }
+
+    match /companySyncSessions/007 {
+      allow get: if petQa007();
+    }
+
+    match /system/{document} {
+      allow read, create, update: if owner();
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+
