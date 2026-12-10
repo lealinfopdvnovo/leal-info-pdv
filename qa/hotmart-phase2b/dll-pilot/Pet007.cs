@@ -1,0 +1,27 @@
+using System.Drawing;
+using System.Windows.Forms;
+using LealInfoPDV;
+
+namespace LealInfoPDV.Pets.Qa007;
+
+public sealed class Qa007Extension : IPetExtension
+{
+    public void Customize(Form form)
+    {
+        if (form is not IPetToolbarHost toolbar) return;
+#if PET_QA_13
+        if (!toolbar.UpdatePetToolbarButton("LOGOUT",new(Top:Color.FromArgb(185,22,38),
+            Bottom:Color.FromArgb(85,5,18))))
+            throw new InvalidOperationException("Atalho LOGOUT indisponível.");
+#elif PET_QA_14
+        if (!toolbar.UpdatePetToolbarButton("LOGOUT",new(Top:Color.FromArgb(185,22,38),
+            Bottom:Color.FromArgb(85,5,18))) ||
+            !toolbar.AddPetToolbarButton("qa.pet.teste",new("TESTE PET",CreateIcon,Before:"LOGOUT"),() =>
+                MessageBox.Show(form,"Botão de teste do PET 007 — instalado pelo canal PET.",
+                    "TESTE PET",MessageBoxButtons.OK,MessageBoxIcon.Information)))
+            throw new InvalidOperationException("Atalho PET indisponível.");
+#endif
+    }
+
+    private static Image CreateIcon() => SystemIcons.Information.ToBitmap();
+}
