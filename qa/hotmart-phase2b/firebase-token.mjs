@@ -5,12 +5,12 @@ export async function exchangeFirebaseToken(apiKey, refreshToken, send = (url, o
   let response;
   try {
     response = await send('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(apiKey.trim()), {
-      method:'POST', redirect:'error',
-      headers:{ Referer:firebaseReferer },
-      body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refreshToken.trim()})
+      method:'POST', redirect:'manual',
+      headers:{ 'Content-Type':'application/x-www-form-urlencoded', Referer:firebaseReferer },
+      body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refreshToken.trim()}).toString()
     });
-  } catch {
-    throw new QaFailure('firebase_token_exchange_failed');
+  } catch (error) {
+    throw new QaFailure('firebase_token_exchange_failed',undefined,undefined,error?.name);
   }
   if (!response.ok) {
     let googleMessage;
@@ -21,7 +21,9 @@ export async function exchangeFirebaseToken(apiKey, refreshToken, send = (url, o
   let data;
   try { data = await response.json(); }
   catch { throw new QaFailure('firebase_token_response_invalid',response.status); }
-  if (typeof data?.id_token !== 'string' || !data.id_token || !Number.isFinite(Number(data.expires_in)) || !(Number(data.expires_in) > 0))
+  const ttl = data?.expires_in;
+  const seconds = (typeof ttl === 'string' && /^\d+$/.test(ttl)) || typeof ttl === 'number' ? Number(ttl) : NaN;
+  if (typeof data?.id_token !== 'string' || !data.id_token || !Number.isSafeInteger(seconds) || seconds <= 0)
     throw new QaFailure('firebase_token_response_invalid',response.status);
   return data;
 }
