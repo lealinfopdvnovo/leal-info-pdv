@@ -93,7 +93,7 @@ function StopPendingStartup($s){
  }
 }
 function Prepare{
- if($Identity -notin @('001','002','003')){throw 'Inactive or unregistered client: update refused'}
+ if($Identity -cnotmatch '^[0-9]{3,9}$'){throw 'Invalid PET client identity'}
  if($Channel -notin @('PET') -or !($Version -match '^1\.\d+(\.\d+)*$')){throw 'Unsupported channel/version'}
  if(Test-Path $journal){$old=Get-Content $journal -Raw|ConvertFrom-Json;if($old.Phase -eq 'Prepared'){$old.Phase='Aborted';SaveState $old};if($old.Phase -notin @('Committed','Recovered','Aborted')){throw 'Pending transaction must recover before another update'}
   # Preserve all earlier verified backups/journals for diagnosis and rollback.
@@ -117,6 +117,9 @@ function Prepare{
   $targets=@{};$previous=@{}
   foreach($e in $z.Entries){$dest=Join-Path $root ('stage/'+$e.Name);[IO.Compression.ZipFileExtensions]::ExtractToFile($e,$dest,$true);FlushFile $dest;$targets[$e.Name]=HashFile $dest}
   $m=Get-Content (Join-Path $root 'stage/manifest.json') -Raw|ConvertFrom-Json
+  # Older signed PETs use Identity as the package target.
+  $targetClientCode=if($m.PSObject.Properties['TargetClientCode']){$m.TargetClientCode}else{$m.Identity}
+  if($targetClientCode -isnot [string] -or $targetClientCode -cne $Identity){throw 'PET target client mismatch'}
   if($m.Identity -ne $Identity -or $m.Version -ne $Version -or $m.ApiVersion -ne 1 -or $m.Assembly -ne 'Pet.dll' -or $m.Sha256.ToLowerInvariant() -ne (HashFile (Join-Path $root 'stage/Pet.dll'))){throw 'PET manifest mismatch'}
   if($m.MinGlobalVersion -or $m.MaxGlobalVersionExclusive){
    $minimum=$null;$maximum=$null;$currentGlobal=$null
