@@ -15,15 +15,13 @@ export function sessionResolver({ store, licenseTerms, clock = Date.now }) {
   return async credential => {
     const match = /^Bearer 007\.([a-f0-9]{64})$/.exec(credential ?? '');
     if (!match) return null;
-    return store.transaction(async tx => {
-      const session = await tx.get('companySyncSessions/007');
-      if (!session || !hex.test(session.tokenHash) || !hex.test(session.activationId) ||
-          !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= clock() ||
-          !timingSafeEqual(digest(match[1]),Buffer.from(session.tokenHash,'hex'))) return null;
-      const terms = await licenseTerms(await tx.get('activationKeys/' + session.activationId),
-        session.activationId,clock());
-      if (!matchesSession(terms,session)) return null;
-      return { code:'007', active:true, source:'hotmart', activationId:session.activationId };
-    });
+    const session = await store.get('companySyncSessions/007');
+    if (!session || !hex.test(session.tokenHash) || !hex.test(session.activationId) ||
+        !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= clock() ||
+        !timingSafeEqual(digest(match[1]),Buffer.from(session.tokenHash,'hex'))) return null;
+    const terms = await licenseTerms(await store.get('activationKeys/' + session.activationId),
+      session.activationId,clock());
+    if (!matchesSession(terms,session)) return null;
+    return { code:'007', active:true, source:'hotmart', activationId:session.activationId };
   };
 }
