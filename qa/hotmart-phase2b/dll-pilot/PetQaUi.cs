@@ -24,14 +24,12 @@ internal sealed class PetQaUi : IDisposable
     internal string InstalledVersion => installedVersion;
     internal string? AvailableVersion => staged ? null : offeredVersion;
     internal string CenterStatus { get; private set; } = "Aguardando consulta ao Worker de QA.";
-    private Form? notice;
     private string? offeredVersion;
-    private string? deferredVersion;
     private readonly HttpClient client = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromMinutes(4) };
-    private readonly NotifyIcon flag = new() { Icon = SystemIcons.Information, Text = "PET de QA" };
-    private readonly ToolStripMenuItem install = new("Instalar PET de teste");
-    private readonly ContextMenuStrip menu = new();
+    private readonly System.Windows.Forms.Timer requests = new() { Interval = 2500 };
+    private string? notifierFolder;
+    private bool installing;
     private string installedVersion = "0.0";
     private string? reportPending;
     private string? offeredEnvelope;
@@ -42,18 +40,69 @@ internal sealed class PetQaUi : IDisposable
     {
         this.owner = owner;
         Current = this;
-        menu.Items.Add(install);
-        flag.ContextMenuStrip = menu;
-        install.Click += async (_, _) => await InstallAsync();
-        flag.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowNotice(); };
+        try
+        {
+            notifierFolder = LealInfoPDV.UpdateNotifierHost.Prepare(
+                Path.Combine(AppContext.BaseDirectory, "LealInfoPDV.exe"), ClientCode).Folder;
+            _ = LealInfoPDV.UpdateNotifierHost.EnsureStartedAsync();
+            requests.Tick += async (_, _) => await HandleRequestAsync();
+            requests.Start();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            System.Diagnostics.Trace.WriteLine("Notificador PET QA: " + e.GetType().Name);
+        }
     }
 
-    internal Task CheckAsync(bool showNotice = true) => pendingCheck is { IsCompleted: false }
-        ? pendingCheck : pendingCheck = CheckCoreAsync(showNotice);
+    private void WriteOffer(PetManifest? offer)
+    {
+        if (notifierFolder is null) return;
+        string path = Path.Combine(notifierFolder, "offer.ini");
+        if (offer is null) { File.Delete(path); return; }
+        string temporary = path + ".tmp";
+        try
+        {
+            long expiry = DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds();
+            File.WriteAllText(temporary, $"[Notifier]\r\nIdentity={ClientCode}\r\nVersion={offer.Version}\r\nSha256={offer.Sha256}\r\nExpires={expiry}\r\n", System.Text.Encoding.Unicode);
+            File.Move(temporary, path, true);
+        }
+        finally { File.Delete(temporary); }
+    }
 
-    private async Task CheckCoreAsync(bool showNotice)
+    private async Task HandleRequestAsync()
+    {
+        if (disposed || staged || installing || notifierFolder is null) return;
+        string path = Path.Combine(notifierFolder, "install.ini");
+        if (!File.Exists(path)) return;
+        requests.Stop();
+        try
+        {
+            string? request = new FileInfo(path).Length <= 4096
+                ? File.ReadLines(path).FirstOrDefault(line => line.StartsWith("Requested=", StringComparison.Ordinal))
+                : null;
+            File.Delete(path);
+            await CheckAsync();
+            if (!disposed && request is not null && offeredEnvelope is not null && TryActivation(out var id))
+            {
+                var offer = Verify(offeredEnvelope, id);
+                if (request == $"Requested={offer.Version}:{offer.Sha256}") await InstallAsync();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            System.Diagnostics.Trace.WriteLine("Instalação PET QA: " + e.GetType().Name);
+        }
+        finally { if (!disposed) requests.Start(); }
+    }
+
+    internal Task CheckAsync() => pendingCheck is { IsCompleted: false }
+        ? pendingCheck : pendingCheck = CheckCoreAsync();
+
+    private async Task CheckCoreAsync()
     {
         if (disposed || staged || !TryActivation(out var activationId)) return;
+        offeredEnvelope = null;
+        offeredVersion = null;
         try
         {
             var loaded = LealInfoPDV.PetRuntime.CurrentVersion;
@@ -87,8 +136,7 @@ internal sealed class PetQaUi : IDisposable
                 offeredEnvelope = null;
                 offeredVersion = null;
                 CenterStatus = "Sem atualização disponível";
-                flag.Visible = false;
-                notice?.Close();
+                WriteOffer(null);
                 return;
             }
             using var feed = JsonDocument.Parse(envelope);
@@ -102,9 +150,9 @@ internal sealed class PetQaUi : IDisposable
             if (!PetVerifier.Compatible(offered,CoreVersion,PetApi)) return;
             offeredEnvelope = envelope;
             offeredVersion = offered.Version;
-            flag.Visible = true;
+            WriteOffer(offered);
             CenterStatus = "Disponível: " + offeredVersion;
-            if (showNotice && deferredVersion != offeredVersion) ShowNotice();
+
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
                                   JsonException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
@@ -113,49 +161,13 @@ internal sealed class PetQaUi : IDisposable
         }
     }
 
-    private void ShowNotice()
-    {
-        if (disposed || staged || !install.Enabled || offeredEnvelope is null || owner.IsDisposed) return;
-        if (notice is { IsDisposed: false }) return;
-
-        var form = new Form
-        {
-            Text = "Atualização PET disponível",
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            ControlBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(405, 125), AutoScaleMode = AutoScaleMode.Dpi
-        };
-        var description = new Label
-        {
-            Text = "Há um PET de teste disponível para esta licença.",
-            Dock = DockStyle.Fill, Padding = new Padding(12), TextAlign = ContentAlignment.MiddleLeft
-        };
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8) };
-        var installButton = new Button { Text = "Instalar PET", AutoSize = true };
-        var deferButton = new Button { Text = "Agora não", AutoSize = true };
-        installButton.Click += async (_, _) => await InstallAsync();
-        deferButton.Click += (_, _) =>
-        {
-            deferredVersion = offeredVersion;
-            form.Close();
-        };
-        actions.Controls.Add(installButton);
-        actions.Controls.Add(deferButton);
-        form.Controls.Add(description);
-        form.Controls.Add(actions);
-        form.FormClosed += (_, _) => { if (ReferenceEquals(notice, form)) notice = null; };
-        notice = form;
-        form.Show(owner);
-    }
-
     internal Task InstallFromCenterAsync() => InstallAsync();
 
     private async Task InstallAsync()
     {
-        if (staged || !install.Enabled || offeredEnvelope is null || !TryActivation(out var activationId)) return;
-        install.Enabled = false;
+        if (staged || installing || offeredEnvelope is null || !TryActivation(out var activationId)) return;
+        installing = true;
         CenterStatus = "Baixando e verificando o PET…";
-        notice?.Close();
         string temporary = Path.Combine(root,"staging-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -185,20 +197,21 @@ internal sealed class PetQaUi : IDisposable
                 await PetVerifier.VerifyPackageAsync(zip,manifest);
             await LealInfoPDV.PetTransactionalUpdate.BeginAsync(archive,manifest.Sha256,manifest.Version,"PET",ClientCode);
             staged = true;
-            install.Visible = false;
+            WriteOffer(null);
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
                                   JsonException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             CenterStatus = "Falha na preparação. A versão anterior foi preservada.";
-            flag.ShowBalloonTip(3500,"PET de QA","Falha na preparação. A versão anterior foi preservada.",ToolTipIcon.Warning);
+            if (!disposed && !owner.IsDisposed)
+                MessageBox.Show(owner, CenterStatus, "Atualização PET", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
             try { if (Directory.Exists(temporary)) Directory.Delete(temporary,recursive:true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            install.Enabled = true;
+            installing = false;
         }
     }
 
@@ -234,9 +247,7 @@ internal sealed class PetQaUi : IDisposable
     {
         disposed = true;
         if (ReferenceEquals(Current,this)) Current = null;
-        notice?.Close();
-        flag.Dispose();
-        menu.Dispose();
+        requests.Dispose();
         client.Dispose();
     }
 }

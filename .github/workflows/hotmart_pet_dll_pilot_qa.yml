@@ -58,6 +58,18 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Integração CompanySync reprovada'}
           python pilot/qa/hotmart-phase2b/dll-pilot/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Integração PET reprovada'}
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'Ferramentas nativas do notificador ausentes'}
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $command = 'call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe pilot\qa\hotmart-phase2b\dll-pilot\Notifier.cpp /link /SUBSYSTEM:WINDOWS'
+          cmd /d /c $command
+          if($LASTEXITCODE -ne 0){throw 'Build do notificador reprovado'}
+          $fixture = Join-Path $env:RUNNER_TEMP 'pet-dll-qa-notifier'
+          New-Item $fixture -ItemType Directory -Force | Out-Null
+          $probe = Start-Process -FilePath (Resolve-Path candidate/current-embedded/Notifier.exe) -ArgumentList "--self-test `"$fixture`"" -Wait -PassThru
+          if($probe.ExitCode -ne 0){throw 'Autoteste do notificador reprovado'}
+          Get-Content (Join-Path $fixture 'native-results.json')
           $publicKey = Get-Content candidate/Network/SellerPublicKey.cs -Raw
           $match = [regex]::Match($publicKey, '-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----')
           if(!$match.Success){throw 'Chave pública não encontrada'}
@@ -85,17 +97,17 @@ jobs:
           }
           & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' fixes/qa/universal-release/setup.iss
           if($LASTEXITCODE -ne 0){throw 'Setup reprovado'}
-          $installer = Get-Item release-output/Leal_Info_PDV_PET_DLL_QA_10.469.0.17.exe
+          $installer = Get-Item release-output/Leal_Info_PDV_PET_DLL_QA_10.469.0.18.exe
           $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if($install.ExitCode -ne 0){throw 'Instalação QA reprovada'}
           $exe = Get-Item "$env:ProgramFiles/LEAL INFO PDV PET DLL QA/LealInfoPDV.exe"
-          if($exe.VersionInfo.FileVersion -ne '10.469.0.17'){throw 'Versão instalada incorreta'}
+          if($exe.VersionInfo.FileVersion -ne '10.469.0.18'){throw 'Versão instalada incorreta'}
           Get-FileHash $installer.FullName | Select-Object -ExpandProperty Hash | Set-Content release-output/SHA256.txt
           Write-Host "Installed EXE version: $($exe.VersionInfo.FileVersion)"
           Get-Content release-output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Leal_Info_PDV_PET_DLL_QA_10.469.0.17
+          name: Leal_Info_PDV_PET_DLL_QA_10.469.0.18
           path: release-output/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

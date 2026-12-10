@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old,new),encoding="utf-8")
 
 replace(root / "LealInfoPDV.csproj","<FileVersion>10.469.0.11</FileVersion>",
-        "<FileVersion>10.469.0.17</FileVersion>")
+        "<FileVersion>10.469.0.18</FileVersion>")
 replace(root / "LealInfoPDV.csproj","</Project>",
         '  <ItemGroup><EmbeddedResource Include="PetQaPublic.pem" LogicalName="PetQa.PublicKey" /></ItemGroup>\n</Project>')
 for name in ["PetToolbar.cs","PetVerifier.cs","PetQaUi.cs"]:
@@ -67,7 +67,7 @@ replace(main,marker,marker+'''
 center = root / "ComponentUpdateCenter.cs"
 marker = "  ComponentUpdateForm? view=null;"
 replace(center,marker,'''  var petQa = global::LealInfo.PetQa.PetQaUi.Current;
-  if (petQa is not null) await petQa.CheckAsync(showNotice:false);
+  if (petQa is not null) await petQa.CheckAsync();
 ''' + marker)
 marker = "  }))\n  {view.ShowDialog(owner);}"
 replace(center,marker,"  },petQa))\n  {view.ShowDialog(owner);}")
@@ -114,6 +114,31 @@ setup = Path("fixes/qa/universal-release/setup.iss")
 text = setup.read_text(encoding="utf-8-sig")
 text = text.replace("AppId=LEAL_INFO_PDV_UNIVERSAL","AppId=LEAL_INFO_PDV_PET_DLL_QA")
 text = text.replace("LEAL INFO PDV UNIVERSAL","LEAL INFO PDV PET DLL QA")
-text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.17")
-text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_DLL_QA_10.469.0.17")
+text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.18")
+text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_DLL_QA_10.469.0.18")
 setup.write_text(text,encoding="utf-8-sig")
+
+# The Win32 notifier in this QA package uses only the locally verified PET offer.
+host = root / "UpdateNotifierHost.cs"
+marker = 'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LealInfoPDV", "Notificador"'
+replace(host,marker,'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LealInfoPDV-PetDllQA", "Notificador"')
+replace(host,'var key = "LealInfoPDV.Notificador."','var key = "LealInfoPDV.Notificador.PET.DLL.QA."')
+replace(host,'Route={UpdateManager.NotifierRoute}','Route=PET_QA')
+replace(host,'    internal static async Task EnsureStartedAsync()\n    {','''    internal static async Task EnsureStartedAsync()
+    {
+        if (!Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))
+            .Equals("LEAL INFO PDV PET DLL QA", StringComparison.OrdinalIgnoreCase)) return;''')
+
+# Keep the previous QA PET slot when updating the existing pilot installation.
+text = setup.read_text(encoding='utf-8-sig')
+marker = 'Flags: recursesubdirs createallsubdirs ignoreversion'
+assert text.count(marker)==1
+text = text.replace(marker, 'Excludes: "Extensions\\PET\\*"; ' + marker + '\n' +
+    'Source: "..\\..\\..\\release-payload\\Extensions\\PET\\*"; DestDir: "{app}\\Extensions\\PET"; Flags: onlyifdoesntexist')
+marker = " or DirExists(AddBackslash(Dir)+'Extensions\\PET') or FileExists(AddBackslash(Dir)+'Extensions\\PET')"
+assert text.count(marker)==1
+text = text.replace(marker, '')
+marker = ' if FileExists(Dir) then Exit;'
+assert text.count(marker)==1
+text = text.replace(marker,marker+"\n if CompareText(Dir,ExpandConstant('{autopf}\\LEAL INFO PDV PET DLL QA'))<>0 then Exit;")
+setup.write_text(text,encoding='utf-8-sig')
