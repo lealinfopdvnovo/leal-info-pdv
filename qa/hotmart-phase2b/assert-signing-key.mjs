@@ -9,7 +9,13 @@ try {
   stage = 'secret_missing';
   if (!process.env.PET_QA_SIGNING_KEY_PEM?.trim()) throw new Error();
   stage = 'secret_not_parseable';
-  const privateKey = createPrivateKey(process.env.PET_QA_SIGNING_KEY_PEM);
+  const privatePem = process.env.PET_QA_SIGNING_KEY_PEM.trim()
+    .replace(/\\r\\n|\\n/g,'\n').replace(/\r\n/g,'\n');
+  if (!/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----$/.test(privatePem)) {
+    stage = 'secret_pkcs8_pem_invalid';
+    throw new Error();
+  }
+  const privateKey = createPrivateKey(privatePem);
   stage = 'public_key_not_parseable';
   const publicKey = createPublicKey(publicPem);
   stage = 'wrong_curve';
