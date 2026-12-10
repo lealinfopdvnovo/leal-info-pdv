@@ -68,13 +68,13 @@ jobs:
           dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -o "$stage/001" -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'PET Loja 001 não compilou'}
           Copy-Item integration/qa/global-unificada/pet007/Pet007.cs pilot/qa/hotmart-phase2b/dll-pilot/Pet007.cs -Force
-          dotnet build pilot/qa/hotmart-phase2b/dll-pilot/Pet.csproj -c Release -o "$stage/007" "-p:PetCoreDll=$core" -p:PetVersion=1.5 -p:DefineConstants=PET_QA_15
+          dotnet build pilot/qa/hotmart-phase2b/dll-pilot/Pet.csproj -c Release -o "$stage/007" "-p:PetCoreDll=$core" -p:PetVersion=1.6 -p:DefineConstants=PET_QA_16
           if($LASTEXITCODE -ne 0){throw 'PET 007 não compilou'}
           $files = @{
             '001' = (Resolve-Path "$stage/001/LealInfoPDV.Pet.Profile.dll").Path
             '007' = (Resolve-Path "$stage/007/Pet.dll").Path
           }
-          $versions = @{'001'='1.3';'007'='1.5'}
+          $versions = @{'001'='1.3';'007'='1.6'}
           foreach($code in @('001','007')){
             $library = [Reflection.Assembly]::LoadFile($files[$code])
             $metadata = @{}
@@ -103,7 +103,7 @@ jobs:
               $manifestEntry = $entries.GetEntry('Extensions/PET/manifest.json')
               $reader = [IO.StreamReader]::new($manifestEntry.Open())
               try {$manifest = $reader.ReadToEnd() | ConvertFrom-Json} finally {$reader.Dispose()}
-              $expectedVersion = if($code -eq '007'){'1.5'}else{'1.3'}
+              $expectedVersion = if($code -eq '007'){'1.6'}else{'1.3'}
               if($manifest.Identity -cne $code -or $manifest.TargetClientCode -cne $code -or $manifest.Version -cne $expectedVersion -or $manifest.MinGlobalVersion -cne '10.470' -or $manifest.ApiVersion -ne 1){throw "Manifest invalido: $code"}
             } finally {$entries.Dispose()}
           }
