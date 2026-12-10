@@ -15,9 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: pet-prod
     env:
-      SOURCE_RUN: '48668335477'
-      SOURCE_ARTIFACT: '16464863765'
-      SOURCE_DIGEST: 'ad8eaad7085caadb8cd47bffeb966a7f69386792dd4802327d83b6404a6ac33a'
+      SOURCE_RUN: '48673631115'
+      SOURCE_ARTIFACT: '16468985960'
+      SOURCE_DIGEST: '257c45ed62b6ca9ed30d6546c7a3e035e258f8d60badc05b21310f829d6e9d83'
       PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
     steps:
       - uses: google-github-actions/auth@v2
@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p private
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.conclusion == "success" and .head_sha == "b762327" or (.conclusion == "success" and (.head_sha | startswith("b762327")))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.conclusion == "success" and .head_sha == "e99e06c" or (.conclusion == "success" and (.head_sha | startswith("e99e06c")))' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT" | jq -e --argjson run "$SOURCE_RUN" --arg digest "sha256:$SOURCE_DIGEST" '.workflow_run.id == $run and .name == "pet-007-input" and .digest == $digest and .expired == false' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > private/artifact.zip
           echo "$SOURCE_DIGEST  private/artifact.zip" | sha256sum -c -
@@ -46,7 +46,7 @@ jobs:
               assert sorted(z.namelist())==['Extensions/PET/Pet.dll','Extensions/PET/manifest.json']
               import json,hashlib
               m=json.loads(z.read('Extensions/PET/manifest.json'))
-              assert (m['Identity'],m['TargetClientCode'],m['Version'],m['MinGlobalVersion'],m['ApiVersion'],m['Assembly'])==('007','007','1.5','10.470',1,'Pet.dll')
+              assert (m['Identity'],m['TargetClientCode'],m['Version'],m['MinGlobalVersion'],m['ApiVersion'],m['Assembly'])==('007','007','1.6','10.470',1,'Pet.dll')
               assert hashlib.sha256(z.read('Extensions/PET/Pet.dll')).hexdigest()==m['Sha256']
           PY
       - name: Calcular binding 007 com a licença Firestore sem expor serial
@@ -67,7 +67,7 @@ jobs:
           if not re.fullmatch(r'[a-f0-9]{64}',activation):
               raise SystemExit('clients/007.publishedActivationId inválido ou ausente')
           digest=hashlib.sha256(Path('private/pet-007.zip').read_bytes()).hexdigest()
-          meta={'clientCode':'007','activationId':activation,'version':'1.5','coreVersion':'10.470','sha256':digest}
+          meta={'clientCode':'007','activationId':activation,'version':'1.6','coreVersion':'10.470','sha256':digest}
           Path('private/pet-007-binding.json').write_text(json.dumps(meta,separators=(',',':')))
           print('Binding 007 calculado e pacote conferido (serial e activationId não exibidos).')
           PY
