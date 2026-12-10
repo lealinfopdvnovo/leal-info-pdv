@@ -1,0 +1,22 @@
+Apply only after identifying the Firebase Auth UID dedicated to PET QA 007.
+Use an ID token with custom claim petQaClient == '007'; do not use an IAM service
+account access token in the QA Worker (IAM credentials bypass Firestore rules).
+The claim is set only on the dedicated account and is issued by Firebase Auth.
+
+function petQa007() {
+  return request.auth != null && request.auth.token.petQaClient == '007';
+}
+match /clients/007 {
+  allow get: if petQa007();
+}
+match /companySyncSessions/007 {
+  allow get: if petQa007();
+}
+match /petQaPhase2B/007 {
+  allow get: if petQa007() || owner();
+  allow create, update: if petQa007();
+  allow delete: if false;
+}
+
+These matches add no listing, writes to existing client/session/PET records,
+or access to other QA documents. Activation reads use the existing get-by-fingerprint rule.
