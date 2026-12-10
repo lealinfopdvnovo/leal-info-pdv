@@ -118,7 +118,7 @@ test('alteração de campo permitido no manifesto invalida a assinatura', () => 
   const envelope = createManifest({activationId,petVersion:'1.0',minCoreVersion:'10.469',
     maxCoreVersion:'10.470',petApiVersion:2},Buffer.from('QA'),privateKey);
   const changed = {...envelope,manifest:{...envelope.manifest,maxCoreVersion:'99.99'}};
-  assert.throws(()=>readManifest(changed,publicKey,activationId),/invalid_signature_or_identity/);
+  assert.throws(()=>readManifest(changed,publicKey,activationId),/payload_mismatch/);
 });
 
 test('Firebase sends the fixed Referer and logs only the stage, code and HTTP status', async t => {
