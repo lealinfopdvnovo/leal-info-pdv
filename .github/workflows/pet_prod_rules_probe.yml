@@ -28,11 +28,12 @@ jobs:
           cases=[]
           for coll in ['petProdHomologationEmailSessions','petProdEmailSessions']:
             for label,data in [('ok',{'activationId':h,'revision':1,'expiresAt':now+290})]:
-              cases.append({'expectation':'ALLOW','request':{'auth':{'uid':W},'path':doc+f'{coll}/007/tokens/{h}','method':'create',
+              cases.append({'expectation':'ALLOW','request':{'auth':{'uid':W},'path':doc+f'{coll}/007/tokens/{h}','method':'create','time':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),
                  'resource':{'data':data}},'resource':None})
           cases.append({'expectation':'ALLOW','request':{'auth':{'uid':W},'path':doc+f'petProdHomologation/007','method':'get'}})
           r=s.post(f'{api}projects/{P}:test',json={'source':src,'testSuite':{'testCases':cases}}).json()
           for c,t in zip(cases,r.get('testResults',[])):
               print(c['request']['method'],c['request']['path'].split('documents/')[1][:60],'->',t.get('state'),json.dumps(t.get('debugMessages',[]))[:300], json.dumps(t.get('functionCalls',[]))[:200])
+          print(src['files'][0]['content'].splitlines()[115:130]); 
           if r.get('issues'): print(json.dumps(r['issues'])[:1500])
           PY
