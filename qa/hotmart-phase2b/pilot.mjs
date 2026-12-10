@@ -1,3 +1,4 @@
+import { QaFailure } from './qa-diagnostics.mjs';
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 
 export const clientCode = '007';
@@ -94,7 +95,9 @@ export function pilot({ authorize, store, assets, publicKey, clock = Date.now })
       const identity = await current(credential);
       const record = await store.get(clientCode);
       if (record?.suspended || !record?.envelope) return null;
-      const m = readManifest(record.envelope, publicKey, identity.activationId);
+      let m;
+      try { m = readManifest(record.envelope, publicKey, identity.activationId); }
+      catch { throw new QaFailure('manifest_verification_failed'); }
       return compatible(m,currentCore,currentApi) && compareVersions(m.petVersion,installedVersion) > 0
         ? record.envelope : null;
     },
@@ -105,7 +108,8 @@ export function pilot({ authorize, store, assets, publicKey, clock = Date.now })
       const m = readManifest(record.envelope,publicKey,identity.activationId);
       if (m.petVersion !== petVersion || compareVersions(petVersion,installedVersion) <= 0 ||
           !compatible(m,currentCore,currentApi)) throw new Error('not_available');
-      return assets.open(record.assetId, m);
+      try { return await assets.open(record.assetId, m); }
+      catch (error) { throw new QaFailure('github_release_failed',error?.status); }
     },
     async report(credential, petVersion, outcome, code) {
       const identity = await current(credential);
