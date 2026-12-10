@@ -1,0 +1,85 @@
+name: PET homologação - assinar 001 legado em rascunho privado
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Tag privada do lote de entrada já compilado e conferido
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-homologation-draft-001
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: >-
+      github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
+      github.event_name == 'workflow_dispatch'
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    env:
+      PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
+      SOURCE_TAG: ${{ inputs.source_tag || vars.PET_PROD_HOMOLOGATION_SOURCE_TAG }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Obter ZIP e binding da pré-release privada 001
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_TAG" =~ ^pet-homol-input-001-[0-9]+$ ]]
+          gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
+          gh release view "$SOURCE_TAG" --repo "$PET_REPO" --json isDraft,isPrerelease,assets |
+            jq -e '(.isDraft|not) and .isPrerelease and ([.assets[].name]|sort)==["pet-001-binding.json","pet-001.zip"]' >/dev/null
+          mkdir -p "$RUNNER_TEMP/pet-homol-private"
+          gh release download "$SOURCE_TAG" --repo "$PET_REPO" --dir "$RUNNER_TEMP/pet-homol-private" --pattern 'pet-001.zip' --pattern 'pet-001-binding.json'
+          echo 'PET_CODES=001' >> "$GITHUB_ENV"
+      - name: Verificar os ZIPs fixados e assinar dentro do ambiente protegido
+        env:
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python - <<'PY'
+          import hashlib,json,os,re,zipfile
+          from pathlib import Path
+          folder=Path(os.environ['RUNNER_TEMP'])/'pet-homol-private'
+          data={'001':json.loads((folder/'pet-001-binding.json').read_text())}
+          for code,meta in data.items():
+              package=folder/f'pet-{code}.zip'
+              assert package.stat().st_size <= 100*1024*1024
+              assert set(meta)=={'clientCode','activationId','version','coreVersion','sha256'}
+              assert meta['clientCode']==code and hashlib.sha256(package.read_bytes()).hexdigest()==meta['sha256']
+              assert re.fullmatch(r'[a-f0-9]{64}',meta['activationId'])
+              with zipfile.ZipFile(package) as zipped:
+                  assert sorted(zipped.namelist())==['Extensions/PET/Pet.dll','Extensions/PET/manifest.json']
+                  for member in zipped.infolist():
+                      assert member.file_size <= 100*1024*1024
+                  manifest=json.loads(zipped.read('Extensions/PET/manifest.json'))
+                  assert (manifest['Identity'],manifest['TargetClientCode'],manifest['Version'],manifest['MinGlobalVersion'],manifest['ApiVersion'],manifest['Assembly'])==(code,code,meta['version'],meta['coreVersion'],1,'Pet.dll')
+                  assert hashlib.sha256(zipped.read('Extensions/PET/Pet.dll')).hexdigest()==manifest['Sha256']
+              (folder/f'pet-{code}-metadata.json').write_text(json.dumps(meta))
+          PY
+          for code in 001; do
+            folder="$RUNNER_TEMP/pet-homol-private"
+            node qa/global-unificada/homologation/sign.mjs "$folder/pet-$code.zip" "$folder/pet-$code-metadata.json" "$folder/pet-$code-signed.json"
+          done
+      - name: Guardar apenas em release privada em rascunho
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/pet-homol-private"
+          tag="pet-homol-draft-${GITHUB_RUN_ID}"
+          assets=(); for code in ${PET_CODES//,/ }; do assets+=("$folder/pet-$code.zip" "$folder/pet-$code-signed.json"); done
+          gh release create "$tag" --repo "$PET_REPO" --draft --latest=false --title "Homologação PET ${PET_CODES}" "${assets[@]}"
+          expected=$((2 * $(tr ',' '\n' <<< "$PET_CODES" | wc -l)))
+          gh release view "$tag" --repo "$PET_REPO" --json isDraft,assets |
+            jq -e --argjson n "$expected" '.isDraft and (.assets | length == $n)' >/dev/null
+      - name: Remover cópias da homologação no runner
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/pet-homol-private"
