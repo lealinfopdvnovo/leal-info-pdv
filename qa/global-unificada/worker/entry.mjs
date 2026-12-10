@@ -120,10 +120,13 @@ function createWorker(db, env) {
   async function emailLicense(code,id) {
     const [activation, customer] = await Promise.all([get('activationKeys/' + id), get('clients/' + code)]);
     const t = activation?.enabled === true ? readLicense(activation.signedLicense,Date.now()) : null;
-    if (t?.ClientCode !== code || t.ServerSerial !== 'EMAIL1-' + id ||
-        t.ActivationBinding !== 'email-serial-v1' || t.DistributionProfile !== 'universal-v1' ||
-        customer?.active !== true || customer.publishedActivationId !== id ||
-        customer.lastRevision !== t.Revision || customer.email !== t.LicensedEmail) return null;
+    const checks = { activation:!!activation, enabled:activation?.enabled === true, license:!!t,
+      code:t?.ClientCode === code, serial:t?.ServerSerial === 'EMAIL1-' + id,
+      binding:t?.ActivationBinding === 'email-serial-v1', profile:t?.DistributionProfile === 'universal-v1',
+      customer:!!customer, active:customer?.active === true, published:customer?.publishedActivationId === id,
+      revision:customer?.lastRevision === t?.Revision, email:customer?.email === t?.LicensedEmail };
+    const failed = Object.keys(checks).filter(k => !checks[k]);
+    if (failed.length) { console.log('pet_email_license_rejected', code, failed.join(',')); return null; }
     return t;
   }
   async function authorize(code,raw) {
@@ -152,10 +155,14 @@ function createWorker(db, env) {
         body.email.length > 254 || body.serial.length > 40) return fail(403);
     const email = body.email.trim().toLowerCase();
     const serial = body.serial.trim().toUpperCase();
-    if (!/^[^\s@]+@[^\s@]+$/.test(email) || !/^LEAL-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/.test(serial)) return fail(403);
+    if (!/^[^\s@]+@[^\s@]+$/.test(email) || !/^LEAL-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/.test(serial)) {
+      console.log('pet_email_session_rejected', code, 'formato'); return fail(403);
+    }
     const activationId = digest('LEAL-EMAIL-SERIAL-V1\n' + email + '\n' + serial);
     const license = await emailLicense(code,activationId);
-    if (!license || license.LicensedEmail !== email) return fail(403);
+    if (!license || license.LicensedEmail !== email) {
+      console.log('pet_email_session_rejected', code, license ? 'email' : 'licenca'); return fail(403);
+    }
     const token = randomBytes(32).toString('base64url');
     const expiresAt = Math.floor(Math.min(Date.now() + 300000, license.ExpiresUtc ? Date.parse(license.ExpiresUtc) : Infinity)/1000);
     await set((namespace + 'EmailSessions/') + code + '/tokens/' + digest(token),{activationId,revision:license.Revision,expiresAt});
