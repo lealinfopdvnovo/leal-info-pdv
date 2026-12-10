@@ -129,6 +129,23 @@ replace(host,'    internal static async Task EnsureStartedAsync()\n    {','''   
         if (!Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))
             .Equals("LEAL INFO PDV PET DLL QA", StringComparison.OrdinalIgnoreCase)) return;''')
 
+replace(host,'            RegisterStartup(install);','''            var legacyKey = install.StartupKey.Replace("PET.DLL.QA.", "", StringComparison.Ordinal);
+            using (var startup = Registry.CurrentUser.OpenSubKey(RunPath, writable: true))
+            {
+                var previousFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "LealInfoPDV", "Notificador", legacyKey);
+                var previousConfig = Path.Combine(previousFolder, "agent.ini");
+                if (startup?.GetValue(legacyKey) is string command &&
+                    command.StartsWith("\\\"" + previousFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                    command.EndsWith(" --config \\\"" + previousConfig + "\\\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    startup.DeleteValue(legacyKey, false);
+                    var oldWindow = FindWindow("LealInfoPDV.UpdateNotifier.v1", legacyKey);
+                    if (oldWindow != IntPtr.Zero) PostMessage(oldWindow, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                }
+            }
+            RegisterStartup(install);''')
+
 # Keep the previous QA PET slot when updating the existing pilot installation.
 text = setup.read_text(encoding='utf-8-sig')
 marker = 'Flags: recursesubdirs createallsubdirs ignoreversion'
