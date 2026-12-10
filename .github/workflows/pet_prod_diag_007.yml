@@ -38,6 +38,13 @@ jobs:
           print('campos clients/007:', sorted(cl.keys()))
           pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
           ak=doc('activationKeys/'+pid) if pid else None
+          import hashlib
+          for f in ('activationSerial','serial'):
+              v=cl.get(f)
+              if isinstance(v,str):
+                  h=hashlib.sha256(('LEAL-EMAIL-SERIAL-V1\n'+cl.get('email','').strip().lower()+'\n'+v.strip().upper()).encode()).hexdigest()
+                  import re
+                  print(f'hash(email,{f})==publishedActivationId:', h==pid, '| formato LEAL-:', bool(re.fullmatch(r'LEAL-(?:[0-9A-F]{8}-){3}[0-9A-F]{8}', v.strip().upper())), '| tamanho', len(v))
           print('activationKeys/<pid> existe:', ak is not None)
           if ak:
               print('campos activationKeys:', sorted(ak.keys()), '| enabled==True:', ak.get('enabled') is True)
