@@ -63,3 +63,40 @@ try
 }
 catch (InvalidDataException) { }
 if (Directory.Exists(badRoot)) throw new Exception("Untrusted ZIP created a directory");
+
+static byte[] ButtonZip(string json)
+{
+    using var bytes = new MemoryStream();
+    using (var archive = new System.IO.Compression.ZipArchive(bytes,System.IO.Compression.ZipArchiveMode.Create,true))
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(PetZipStage.ButtonFile).Open());
+        writer.Write(json);
+    }
+    return bytes.ToArray();
+}
+PetManifest WithZip(byte[] bytes) => pet with { Size=bytes.Length, Sha256=Convert.ToHexString(
+    System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant() };
+var buttonZip = ButtonZip("""{"label":"TESTE PET","message":"Botão de teste do PET 007 — instalado pelo canal PET."}""");
+var buttonManifest = WithZip(buttonZip);
+var button = await PetZipStage.ReadVerifiedButtonAsync(new MemoryStream(buttonZip),buttonManifest);
+if (button != new PetButtonDefinition("TESTE PET","Botão de teste do PET 007 — instalado pelo canal PET."))
+    throw new Exception("QA button mismatch");
+foreach (var payload in new[] {
+    """{"label":"TESTE PET","message":"changed"}""",
+    """{"label":"TESTE\\nPET","message":"QA"}""",
+    """{"label":"1234567890123456789","message":"QA"}""",
+    """{"label":"TESTE PET","message":"QA","command":"not allowed"}"""
+})
+{
+    var candidate = ButtonZip(payload);
+    // In the first case, the bytes are tampered with after signing. In all other cases,
+    // the hash matches but the declaration itself must be rejected.
+    var metadata = payload.Contains("changed",StringComparison.Ordinal) ? buttonManifest : WithZip(candidate);
+    try
+    {
+        await PetZipStage.ReadVerifiedButtonAsync(new MemoryStream(candidate),metadata);
+        throw new Exception("Unsafe QA button accepted");
+    }
+    catch (InvalidDataException) { }
+}
+Console.WriteLine("QA Windows: botão verificado; adulteração, rótulo inválido e comando recusados.");
