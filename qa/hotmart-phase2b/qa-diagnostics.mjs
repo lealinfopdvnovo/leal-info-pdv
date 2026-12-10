@@ -15,6 +15,13 @@ const labels = Object.freeze({
   payload_mismatch:'manifest',
   manifest_crypto_failed:'manifest',
   github_release_failed:'github_download',
+  github_token_unavailable:'github_download',
+  github_asset_invalid:'github_asset',
+  github_asset_failed:'github_asset',
+  github_asset_transport_failed:'github_asset',
+  github_redirect_invalid:'github_redirect',
+  github_redirect_failed:'github_redirect',
+  github_redirect_transport_failed:'github_redirect',
   qa_datastore_not_provisioned:'initialization',
   qa_request_unexpected:'route'
 });
