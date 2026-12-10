@@ -18,7 +18,7 @@ export function legacyActivationId(code, serial) {
 
 // Adapters use the approved production licence/device registry and durable storage.
 // takeChallenge must atomically return and delete the challenge in a single operation.
-export function legacySessions({ approvedDevice, verifyLicense, putChallenge, takeChallenge, putSession, clock = Date.now }) {
+export function legacySessions({ approvedDevice, verifyLicense, putChallenge, takeChallenge, putSession, getSession, clock = Date.now }) {
   async function entitlement(code, signedLicense, fingerprint, now) {
     const terms = await verifyLicense(signedLicense);
     if (terms?.code !== code || terms.active !== true || terms.activationBinding ||
@@ -51,6 +51,25 @@ export function legacySessions({ approvedDevice, verifyLicense, putChallenge, ta
       return { id, nonce };
     },
 
+    async authorize(code, bearer) {
+      if (typeof code !== 'string' || !codePattern.test(code) || typeof bearer !== 'string')
+        return null;
+      const [boundCode, token, extra] = bearer.split('.');
+      if (boundCode !== code || extra !== undefined || !/^[A-Za-z0-9_-]{43}$/.test(token ?? ''))
+        return null;
+      const session = await getSession(code, hash(token));
+      const now = clock();
+      if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= seconds(now))
+        return null;
+      const record = await approvedDevice(code, session.fingerprint);
+      if (!record || record.active !== true || record.licenseRevision !== session.revision ||
+          (record.expiresAt != null && record.expiresAt <= now) ||
+          publicFingerprint(record.publicKey) !== session.fingerprint ||
+          legacyActivationId(code, record.serial) !== session.activationId)
+        return null;
+      return { clientCode: code, activationId: session.activationId };
+    },
+
     async complete(code, body) {
       if (typeof code !== 'string' || !codePattern.test(code) || !/^[a-f0-9]{32}$/.test(body?.challengeId) ||
           typeof body?.signature !== 'string' || !/^[A-Za-z0-9+/]{300,1400}={0,2}$/.test(body.signature))
@@ -79,4 +98,37 @@ export function legacySessions({ approvedDevice, verifyLicense, putChallenge, ta
       return { clientCode: code, activationId: challenge.activationId, token, expiresAt };
     }
   };
+}
+
+export async function handleLegacySession(request, service) {
+  const match = /^\/clients\/([0-9]{3,9})\/pet\/session\/(challenge|complete)$/.exec(new URL(request.url).pathname);
+  if (!match) return null;
+  const headers = { 'Cache-Control': 'no-store' };
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') ?? '') || !request.body)
+    return new Response(null, { status: 400, headers });
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let json = '';
+  let body;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 24576) {
+        await reader.cancel();
+        return new Response(null, { status: 413, headers });
+      }
+      json += decoder.decode(value, { stream: true });
+    }
+    body = JSON.parse(json + decoder.decode());
+  } catch {
+    return new Response(null, { status: 400, headers });
+  } finally {
+    reader.releaseLock();
+  }
+  const result = await service[match[2]](match[1], body);
+  return result ? Response.json(result, { headers }) : new Response(null, { status: 403, headers });
 }

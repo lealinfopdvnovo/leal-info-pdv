@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign, constants } from 'node:crypto';
-import { legacyActivationId, legacySessions } from './legacy-sessions.mjs';
+import { legacyActivationId, legacySessions, handleLegacySession } from './legacy-sessions.mjs';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = publicKey.export({ format: 'pem', type: 'spki' });
@@ -22,6 +22,7 @@ const service = legacySessions({
     return challenge;
   },
   putSession: async (code, tokenHash, session) => sessions.set(code + ':' + tokenHash, session),
+  getSession: async (code, tokenHash) => sessions.get(code + ':' + tokenHash),
   clock: () => now
 });
 const payload = { signedLicense: 'verified-fixture', publicKey: pem };
@@ -44,10 +45,16 @@ const issued = await service.complete('001', request);
 assert.equal(issued.activationId, activationId);
 assert.ok(sessions.has('001:' + createHash('sha256').update(issued.token).digest('hex')));
 assert.equal(await service.complete('001', request), null);
+assert.deepEqual(await service.authorize('001', '001.' + issued.token), { clientCode: '001', activationId });
+assert.equal(await service.authorize('007', '001.' + issued.token), null);
 const expired = proof(await service.challenge('001', payload));
 now += 61_000;
 assert.equal(await service.complete('001', expired), null);
 const revoked = proof(await service.challenge('001', payload));
 record.active = false;
 assert.equal(await service.complete('001', revoked), null);
+assert.equal(await service.authorize('001', '001.' + issued.token), null);
+const route = 'https://pet.example/clients/001/pet/session/challenge';
+assert.equal((await handleLegacySession(new Request(route), service)).status, 405);
+assert.equal((await handleLegacySession(new Request(route,{method:'POST',headers:{'Content-Type':'application/json'},body:'x'.repeat(24600)}),service)).status,413);
 console.log('PASS legacy PET enrollment, proof, replay, expiry and revocation');
