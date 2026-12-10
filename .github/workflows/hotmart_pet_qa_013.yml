@@ -2,7 +2,7 @@ name: PET QA 007 - instalador R5 10.469.0.16
 on:
   push:
     branches: [qa/hotmart-phase2b-007]
-    paths: ['qa/hotmart-phase2b/prepare-r5-qa.py', '.github/workflows/hotmart_pet_qa_013.yml']
+    paths: ['qa/hotmart-phase2b/prepare-r5-qa.py', 'qa/hotmart-phase2b/windows/**', '.github/workflows/hotmart_pet_qa_013.yml']
 permissions:
   contents: read
 env:
