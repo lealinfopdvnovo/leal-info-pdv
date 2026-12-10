@@ -17,12 +17,14 @@ const googleMessages = new Set(['INVALID_REFRESH_TOKEN', 'TOKEN_EXPIRED', 'USER_
   'USER_NOT_FOUND', 'INVALID_GRANT_TYPE', 'PROJECT_NUMBER_MISMATCH', 'API_KEY_INVALID',
   'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_SERVICE_BLOCKED', 'INVALID_API_KEY']);
 
+const transportNames = new Set(['TypeError','AbortError','TimeoutError','Error','NetworkError']);
 export class QaFailure extends Error {
-  constructor(code, status, googleMessage) {
+  constructor(code, status, googleMessage, transportName) {
     super(code);
     this.code = Object.hasOwn(labels,code) ? code : 'qa_request_unexpected';
     this.googleMessage = code === 'firebase_token_exchange_failed' && googleMessages.has(googleMessage)
       ? googleMessage : undefined;
+    this.transportName = transportNames.has(transportName) ? transportName : undefined;
     this.upstreamStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
   }
 }
@@ -30,6 +32,8 @@ export function safeDiagnostic(error) {
   const code = error instanceof QaFailure && Object.hasOwn(labels,error.code)
     ? error.code : 'qa_request_unexpected';
   return { stage:labels[code], code,
+    ...(code === 'firebase_token_exchange_failed' && transportNames.has(error?.transportName)
+      ? { transportName:error.transportName } : {}),
     ...(code === 'firebase_token_exchange_failed' && googleMessages.has(error?.googleMessage)
       ? { googleMessage:error.googleMessage } : {}),
     ...(error instanceof QaFailure && Number.isInteger(error.upstreamStatus) &&
