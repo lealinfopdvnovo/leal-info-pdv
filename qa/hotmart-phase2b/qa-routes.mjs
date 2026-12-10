@@ -1,4 +1,5 @@
 import { panelStatus } from './pilot.mjs';
+import { safeDiagnostic } from './qa-diagnostics.mjs';
 
 const cache = { 'cache-control':'private, no-store' };
 const json = (value,status = 200) => Response.json(value,{status,headers:cache});
@@ -58,6 +59,7 @@ export function qaRoutes({ pilot, store, ownerAuthorized, verifyGlobalTarget, as
       return json({allowed:await pilot.checkGlobal(auth,body.installedEnvelope,target.version,target.api)});
     } catch(error) {
       const status = error.message === 'bad_request' ? 400 : known.get(error.message) ?? 503;
+      if (status === 503) console.error('pet_qa_request_failed', path.split('/').at(-1), safeDiagnostic(error));
       return json({error:status === 503 ? 'pet_qa_unavailable' : error.message},status);
     }
   };
