@@ -1,5 +1,6 @@
 """Prepare source only, using the published Loja composition and tested R5/PET pieces."""
 from hashlib import sha256
+from pet_production_bridge import configure as configure_production_bridge
 from pathlib import Path
 import subprocess
 import sys
@@ -168,6 +169,7 @@ def main():
     (ROOT / "PetVerifier.cs").write_bytes((PILOT / "PetVerifier.cs").read_bytes())
     offers = Path(__file__).with_name("PetProductionOffers.cs")
     (ROOT / offers.name).write_bytes(offers.read_bytes())
+    configure_production_bridge(ROOT, PILOT, replace_once)
     if any((ROOT / filename).exists() for filename in ("QaIsolation.cs", "PetQaUi.cs", "PetQaPublic.pem")):
         raise ValueError("Unexpected QA-only source in the common composition")
 

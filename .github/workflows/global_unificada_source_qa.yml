@@ -40,5 +40,17 @@ jobs:
         run: |
           python integration/qa/global-unificada/prepare.py
           if($LASTEXITCODE -ne 0){throw 'Composição da GLOBAL reprovada'}
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'Ferramentas nativas do notificador ausentes'}
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $command = 'call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS'
+          cmd /d /c $command
+          if($LASTEXITCODE -ne 0){throw 'Build do notificador reprovado'}
+          $fixture = Join-Path $env:RUNNER_TEMP 'global-pet-native-test'
+          New-Item $fixture -ItemType Directory -Force | Out-Null
+          $probe = Start-Process -FilePath (Resolve-Path candidate/current-embedded/Notifier.exe) -ArgumentList "--self-test `"$fixture`"" -Wait -PassThru
+          if($probe.ExitCode -ne 0){throw 'Autoteste do notificador reprovado'}
+          Get-Content (Join-Path $fixture 'native-results.json')
           dotnet build candidate/LealInfoPDV.csproj -c Release -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'Compilação da composição reprovada'}

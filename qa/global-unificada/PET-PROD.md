@@ -4,9 +4,9 @@ Destino acordado: `leal-pdv-pet-prod.lealinfopdvnovo.workers.dev`. Este document
 
 ## GitHub — ambiente pet-prod
 
-- Configurar Adriano como único revisor obrigatório, bloquear autoaprovação e bypass administrativo e restringir a branch de execução à candidata revisada. O disparador e o revisor precisam ser contas distintas.
+- Configurar Adriano como único revisor obrigatório, permitir a aprovação pela mesma conta e bloquear bypass administrativo e restringir a branch de execução à candidata revisada. O Claude pode disparar pela conta do Adriano. O job ainda espera sua aprovação explícita no GitHub.
 - Variável do ambiente: `PET_PROD_REQUIRED_REVIEWER`, login do Adriano no GitHub.
-- Secret temporário: `PET_PROD_BOOTSTRAP_TOKEN`, token fine-grained restrito a este repositório com **Environments: Read and write** para listar e gravar o secret. Revogar o token após a geração confirmada. O token de execução padrão não substitui essa permissão.
+- Secret temporário: `PET_PROD_BOOTSTRAP_TOKEN`, token fine-grained restrito a este repositório com **Environments: Read and write** para listar e gravar o secret. Usar validade de um dia e remover o secret e revogar o token após a geração confirmada. O token de execução padrão não substitui essa permissão.
 - O workflow gera P-256 na memória temporária do runner, armazena o PEM privado em `PET_PROD_SIGNING_KEY_PEM` no ambiente e publica apenas o PEM público e SHA-256 do SPKI DER. A execução recusa sobrescrever o secret. A aprovação desse job autoriza só a geração da chave. Cada publicação de PET de produção exige outra aprovação no ambiente protegido.
 
 ## Cloudflare — acesso de deploy

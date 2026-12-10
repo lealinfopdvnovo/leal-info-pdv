@@ -14,7 +14,9 @@ internal static class PetProductionOffers
         MaxResponseContentBufferSize = 65536
     };
 
-    internal static async Task<PetManifest?> QueryAsync(
+    internal sealed record VerifiedOffer(string Envelope, PetManifest Manifest);
+
+    internal static async Task<VerifiedOffer?> QueryAsync(
         string bearer, string installedVersion, string publicKeyPem, string expectedSpkiSha256,
         CancellationToken cancellationToken)
     {
@@ -50,14 +52,14 @@ internal static class PetProductionOffers
             descriptor.GetProperty("TargetClientCode").GetString() != code)
             throw new InvalidDataException("Oferta PET de produção incompatível.");
 
-        var offer = PetVerifier.Verify(descriptor.GetProperty("SignedManifest").GetRawText(),
-            publicKeyPem, code, serial[7..]);
+        string envelope = descriptor.GetProperty("SignedManifest").GetRawText();
+        var offer = PetVerifier.Verify(envelope, publicKeyPem, code, serial[7..]);
         if (!ReferenceEquals(InstallationLicense.Current, license) ||
             license.ExpiresUtc <= DateTimeOffset.UtcNow ||
             !PetVerifier.Compatible(offer, core, PetRuntime.ApiVersion) ||
             Normalize(Version.Parse(offer.Version)) <= Normalize(installed))
             return null;
-        return offer;
+        return new VerifiedOffer(envelope, offer);
     }
 
     private static Version Normalize(Version version) =>
