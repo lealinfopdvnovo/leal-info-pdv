@@ -46,7 +46,8 @@ export function legacySessions({ approvedDevice, verifyLicense, putChallenge, ta
       const nonce = hex(32);
       const activationId = legacyActivationId(code, allowed.terms.serial);
       await putChallenge(id, {
-        code, nonce, activationId, fingerprint, revision: allowed.terms.revision, expiresAt: Math.min(now + 60_000, allowed.terms.expiresAt ?? Infinity)
+        code, nonce, activationId, fingerprint, revision: allowed.terms.revision, licenseExpiresAt: allowed.terms.expiresAt ?? null,
+        expiresAt: Math.min(now + 60_000, allowed.terms.expiresAt ?? Infinity)
       });
       return { id, nonce };
     },
@@ -90,7 +91,7 @@ export function legacySessions({ approvedDevice, verifyLicense, putChallenge, ta
       }, Buffer.from(body.signature, 'base64'));
       if (!valid) return null;
       const token = randomBytes(32).toString('base64url');
-      const expiresAt = seconds(Math.min(now + 5 * 60_000, record.expiresAt ?? Infinity));
+      const expiresAt = seconds(Math.min(now + 5 * 60_000, challenge.licenseExpiresAt ?? Infinity, record.expiresAt ?? Infinity));
       await putSession(code, hash(token), {
         activationId: challenge.activationId, fingerprint: challenge.fingerprint,
         revision: challenge.revision, expiresAt
