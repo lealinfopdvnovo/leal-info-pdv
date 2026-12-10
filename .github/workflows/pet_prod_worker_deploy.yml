@@ -20,10 +20,10 @@ jobs:
     environment: pet-prod
     env:
       GH_TOKEN: ${{ github.token }}
-      CANDIDATE_SHA: '85653119cca3f6f7afdc7618345a13f7f6739595'
-      CANDIDATE_RUN: '48662588341'
-      CANDIDATE_ARTIFACT: '16462652010'
-      CANDIDATE_DIGEST: 'a9de9e3c336e0e9d21fec5418a08ebd9d909b664833b45f2e3d53d37c0c8d11e'
+      CANDIDATE_SHA: 'c176de5939f5b9b1b359c28d0d5a625d66edfbca'
+      CANDIDATE_RUN: '48664607587'
+      CANDIDATE_ARTIFACT: '16463033476'
+      CANDIDATE_DIGEST: '624c8ea14a229098fb87735a2168b26c8c31b3508242cfd0f12a79c604043dd4'
     steps:
       - name: Conferir origem, artefato e destino congelados
         shell: bash
