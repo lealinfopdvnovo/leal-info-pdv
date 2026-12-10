@@ -123,7 +123,10 @@ export function pilot({ authorize, store, assets, publicKey, clock = Date.now })
       if (m.petVersion !== petVersion || compareVersions(petVersion,installedVersion) <= 0 ||
           !compatible(m,currentCore,currentApi)) throw new Error('not_available');
       try { return await assets.open(record.assetId, m); }
-      catch (error) { throw new QaFailure('github_release_failed',error?.status); }
+      catch (error) {
+        if (error instanceof QaFailure) throw error;
+        throw new QaFailure('github_release_failed',error?.status);
+      }
     },
     async report(credential, petVersion, outcome, code) {
       const identity = await current(credential);
