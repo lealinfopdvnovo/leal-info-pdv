@@ -7,6 +7,8 @@ const labels = Object.freeze({
   firestore_license_failed:'firestore_license',
   firestore_channel_denied:'firestore_channel',
   firestore_channel_failed:'firestore_channel',
+  firestore_receipt_failed:'firestore_receipt',
+  firestore_receipt_denied:'firestore_receipt',
   firestore_transaction_failed:'firestore_session',
   manifest_verification_failed:'manifest',
   key_mismatch:'manifest',
