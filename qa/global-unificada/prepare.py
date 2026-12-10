@@ -16,6 +16,7 @@ CHECKOUTS = {
     "backup-recipe": "e00766afb701c3c4f9a0f269d5e5ad53daf8c006",
     "fixes": "6b350f12bfc564e69c0fcb84157a43f0f1337725",
     "r5-source": "bf71477b4e3f2a37d08c4c568f0f24ea381d983c",
+    "fade-source": "2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80",
     "pilot": "1ffff749d0dd5b3322acc2137962d3b3d61bbe56",
 }
 
@@ -73,6 +74,64 @@ def configure_toolbar():
     (ROOT / "PetToolbar.cs").write_bytes((PILOT / "PetToolbar.cs").read_bytes())
 
 
+def configure_plan_presentation():
+    release = FIXES / "qa/universal-release/prepare.py"
+    source = release.read_text(encoding="utf-8-sig")
+    _, rules, remainder = source.partition("# Enforce the edition at both module entry points in the universal payload.")
+    rules_source, end_rules, _ = remainder.partition("# Show a non-blocking reminder until a company logo is saved.")
+    _, home, remainder = source.partition("# Apply the Standard presentation only to the Universal test payload.")
+    home_source, end_home, _ = remainder.partition("# Check the installed Standard upgrade dialog before the mouse enters either button.")
+    if not all((rules, end_rules, home, end_home)):
+        raise ValueError("Universal plan presentation boundaries missing")
+
+    rules_source = replace_once(rules_source, '== "standard")\\n', '== "standard" && UsesHotmartPresentation)\\n')
+    namespace = {"root": ROOT, "main_form": ROOT / "MainForm.cs", "program": ROOT / "Program.cs"}
+    exec(compile(rules_source, str(release), "exec"), namespace)
+    # Preserve custom home screens for existing client profiles. Reuse the tested
+    # Standard Home, pílula and Plus dialog for eligible Hotmart licences.
+    home_source = replace_once(home_source,
+        'private static bool IsStandard => Licensing.InstallationLicense.Current?.Plan == \\"standard\\";',
+        'private static bool UsesHotmartPresentation => Licensing.InstallationLicense.Current is { Active: true, ActivationBinding: \\"email-serial-v1\\", DistributionProfile: \\"universal-v1\\" };\\n    private static bool IsStandard => UsesHotmartPresentation && Licensing.InstallationLicense.Current?.Plan == \\"standard\\";')
+    original_dialog = '            MessageBox.Show(this, \\"Este recurso está disponível a partir do plano Plus.\\",'
+    # The gate changes only the enclosing if; the original dialog anchor is unchanged.
+    assert original_dialog in home_source
+    exec(compile(home_source, str(release), "exec"), namespace)
+
+    program = ROOT / "Program.cs"
+    startup = program.read_text(encoding="utf-8-sig")
+    startup = replace_once(startup, "using(var opening = new Licensing.BrandSplashForm()) opening.ShowDialog();",
+        """using (Form opening = Licensing.InstallationLicense.Current is
+                            { Active: true, ActivationBinding: "email-serial-v1", DistributionProfile: "universal-v1" }
+                            ? new Licensing.HotmartBrandSplashForm()
+                            : new Licensing.BrandSplashForm()) opening.ShowDialog();""")
+    program.write_text(startup, encoding="utf-8")
+    fade = Path("fade-source/qa/hotmart-phase2a/r5-fade/BrandSplashForm.cs").read_text(encoding="utf-8-sig")
+    (ROOT / "Licensing/HotmartBrandSplashForm.cs").write_text(
+        fade.replace("BrandSplashForm", "HotmartBrandSplashForm"), encoding="utf-8")
+
+
+def configure_pet_notifier_route():
+    host = ROOT / "UpdateNotifierHost.cs"
+    source = host.read_text(encoding="utf-8-sig")
+    source = replace_once(source, r"Route={UpdateManager.NotifierRoute}\r\nApplication=",
+        r"Route={UpdateManager.NotifierRoute}\r\nPetFeed={PetProductionRoute.ForClient(identity)}\r\nPetUpdatesEnabled=0\r\nApplication=")
+    host.write_text(source, encoding="utf-8")
+    (ROOT / "PetProductionRoute.cs").write_text("""namespace LealInfoPDV;
+
+internal static class PetProductionRoute
+{
+    private const string Origin = "https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/";
+
+    internal static Uri ForClient(string code)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(code, @"\\A[0-9]{3,9}\\z"))
+            throw new ArgumentException("Código PET inválido.", nameof(code));
+        return new Uri(Origin + "clients/" + code + "/pet/version.json");
+    }
+}
+""", encoding="utf-8")
+
+
 def main():
     for directory, expected in CHECKOUTS.items():
         actual = subprocess.check_output(["git", "-C", directory, "rev-parse", "HEAD"], text=True).strip()
@@ -89,6 +148,8 @@ def main():
     configure_company_sync()
     configure_worker()
     configure_toolbar()
+    configure_plan_presentation()
+    configure_pet_notifier_route()
     if any((ROOT / filename).exists() for filename in ("QaIsolation.cs", "PetQaUi.cs", "PetQaPublic.pem")):
         raise ValueError("Unexpected QA-only source in the common composition")
 
