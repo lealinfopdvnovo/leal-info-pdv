@@ -16,7 +16,7 @@ export async function exchangeFirebaseToken(apiKey, refreshToken, send = (url, o
   let data;
   try { data = await response.json(); }
   catch { throw new QaFailure('firebase_token_response_invalid',response.status); }
-  if (typeof data?.id_token !== 'string' || !data.id_token || !(Number(data.expires_in) > 0))
+  if (typeof data?.id_token !== 'string' || !data.id_token || !Number.isFinite(Number(data.expires_in)) || !(Number(data.expires_in) > 0))
     throw new QaFailure('firebase_token_response_invalid',response.status);
   return data;
 }
