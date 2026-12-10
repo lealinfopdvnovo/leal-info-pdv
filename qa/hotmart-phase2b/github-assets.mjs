@@ -1,3 +1,5 @@
+import { QaFailure } from './qa-diagnostics.mjs';
+
 // The repository and credential come from QA configuration, never from a client or manifest.
 const downloadHosts = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 export function githubTokenHealth(expiresAt, clock = Date.now) {
@@ -15,21 +17,33 @@ export function githubAssets({ repository, token, expiresAt, clock = Date.now, f
     health:() => githubTokenHealth(expiresAt,clock),
     async open(assetId, manifest) {
       if (['expired','expiration_unconfigured'].includes(githubTokenHealth(expiresAt,clock).status))
-        throw new Error('github_token_unavailable');
-      if (!/^[1-9]\d{0,19}$/.test(assetId)) throw new Error('invalid_asset');
+        throw new QaFailure('github_token_unavailable');
+      if (!/^[1-9]\d{0,19}$/.test(assetId)) throw new QaFailure('github_asset_invalid');
       const endpoint = 'https://api.github.com/repos/' + repository + '/releases/assets/' + assetId;
-      let response = await fetcher(endpoint, { redirect:'manual', headers:{
-        Accept:'application/octet-stream', Authorization:'Bearer ' + token
-      } });
+      async function request(url, stage, headers) {
+        let response;
+        try { response = await fetcher(url, { redirect:'manual', ...(headers ? { headers } : {}) }); }
+        catch { throw new QaFailure(stage === 'asset' ? 'github_asset_transport_failed' : 'github_redirect_transport_failed'); }
+        console.info('pet_qa_github_http',{stage,status:response.status});
+        return response;
+      }
+      let response = await request(endpoint,'asset',{
+        'User-Agent':'leal-pdv-pet-qa-007', Accept:'application/octet-stream',
+        'X-GitHub-Api-Version':'2022-11-28', Authorization:'Bearer ' + token.trim()
+      });
+      let stage = 'asset';
       if (response.status === 302) {
-        const url = new URL(response.headers.get('location'));
+        let url;
+        try { url = new URL(response.headers.get('location')); }
+        catch { throw new QaFailure('github_redirect_invalid',response.status); }
         if (url.protocol !== 'https:' || !downloadHosts.has(url.hostname) ||
-            url.port || url.username || url.password) throw new Error('invalid_asset_redirect');
-        response = await fetcher(url, { redirect:'error' });
+            url.port || url.username || url.password) throw new QaFailure('github_redirect_invalid',response.status);
+        stage = 'redirect';
+        response = await request(url.href,stage);
       }
       const length = response.headers.get('content-length');
       if (response.status !== 200 || !response.body || (length !== null && Number(length) !== manifest.size))
-        throw new Error('invalid_asset_response');
+        throw new QaFailure(stage === 'asset' ? 'github_asset_failed' : 'github_redirect_failed',response.status);
       let total = 0;
       const body = response.body.pipeThrough(new TransformStream({
         transform(chunk, controller) {
