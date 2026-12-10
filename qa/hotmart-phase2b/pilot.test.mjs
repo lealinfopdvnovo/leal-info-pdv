@@ -142,3 +142,20 @@ test('Firebase sends the fixed Referer and logs only the stage, code and HTTP st
     ['pet_qa_request_failed','query',{stage:'firestore_session',code:'firestore_session_denied',upstreamStatus:403}]
   ]);
 });
+
+test('Firebase trims credentials and only emits recognized Google messages', async () => {
+  const { exchangeFirebaseToken } = await import('./firebase-token.mjs');
+  const { safeDiagnostic } = await import('./qa-diagnostics.mjs');
+  for(const message of ['INVALID_REFRESH_TOKEN','USER_DISABLED','TOKEN_EXPIRED','secret at user@example.invalid']) {
+    await assert.rejects(exchangeFirebaseToken(' fixture-key \n',' fixture-token \r\n',async (url,options) => {
+      assert.equal(new URL(url).searchParams.get('key'),'fixture-key');
+      assert.equal(options.body.get('refresh_token'),'fixture-token');
+      return Response.json({error:{message}},{status:400});
+    }), error => {
+      const expected = { stage:'firebase_token', code:'firebase_token_exchange_failed', upstreamStatus:400 };
+      if (!message.includes(' ')) expected.googleMessage = message;
+      assert.deepEqual(safeDiagnostic(error),expected);
+      return true;
+    });
+  }
+});
