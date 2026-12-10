@@ -68,7 +68,7 @@ function manifest(envelope, identity) {
       typeof envelope.signature !== 'string') return null;
   const signature = Buffer.from(envelope.signature, 'base64');
   return signature.length === 64 && verify('sha256', Buffer.from(JSON.stringify(canonical)),
-    { key:pet, dsaEncoding:'ieee-p1363' }, signature) ? canonical : null;
+    { key:petPem, dsaEncoding:'ieee-p1363' }, signature) ? canonical : null;
 }
 
 async function readBody(request) {
