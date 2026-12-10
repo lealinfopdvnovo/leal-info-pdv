@@ -1,4 +1,4 @@
-name: PET QA 007 - instalador R5 10.469.0.14
+name: PET QA 007 - instalador R5 10.469.0.15
 on:
   push:
     branches: [qa/hotmart-phase2b-007]
@@ -62,16 +62,16 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Payload reprovado'}
           & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' fixes/qa/universal-release/setup.iss
           if($LASTEXITCODE -ne 0){throw 'Setup reprovado'}
-          $installer = Get-Item release-output/Leal_Info_PDV_PET_QA_007_10.469.0.14.exe
+          $installer = Get-Item release-output/Leal_Info_PDV_PET_QA_007_10.469.0.15.exe
           $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if($install.ExitCode -ne 0){throw 'Instalação QA reprovada'}
           $exe = Get-Item "$env:ProgramFiles/LEAL INFO PDV PET QA 007/LealInfoPDV.exe"
-          if($exe.VersionInfo.FileVersion -ne '10.469.0.14'){throw 'Versão instalada incorreta'}
+          if($exe.VersionInfo.FileVersion -ne '10.469.0.15'){throw 'Versão instalada incorreta'}
           Get-FileHash $installer.FullName | Select-Object -ExpandProperty Hash | Set-Content release-output/SHA256.txt
           Write-Host "Installed EXE version: $($exe.VersionInfo.FileVersion)"
           Get-Content release-output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Leal_Info_PDV_PET_QA_007_10.469.0.14
+          name: Leal_Info_PDV_PET_QA_007_10.469.0.15
           path: release-output/
           if-no-files-found: error
