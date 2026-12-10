@@ -1,0 +1,38 @@
+name: PET produção - sonda das regras (somente teste)
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_rules_probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: |
+          pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json, time, google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          c,_=google.auth.default(scopes=['https://www.googleapis.com/auth/cloud-platform']); s=AuthorizedSession(c)
+          api='https://firebaserules.googleapis.com/v1/'; P='novo-91da7436'
+          name=s.get(f'{api}projects/{P}/releases/cloud.firestore').json()['rulesetName']
+          src=s.get(api+name).json()['source']
+          W='yPYMPOa6wkdk23aiR1AvkOR5DWl2'; doc='/databases/(default)/documents/'; h='a'*64
+          now=int(time.time())
+          def v(x):
+              return {'integerValue':str(x)} if isinstance(x,int) else {'stringValue':x}
+          cases=[]
+          for coll in ['petProdHomologationEmailSessions','petProdEmailSessions']:
+            for label,data in [('ok',{'activationId':h,'revision':1,'expiresAt':now+290})]:
+              cases.append({'expectation':'ALLOW','request':{'auth':{'uid':W},'path':doc+f'{coll}/007/tokens/{h}','method':'create',
+                 'resource':{'data':data}},'resource':None})
+          cases.append({'expectation':'ALLOW','request':{'auth':{'uid':W},'path':doc+f'petProdHomologation/007','method':'get'}})
+          r=s.post(f'{api}projects/{P}:test',json={'source':src,'testSuite':{'testCases':cases}}).json()
+          for c,t in zip(cases,r.get('testResults',[])):
+              print(c['request']['method'],c['request']['path'].split('documents/')[1][:60],'->',t.get('state'),json.dumps(t.get('debugMessages',[]))[:300], json.dumps(t.get('functionCalls',[]))[:200])
+          if r.get('issues'): print(json.dumps(r['issues'])[:1500])
+          PY
