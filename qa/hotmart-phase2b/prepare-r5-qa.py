@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old,new),encoding="utf-8")
 
 replace(root / "LealInfoPDV.csproj","<FileVersion>10.469.0.11</FileVersion>",
-        "<FileVersion>10.469.0.13</FileVersion>")
+        "<FileVersion>10.469.0.14</FileVersion>")
 replace(root / "LealInfoPDV.csproj","</Project>",
         '  <ItemGroup><EmbeddedResource Include="PetQaPublic.pem" LogicalName="PetQa007.PublicKey" /></ItemGroup>\n</Project>')
 for name in ["AtomicPetSlot.cs","PetVerifier.cs","PetZipStage.cs","PetQaUi.cs"]:
@@ -50,7 +50,7 @@ replace(main,marker,marker+'''
         Shown += (_, _) =>
         {
             if (Licensing.InstallationLicense.Current?.ClientCode != "007") return;
-            var petQa = new global::LealInfo.PetQa.PetQaUi();
+            var petQa = new global::LealInfo.PetQa.PetQaUi(this);
             var petPoll = new System.Windows.Forms.Timer { Interval = 30000 };
             petPoll.Tick += async (_, _) =>
             {
@@ -66,6 +66,6 @@ setup = Path("fixes/qa/universal-release/setup.iss")
 text = setup.read_text(encoding="utf-8-sig")
 text = text.replace("AppId=LEAL_INFO_PDV_UNIVERSAL","AppId=LEAL_INFO_PDV_PET_QA_007")
 text = text.replace("LEAL INFO PDV UNIVERSAL","LEAL INFO PDV PET QA 007")
-text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.13")
-text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_QA_007_10.469.0.13")
+text = text.replace("AppVersion=10.469.0.11","AppVersion=10.469.0.14")
+text = text.replace("Leal_Info_PDV_Setup_Universal_R5","Leal_Info_PDV_PET_QA_007_10.469.0.14")
 setup.write_text(text,encoding="utf-8-sig")
