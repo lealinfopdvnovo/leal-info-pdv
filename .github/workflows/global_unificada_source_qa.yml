@@ -88,6 +88,36 @@ jobs:
             python integration/qa/global-unificada/homologation/package.py --client $code --version $versions[$code] --core 10.470 --dll $files[$code] --output "$stage/pet-$code.zip"
             if($LASTEXITCODE -ne 0){throw "ZIP do PET $code reprovado"}
           }
+      - name: Conferir e preparar artefatos PET 001 e 007
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'global-pet-zips'
+          foreach($code in @('001','007')){
+            $zip = Join-Path $stage "pet-$code.zip"
+            if(!(Test-Path $zip)){throw "ZIP ausente: $zip"}
+            $entries = [IO.Compression.ZipFile]::OpenRead($zip)
+            try {
+              $names = @($entries.Entries | ForEach-Object FullName | Sort-Object)
+              if(($names -join ',') -cne 'Extensions/PET/Pet.dll,Extensions/PET/manifest.json'){throw "Estrutura invalida: $code"}
+              $manifestEntry = $entries.GetEntry('Extensions/PET/manifest.json')
+              $reader = [IO.StreamReader]::new($manifestEntry.Open())
+              try {$manifest = $reader.ReadToEnd() | ConvertFrom-Json} finally {$reader.Dispose()}
+              $expectedVersion = if($code -eq '007'){'1.4'}else{'1.3'}
+              if($manifest.Identity -cne $code -or $manifest.TargetClientCode -cne $code -or $manifest.Version -cne $expectedVersion -or $manifest.MinGlobalVersion -cne '10.470' -or $manifest.ApiVersion -ne 1){throw "Manifest invalido: $code"}
+            } finally {$entries.Dispose()}
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-007-input
+          path: ${{ runner.temp }}/global-pet-zips/pet-007.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-001-input
+          path: ${{ runner.temp }}/global-pet-zips/pet-001.zip
+          if-no-files-found: error
+          retention-days: 30
   firestore-rules-readonly:
     runs-on: ubuntu-latest
     permissions:
