@@ -1,0 +1,88 @@
+name: PET homologação - publicar catálogo 007
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_homologation_catalog.yml']
+  workflow_dispatch:
+    inputs:
+      draft_tag:
+        description: Tag do rascunho assinado (pet-homol-draft-<run>)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-homologation-catalog
+  cancel-in-progress: false
+jobs:
+  catalog:
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    env:
+      PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
+      DRAFT_TAG: ${{ inputs.draft_tag }}
+      CODE: '007'
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Baixar pacote assinado do rascunho e publicar em pré-release privada
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_TAG" =~ ^pet-homol-draft-[0-9]+$ ]]
+          gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
+          rel=$(gh api "repos/$PET_REPO/releases?per_page=100" | jq -c --arg t "$DRAFT_TAG" '[.[]|select(.tag_name==$t and .draft)][0]')
+          test "$rel" != "null"
+          mkdir -p private
+          for name in "pet-$CODE.zip" "pet-$CODE-signed.json"; do
+            id=$(jq -r --arg n "$name" '.assets[]|select(.name==$n)|.id' <<<"$rel")
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api -H 'Accept: application/octet-stream' "repos/$PET_REPO/releases/assets/$id" > "private/$name"
+          done
+          python3 - <<'PY'
+          import hashlib, json
+          code='007'
+          env=json.load(open(f'private/pet-{code}-signed.json'))
+          m=env['manifest']; data=open(f'private/pet-{code}.zip','rb').read()
+          assert set(env)=={'manifest','signature'} and m['clientCode']==code and m['schemaVersion']==2
+          assert hashlib.sha256(data).hexdigest()==m['sha256'] and len(data)==m['size']
+          print('Pacote', code, m['petVersion'], 'confere com o manifesto assinado.')
+          PY
+          ver=$(jq -r .manifest.petVersion "private/pet-$CODE-signed.json")
+          tag="pet-homol-$CODE-v$ver-$GITHUB_RUN_ID"
+          gh release create "$tag" --repo "$PET_REPO" --prerelease --latest=false --title "Homologação PET $CODE v$ver" "private/pet-$CODE.zip"
+          asset=$(gh release view "$tag" --repo "$PET_REPO" --json assets --jq ".assets[]|select(.name==\"pet-$CODE.zip\")|.apiUrl" | grep -oE '[0-9]+$')
+          [[ "$asset" =~ ^[1-9][0-9]{0,19}$ ]]
+          echo "ASSET_ID=$asset" >> "$GITHUB_ENV"
+          echo "Pré-release $tag, asset $asset"
+      - name: Gravar catálogo petProdHomologation/007 no Firestore
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json, os, google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          code=os.environ['CODE']
+          env=json.load(open(f'private/pet-{code}-signed.json'))
+          def val(v):
+              if isinstance(v,bool): return {'booleanValue':v}
+              if isinstance(v,int): return {'integerValue':str(v)}
+              if isinstance(v,str): return {'stringValue':v}
+              if isinstance(v,dict): return {'mapValue':{'fields':{k:val(x) for k,x in v.items()}}}
+              raise TypeError(type(v))
+          doc={'suspended':False,'envelope':env,'assetId':os.environ['ASSET_ID']}
+          creds,_=google.auth.default(scopes=['https://www.googleapis.com/auth/datastore'])
+          s=AuthorizedSession(creds)
+          url=f'https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/petProdHomologation/{code}'
+          r=s.patch(url,json={'fields':{k:val(v) for k,v in doc.items()}},timeout=25); r.raise_for_status()
+          back=s.get(url,timeout=25).json()['fields']
+          assert back['suspended']['booleanValue'] is False and back['assetId']['stringValue']==os.environ['ASSET_ID']
+          print('Catálogo gravado: petProdHomologation/'+code, 'versão', env['manifest']['petVersion'], 'asset', os.environ['ASSET_ID'])
+          PY
+      - name: Limpar
+        if: always()
+        run: rm -rf private
