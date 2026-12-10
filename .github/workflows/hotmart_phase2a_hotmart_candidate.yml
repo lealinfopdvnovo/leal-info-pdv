@@ -2,7 +2,7 @@ name: Hotmart 37 - candidato CompanySync sem allowlist
 on:
   push:
     branches: [qa/hotmart-phase2a-hotmart-candidate]
-    paths: ['qa/hotmart-phase2a/**', 'qa/hotmart-automation/cloudflare/**', '.github/workflows/hotmart_phase2a_hotmart_candidate.yml']
+    paths: ['qa/hotmart-phase2a/**', 'qa/hotmart-automation/cloudflare/**', 'qa/hotmart-automation/offer.json', '.github/workflows/hotmart_phase2a_hotmart_candidate.yml']
 permissions:
   contents: read
 env:
