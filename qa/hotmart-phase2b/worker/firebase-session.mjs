@@ -3,24 +3,20 @@ import licencePublicKey from '../../hotmart-automation/original-seller-public.pe
 import petPublicKey from '../pet-qa-007-public.pem';
 import { matchesSession } from '../session.mjs';
 
-const host = 'https://securetoken.googleapis.com/v1/token';
+import { exchangeFirebaseToken, firebaseReferer } from '../firebase-token.mjs';
+import { firestoreStep } from '../qa-diagnostics.mjs';
 const ownerEmail = 'lealinfopdvnovo@gmail.com';
 const fingerprint = /^[a-f0-9]{64}$/;
 
 export function firebaseAdapters(env) {
   if (!env.PET_QA_FIREBASE_WEB_API_KEY || !env.PET_QA_FIREBASE_REFRESH_TOKEN) return null;
-  const apiKey = encodeURIComponent(env.PET_QA_FIREBASE_WEB_API_KEY);
+  const apiKey = env.PET_QA_FIREBASE_WEB_API_KEY;
   let token, expiry = 0, pending;
   const getToken = async () => {
     if (token && Date.now() < expiry) return token;
     if (!pending) {
       pending = (async () => {
-        const response = await fetch(host + '?key=' + apiKey,{method:'POST',
-          body:new URLSearchParams({grant_type:'refresh_token',refresh_token:env.PET_QA_FIREBASE_REFRESH_TOKEN})});
-        if (!response.ok) throw new Error('qa_firebase_auth_failed');
-        const data = await response.json();
-        if (!data.id_token || !Number.isFinite(Number(data.expires_in)))
-          throw new Error('qa_firebase_auth_failed');
+        const data = await exchangeFirebaseToken(apiKey,env.PET_QA_FIREBASE_REFRESH_TOKEN);
         token = data.id_token;
         expiry = Date.now() + Math.max(0,Number(data.expires_in) - 90) * 1000;
         return token;
@@ -47,12 +43,16 @@ export function firebaseAdapters(env) {
   }
   return {
     db,petPublicKey,licenseTerms,
-    sessionStore:{transaction:fn=>db.runTransaction(tx=>fn({get:async path=>(await tx.get(db.doc(path))).data()}))},
+    sessionStore:{transaction:fn=>firestoreStep(() => db.runTransaction(tx=>fn({
+      get:path=>firestoreStep(async () => (await tx.get(db.doc(path))).data(),
+        path === 'companySyncSessions/007' ? 'firestore_session_failed' : 'firestore_license_failed',
+        path === 'companySyncSessions/007' ? 'firestore_session_denied' : 'firestore_license_denied')
+    })),'firestore_transaction_failed')},
     async ownerAuthorized(credential) {
       const match = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(credential ?? '');
       if (!match) return false;
-      const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+apiKey,{
-        method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:match[1]})
+      const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+encodeURIComponent(apiKey),{
+        method:'POST',headers:{'content-type':'application/json',Referer:firebaseReferer},body:JSON.stringify({idToken:match[1]})
       });
       if (!response.ok) return false;
       const account = (await response.json()).users?.[0];
