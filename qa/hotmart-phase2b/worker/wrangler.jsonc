@@ -1,11 +1,28 @@
 {
   "name": "leal-pdv-pet-qa-007",
-  "main": "worker.mjs",
+  "main": "entry.mjs",
   "compatibility_date": "2026-12-07",
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
   "observability": {
     "enabled": true
-  }
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "PET_QA_ENABLED": "0",
+    "PET_QA_CLIENT_CODE": "007",
+    "PET_QA_GITHUB_REPOSITORY": "lealinfopdvnovo/leal-info-pdv-pets"
+  },
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.pem"
+      ],
+      "fallthrough": true
+    }
+  ]
 }
