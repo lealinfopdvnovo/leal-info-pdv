@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CANDIDATE_SHA: '0930c8537f5b07e1c9bd9e1a97d8804a5bb97b77'
-      CANDIDATE_RUN: '48458896757'
-      CANDIDATE_ARTIFACT: '16360870259'
+      CANDIDATE_RUN: '48460699740'
+      CANDIDATE_ARTIFACT: '16360204306'
       CANDIDATE_DIGEST: '46562f8b4acc096cbdb70ec0f5b32399c7cdc2683bc7b7334f283a2a90a896f4'
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
