@@ -1,0 +1,25 @@
+name: PET QA 007 - candidato de integração do Worker
+on:
+  push:
+    branches: [qa/hotmart-phase2b-worker-pilot]
+    paths: ['.github/workflows/hotmart_pet_qa_pilot_candidate.yml', 'qa/hotmart-phase2b/**']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test qa/hotmart-phase2b/pilot.test.mjs qa/hotmart-phase2b/worker/worker.test.mjs
+      - name: Dry-run do Worker exclusivo de QA com escrita desligada
+        run: |
+          jq -e '.name == "leal-pdv-pet-qa-007" and .vars.PET_QA_ENABLED == "0"' qa/hotmart-phase2b/worker/wrangler.jsonc
+          npx --yes wrangler@4.50.0 deploy --dry-run --config qa/hotmart-phase2b/worker/wrangler.jsonc --outdir "$PWD/pilot-worker-package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-qa-007-pilot-worker-candidate
+          path: pilot-worker-package/
+          if-no-files-found: error
