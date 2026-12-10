@@ -1,3 +1,4 @@
+import { QaFailure, safeDiagnostic } from './qa-diagnostics.mjs';
 import bootstrap from './worker/worker.mjs';
 import { qaWorker } from './qa-worker.mjs';
 
@@ -12,9 +13,11 @@ export function workerWithQaAdapters(createAdapters) {
         return new Response(null,{status:404,headers:{'cache-control':'no-store'}});
       try {
         const adapters = await createAdapters(env);
-        if (!adapters) throw new Error('qa_datastore_not_provisioned');
+        if (!adapters) throw new QaFailure('qa_datastore_not_provisioned');
         return await qaWorker({...adapters,configuration:env}).fetch(request,env);
-      } catch {
+      } catch (error) {
+        if (pathname === '/qa/pet/007/query')
+          console.error('pet_qa_request_failed','query',safeDiagnostic(error));
         return Response.json({error:'pet_qa_unavailable'},{status:503,headers:{'cache-control':'no-store'}});
       }
     }
