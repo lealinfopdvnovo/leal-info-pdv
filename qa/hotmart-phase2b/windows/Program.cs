@@ -83,7 +83,7 @@ if (button != new PetButtonDefinition("TESTE PET","Bot√£o de teste do PET 007 ‚Ä
     throw new Exception("QA button mismatch");
 foreach (var payload in new[] {
     """{"label":"TESTE PET","message":"changed"}""",
-    """{"label":"TESTE\\nPET","message":"QA"}""",
+    """{"label":"TESTE\nPET","message":"QA"}""",
     """{"label":"1234567890123456789","message":"QA"}""",
     """{"label":"TESTE PET","message":"QA","command":"not allowed"}"""
 })
