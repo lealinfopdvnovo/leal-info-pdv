@@ -3,7 +3,8 @@ import { safeDiagnostic } from './qa-diagnostics.mjs';
 
 const cache = { 'cache-control':'private, no-store' };
 const json = (value,status = 200) => Response.json(value,{status,headers:cache});
-const getRoutes = new Set(['/qa/pet/007/panel','/qa/pet/007/health']);
+const petFeed = '/clients/007/pet/version.json';
+const getRoutes = new Set([petFeed,'/qa/pet/007/panel','/qa/pet/007/health']);
 const postRoutes = new Set(['/qa/pet/007/query','/qa/pet/007/download','/qa/pet/007/report',
   '/qa/pet/007/global','/qa/pet/007/publish']);
 const known = new Map([['forbidden',403],['invalid_report',400],['invalid_version',400],
@@ -37,6 +38,17 @@ export function qaRoutes({ pilot, store, ownerAuthorized, verifyGlobalTarget, as
     if (request.method !== (getRoutes.has(path) ? 'GET' : 'POST')) return json({error:'method_not_allowed'},405);
     const auth = request.headers.get('authorization');
     try {
+      if (path === petFeed) {
+        const query = new URL(request.url).searchParams;
+        const envelope = await pilot.query(auth,query.get('installed'),query.get('core'),Number(query.get('api')));
+        if (!envelope) return json(null);
+        const manifest = envelope.manifest;
+        if (manifest.petApiVersion !== 1) return json({error:'incompatible_pet_contract'},400);
+        return json({SchemaVersion:2,Component:'PET',TargetClientCode:manifest.clientCode,
+          Version:manifest.petVersion,Sha256:manifest.sha256,PetApiVersion:manifest.petApiVersion,
+          MinGlobalVersion:manifest.minCoreVersion,MaxGlobalVersionExclusive:'10.470',
+          PackageUrl:new URL('/qa/pet/007/download',request.url).href,SignedManifest:envelope});
+      }
       if (getRoutes.has(path)) {
         if (!await ownerAuthorized(auth)) return json({error:'forbidden'},403);
         return json(path.endsWith('/panel') ? panelStatus(await store.get('007')) : {githubToken:assetHealth()});
@@ -59,7 +71,7 @@ export function qaRoutes({ pilot, store, ownerAuthorized, verifyGlobalTarget, as
       return json({allowed:await pilot.checkGlobal(auth,body.installedEnvelope,target.version,target.api)});
     } catch(error) {
       const status = error.message === 'bad_request' ? 400 : known.get(error.message) ?? 503;
-      if (status === 503) console.error('pet_qa_request_failed', path.split('/').at(-1), safeDiagnostic(error));
+      if (status === 503) console.error('pet_qa_request_failed', path === petFeed ? 'feed_v2' : path.split('/').at(-1), safeDiagnostic(error));
       return json({error:status === 503 ? 'pet_qa_unavailable' : error.message},status);
     }
   };
