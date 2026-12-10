@@ -13,10 +13,16 @@ const labels = Object.freeze({
   qa_datastore_not_provisioned:'initialization',
   qa_request_unexpected:'route'
 });
+const googleMessages = new Set(['INVALID_REFRESH_TOKEN', 'TOKEN_EXPIRED', 'USER_DISABLED',
+  'USER_NOT_FOUND', 'INVALID_GRANT_TYPE', 'PROJECT_NUMBER_MISMATCH', 'API_KEY_INVALID',
+  'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_SERVICE_BLOCKED', 'INVALID_API_KEY']);
+
 export class QaFailure extends Error {
-  constructor(code, status) {
+  constructor(code, status, googleMessage) {
     super(code);
     this.code = Object.hasOwn(labels,code) ? code : 'qa_request_unexpected';
+    this.googleMessage = code === 'firebase_token_exchange_failed' && googleMessages.has(googleMessage)
+      ? googleMessage : undefined;
     this.upstreamStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
   }
 }
@@ -24,6 +30,8 @@ export function safeDiagnostic(error) {
   const code = error instanceof QaFailure && Object.hasOwn(labels,error.code)
     ? error.code : 'qa_request_unexpected';
   return { stage:labels[code], code,
+    ...(code === 'firebase_token_exchange_failed' && googleMessages.has(error?.googleMessage)
+      ? { googleMessage:error.googleMessage } : {}),
     ...(error instanceof QaFailure && Number.isInteger(error.upstreamStatus) &&
        error.upstreamStatus >= 100 && error.upstreamStatus <= 599 ? { upstreamStatus:error.upstreamStatus } : {}) };
 }
