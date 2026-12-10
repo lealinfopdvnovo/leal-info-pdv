@@ -1,0 +1,105 @@
+name: PET DLL - EXE e módulos para QA 007
+on:
+  push:
+    branches: [qa/hotmart-pet-dll-pilot]
+    paths: ['qa/hotmart-phase2b/dll-pilot/**', '.github/workflows/hotmart_pet_dll_pilot_qa.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c}
+      - uses: actions/checkout@v4
+        with: {path: pilot}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Reutilizar receita 37 e integrar primeiro provisionamento sem publicacao
+        shell: pwsh
+        run: |
+          python fixes/qa/pet-provisioning/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Preparacao da candidata reprovada'}
+      - name: Preparar somente produto universal, sem canais de clientes existentes
+        shell: pwsh
+        run: |
+          python fixes/qa/universal-stage3/universal/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Perfil universal reprovado'}
+          python fixes/qa/universal-release/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Separacao universal reprovada'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verificar manifesto, ZIP e botão nativamente no Windows
+        run: |
+          node pilot/qa/hotmart-phase2b/make-test-fixture.mjs fixture
+          if($LASTEXITCODE -ne 0){throw 'Fixture PET reprovada'}
+          dotnet run --project pilot/qa/hotmart-phase2b/windows -- fixture
+          if($LASTEXITCODE -ne 0){throw 'Contrato PET reprovado'}
+      - name: Gerar e instalar apenas a candidata de QA
+        shell: pwsh
+        run: |
+          python r5-source/qa/hotmart-phase2a/r5/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Integração CompanySync reprovada'}
+          python pilot/qa/hotmart-phase2b/dll-pilot/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Integração PET reprovada'}
+          $publicKey = Get-Content candidate/Network/SellerPublicKey.cs -Raw
+          $match = [regex]::Match($publicKey, '-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----')
+          if(!$match.Success){throw 'Chave pública não encontrada'}
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Convert]::FromBase64String($match.Groups[1].Value)))
+          if($hash -ne '4cd30e83f79792ecbcffa2259b11a8dd6800c4197d0ae29d03ac5d187523bf16'){throw 'Chave pública divergente do R4'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o release-payload -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build reprovado'}
+          New-Item release-evidence -ItemType Directory -Force | Out-Null
+          python fixes/qa/universal-release/package.py
+          if($LASTEXITCODE -ne 0){throw 'Payload reprovado'}
+          $reference=(Resolve-Path release-payload/LealInfoPDV.dll).Path
+          New-Item dll-pet-packages -ItemType Directory -Force | Out-Null
+          $moduleRoot=(Resolve-Path dll-pet-packages).Path
+          foreach($version in @('1.0','1.3','1.4')){
+            $flags=if($version -eq '1.3'){'PET_QA_13'}elseif($version -eq '1.4'){'PET_QA_14'}else{'PET_QA_10'}
+            $module=Join-Path $moduleRoot ("build-"+$version)
+            dotnet build pilot/qa/hotmart-phase2b/dll-pilot/Pet.csproj -c Release -o $module "-p:PetCoreDll=$reference" "-p:PetVersion=$version" "-p:DefineConstants=$flags"
+            if($LASTEXITCODE -ne 0){throw 'Build da DLL PET reprovado'}
+            if($version -eq '1.0'){
+              python pilot/qa/hotmart-phase2b/dll-pilot/package.py "$module/Pet.dll" $version release-payload/Extensions/PET
+            }else{
+              python pilot/qa/hotmart-phase2b/dll-pilot/package.py "$module/Pet.dll" $version "dll-pet-packages/pet-007-$version.zip"
+            }
+            if($LASTEXITCODE -ne 0){throw 'Empacotamento do PET reprovado'}
+          }
+          & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' fixes/qa/universal-release/setup.iss
+          if($LASTEXITCODE -ne 0){throw 'Setup reprovado'}
+          $installer = Get-Item release-output/Leal_Info_PDV_PET_DLL_QA_10.469.0.17.exe
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if($install.ExitCode -ne 0){throw 'Instalação QA reprovada'}
+          $exe = Get-Item "$env:ProgramFiles/LEAL INFO PDV PET DLL QA/LealInfoPDV.exe"
+          if($exe.VersionInfo.FileVersion -ne '10.469.0.17'){throw 'Versão instalada incorreta'}
+          Get-FileHash $installer.FullName | Select-Object -ExpandProperty Hash | Set-Content release-output/SHA256.txt
+          Write-Host "Installed EXE version: $($exe.VersionInfo.FileVersion)"
+          Get-Content release-output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leal_Info_PDV_PET_DLL_QA_10.469.0.17
+          path: release-output/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-007-modules-dll-qa-unpublished
+          path: dll-pet-packages/*.zip
+          if-no-files-found: error
