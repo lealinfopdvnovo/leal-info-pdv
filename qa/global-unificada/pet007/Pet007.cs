@@ -34,6 +34,11 @@ public sealed class Qa007Extension : IPetExtension
                 MessageBox.Show(form,"Botão de teste do PET 007 — versão 1.6 instalada pela bandeirinha.",
                     "TESTE PET",MessageBoxButtons.OK,MessageBoxIcon.Information)))
             throw new InvalidOperationException("Atalho PET indisponível.");
+#elif PET_QA_17
+        if (!toolbar.AddPetToolbarButton("qa.pet.teste",new("TESTE PET",CreateIcon,Before:"LOGOUT"),() =>
+                MessageBox.Show(form,"Botão de teste do PET 007 — versão 1.7 instalada pela bandeirinha.",
+                    "TESTE PET",MessageBoxButtons.OK,MessageBoxIcon.Information)))
+            throw new InvalidOperationException("Atalho PET indisponível.");
 #endif
     }
 
