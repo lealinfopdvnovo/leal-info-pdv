@@ -1,6 +1,7 @@
 """Prepare source only, using the published Loja composition and tested R5/PET pieces."""
 from hashlib import sha256
 from pet_production_bridge import configure as configure_production_bridge
+from pet_first_production import configure as configure_first_production
 from pathlib import Path
 import subprocess
 import sys
@@ -170,6 +171,18 @@ def main():
     offers = Path(__file__).with_name("PetProductionOffers.cs")
     (ROOT / offers.name).write_bytes(offers.read_bytes())
     configure_production_bridge(ROOT, PILOT, replace_once)
+    configure_first_production(ROOT, FIXES, replace_once)
+    update_manager = ROOT / "UpdateManager.cs"
+    update_manager.write_text(replace_once(update_manager.read_text(encoding="utf-8-sig"),
+        'CurrentVersion="10.469"', 'CurrentVersion="10.470"'), encoding="utf-8")
+    project = ROOT / "LealInfoPDV.csproj"
+    tree = ET.parse(project)
+    for name, value in (("Version", "10.470.0"), ("AssemblyVersion", "10.470.0.0"), ("FileVersion", "10.470.0.0")):
+        elements = list(tree.iter(name))
+        if len(elements) != 1:
+            raise ValueError(f"Unexpected project version field: {name}")
+        elements[0].text = value
+    tree.write(project, encoding="utf-8", xml_declaration=True)
     if any((ROOT / filename).exists() for filename in ("QaIsolation.cs", "PetQaUi.cs", "PetQaPublic.pem")):
         raise ValueError("Unexpected QA-only source in the common composition")
 

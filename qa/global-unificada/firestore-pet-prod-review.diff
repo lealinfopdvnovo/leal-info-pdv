@@ -1,0 +1,90 @@
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -51,6 +51,87 @@
+       allow get: if petQa007();
+     }
+ 
++    // Replace the placeholder with the exact Firebase Auth UID before review/publish.
++    function petProdWorker() {
++      return request.auth != null
++        && request.auth.uid == '__PET_PROD_FIREBASE_UID__';
++    }
++
++    function petCode(code) {
++      return code.matches('^[0-9]{3,9}$');
++    }
++
++    function petFingerprint(value) {
++      return value is string && value.matches('^[0-9a-f]{64}$');
++    }
++
++    match /clients/{code} {
++      allow get: if petProdWorker() && petCode(code);
++    }
++    match /companySyncSessions/{code} {
++      allow get: if petProdWorker() && petCode(code);
++    }
++    match /petProdDevices/{code}/keys/{fingerprint} {
++      allow get: if petProdWorker() && petCode(code) && petFingerprint(fingerprint);
++    }
++    match /{catalog}/{code} {
++      allow get: if petProdWorker() && petCode(code)
++        && catalog in ['petProdOffers', 'petProdHomologation'];
++    }
++
++    match /{challenges}/{id} {
++      function next() { return request.resource.data; }
++      allow get, delete: if petProdWorker()
++        && challenges in ['petProdChallenges', 'petProdHomologationChallenges']
++        && id.matches('^[0-9a-f]{32}$');
++      allow create: if petProdWorker()
++        && challenges in ['petProdChallenges', 'petProdHomologationChallenges']
++        && id.matches('^[0-9a-f]{32}$')
++        && next().keys().hasAll(['code','nonce','activationId','fingerprint','revision','expiresAt','licenseExpiresAt'])
++        && next().keys().hasOnly(['code','nonce','activationId','fingerprint','revision','expiresAt','licenseExpiresAt'])
++        && petCode(next().code)
++        && petFingerprint(next().nonce) && petFingerprint(next().activationId) && petFingerprint(next().fingerprint)
++        && next().revision is int && next().revision > 0
++        && next().expiresAt is int
++        && next().expiresAt > request.time.toMillis()
++        && next().expiresAt <= request.time.toMillis() + 65000
++        && (next().licenseExpiresAt == null || (next().licenseExpiresAt is int
++          && next().licenseExpiresAt >= next().expiresAt));
++    }
++
++    match /{sessions}/{code}/tokens/{tokenHash} {
++      function next() { return request.resource.data; }
++      function emailSession() {
++        return sessions in ['petProdEmailSessions','petProdHomologationEmailSessions'];
++      }
++      function legacySession() {
++        return sessions in ['petProdLegacySessions','petProdHomologationLegacySessions'];
++      }
++      allow get: if petProdWorker() && petCode(code) && petFingerprint(tokenHash)
++        && (emailSession() || legacySession());
++      allow create: if petProdWorker() && petCode(code) && petFingerprint(tokenHash)
++        && ((emailSession() && next().keys().hasOnly(['activationId','revision','expiresAt']))
++          || (legacySession() && next().keys().hasOnly(['activationId','revision','expiresAt','fingerprint'])
++            && petFingerprint(next().fingerprint)))
++        && petFingerprint(next().activationId)
++        && next().revision is int && next().revision > 0
++        && next().expiresAt is int
++        && next().expiresAt * 1000 > request.time.toMillis()
++        && next().expiresAt * 1000 <= request.time.toMillis() + 305000;
++    }
++
++    match /{receipts}/{code}/items/{receiptId} {
++      function next() { return request.resource.data; }
++      allow get: if petProdWorker() && petCode(code) && petFingerprint(receiptId)
++        && receipts in ['petProdOffersReceipts','petProdHomologationReceipts'];
++      allow create: if petProdWorker() && petCode(code) && petFingerprint(receiptId)
++        && receipts in ['petProdOffersReceipts','petProdHomologationReceipts']
++        && next().keys().hasOnly(['clientCode','activationId','version','digest','installedAt'])
++        && next().clientCode == code && petFingerprint(next().activationId) && petFingerprint(next().digest)
++        && next().version is string && next().version.matches('^[0-9]{1,8}([.][0-9]{1,8}){1,3}$')
++        && next().installedAt is int;
++    }
++
+     match /system/{document} {
+       allow read, create, update: if owner();
+       allow delete: if false;
