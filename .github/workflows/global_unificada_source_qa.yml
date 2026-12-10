@@ -130,6 +130,49 @@ jobs:
           if(!(Test-Path $dll) -or (Get-Item $dll).VersionInfo.FileVersion -ne '10.470.0.0'){throw 'Versão do instalador divergente'}
           $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.pem','.license','.protected','.leallicenca','.lealrede')}
           if($forbidden){throw 'Dados particulares encontrados no instalador'}
+      - name: Reproduzir a autorização de ofertas e instalação do PET 007
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          $assembly = [Reflection.Assembly]::LoadFile($dll)
+          $flags = [Reflection.BindingFlags]'Static,Public,NonPublic'
+          $licenseType = $assembly.GetType('LealInfoPDV.Licensing.InstallationLicense', $true)
+          $current = $licenseType.GetProperty('Current', $flags)
+          $termsType = $assembly.GetType('LealInfoPDV.Network.LicenseTerms', $true)
+          $policyType = $assembly.GetType('LealInfo.Components.ClientPolicy', $true)
+          $policy = $policyType.GetProperty('Default',$flags).GetValue($null)
+          function Set-License($code, [bool]$active, $expiry) {
+            $json = @{ClientCode=$code; Active=$active; ExpiresUtc=$expiry; Revision=1; ServerSerial='fixture'; Plan='pro'} | ConvertTo-Json -Compress
+            $terms = [Text.Json.JsonSerializer]::Deserialize([string]$json,$termsType,[Text.Json.JsonSerializerOptions]$null)
+            $current.SetValue($null,$terms)
+          }
+          function Assert-Rejected($code) {
+            if($policy.IsActive($code)){throw "Código $code aceito indevidamente"}
+          }
+          Set-License '007' $true ([DateTimeOffset]::UtcNow.AddDays(1).ToString('o'))
+          $policy.AssertActive('007')
+          Assert-Rejected '001'
+          Assert-Rejected 'x07'
+          $installed = [Activator]::CreateInstance($assembly.GetType('LealInfo.Components.Installed',$true),
+              [object[]]@('10.470','1.4','007','10.470','10.471',[int]1))
+          $petKind = [Enum]::Parse($assembly.GetType('LealInfo.Components.ComponentKind',$true),'PET')
+          $release = [Activator]::CreateInstance($assembly.GetType('LealInfo.Components.Release',$true),
+              [object[]]@($petKind,'1.5','007',('a'*64),'https://github.com/lealinfopdvnovo/leal-info-pdv-updates/releases/download/client-007-pet-v1.5/test.zip','10.470','10.471',[int]1))
+          $plan = $assembly.GetType('LealInfo.Components.IndependentUpdater',$true).GetMethod('Plan')
+          $result = $plan.Invoke($null,[object[]]@($installed,$null,$release))
+          if($result.Available.Count -ne 1 -or $result.Available[0].Version -ne '1.5'){throw 'Oferta válida do 007 foi bloqueada'}
+          Set-License '123456789' $true $null
+          $policy.AssertActive('123456789')
+          if($policy.WithActivity('123456789',$false).IsActive('123456789')){throw 'Bloqueio individual não aplicado'}
+          Set-License '007' $false $null
+          Assert-Rejected '007'
+          Set-License '007' $true ([DateTimeOffset]::UtcNow.AddDays(-1).ToString('o'))
+          Assert-Rejected '007'
+          Set-License '004' $true $null
+          Assert-Rejected '004'
+          $current.SetValue($null,$null)
+          Assert-Rejected '007'
+          Write-Host 'PASS licença ativa do 007 permite plano e aplicador; expirada, inativa, divergente e bloqueada recusadas.'
       - name: Gerar setup GLOBAL 10.470 sem publicação
         shell: pwsh
         run: |

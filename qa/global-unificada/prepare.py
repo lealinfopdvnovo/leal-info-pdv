@@ -148,6 +148,51 @@ internal static class PetProductionRoute
 """, encoding="utf-8")
 
 
+def configure_client_policy():
+    updater = ROOT / "IndependentUpdater.cs"
+    source = updater.read_text(encoding="utf-8-sig")
+    start = source.index("public sealed class ClientPolicy\n{")
+    end = source.index("\npublic static class IndependentUpdater", start)
+    policy = r'''public sealed class ClientPolicy
+{
+    public static ClientPolicy Default { get; } = new(new Dictionary<string, bool> { ["004"] = false });
+    private readonly HashSet<string> blocked;
+
+    public ClientPolicy(IReadOnlyDictionary<string, bool> values) =>
+        blocked = new HashSet<string>(values.Where(entry => !entry.Value).Select(entry => entry.Key),
+            StringComparer.Ordinal);
+
+    public bool IsActive(string identity)
+    {
+        if (string.IsNullOrEmpty(identity) || !Regex.IsMatch(identity, @"\A[0-9]{3,9}\z") || blocked.Contains(identity))
+            return false;
+
+        var license = global::LealInfoPDV.Licensing.InstallationLicense.Current;
+        return license is { Active: true }
+            && string.Equals(license.ClientCode, identity, StringComparison.Ordinal)
+            && (license.ExpiresUtc is null || license.ExpiresUtc > DateTimeOffset.UtcNow);
+    }
+
+    public void AssertActive(string identity)
+    {
+        if (!IsActive(identity))
+            throw new InvalidDataException("Cliente inativo ou não cadastrado: atualização/migração bloqueada.");
+    }
+
+    public ClientPolicy WithActivity(string identity, bool active)
+    {
+        if (string.IsNullOrEmpty(identity) || !Regex.IsMatch(identity, @"\A[0-9]{3,9}\z"))
+            throw new InvalidDataException("Código de cliente inválido.");
+        var next = blocked.ToDictionary(code => code, _ => false, StringComparer.Ordinal);
+        if (active) next.Remove(identity);
+        else next[identity] = false;
+        return new ClientPolicy(next);
+    }
+}
+'''
+    updater.write_text(source[:start] + policy + source[end:], encoding="utf-8")
+
+
 def main():
     for directory, expected in CHECKOUTS.items():
         actual = subprocess.check_output(["git", "-C", directory, "rev-parse", "HEAD"], text=True).strip()
@@ -164,6 +209,7 @@ def main():
     configure_signed_distribution_profile()
     configure_company_sync()
     configure_worker()
+    configure_client_policy()
     configure_toolbar()
     configure_plan_presentation()
     configure_pet_notifier_route()

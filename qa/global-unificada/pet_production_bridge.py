@@ -141,6 +141,12 @@ def configure(root, pilot, replace_once):
 """ + ui[end:]
     ui = replace_once(ui, 'Origin+"/qa/pet/"+ClientCode+"/"+action',
         'new Uri(LealInfoPDV.PetProductionRoute.ForClient(session.ClientCode), action)')
+    before_install, install, after_install = ui.partition("    private async Task InstallAsync()")
+    if not install:
+        raise ValueError("PET install handler missing")
+    after_install = replace_once(after_install, "catch (Exception e) when (e is IOException or HttpRequestException",
+        "catch (Exception e) when (e is InvalidDataException or IOException or HttpRequestException")
+    ui = before_install + install + after_install
     (root / "PetProductionUi.cs").write_text(ui, encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("PetProductionSession.cs"), root / "PetProductionSession.cs")
 
