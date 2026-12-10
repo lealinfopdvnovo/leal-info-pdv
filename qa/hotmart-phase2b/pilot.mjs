@@ -136,7 +136,8 @@ export function pilot({ authorize, store, assets, publicKey, clock = Date.now })
         if (!record?.envelope) throw new Error('not_available');
         const m = readManifest(record.envelope,publicKey,identity.activationId);
         if (m.petVersion !== petVersion) throw new Error('invalid_report');
-        if (record.state === 'instalado' && outcome === 'falhou') return record;
+        if (record.state === 'instalado' &&
+            (outcome === 'falhou' || record.lastReport?.version === petVersion)) return record;
         return { ...record, state:outcome, lastReport:{ version:petVersion, at:clock(),
           ...(outcome === 'falhou' ? { code } : {}) } };
       });
