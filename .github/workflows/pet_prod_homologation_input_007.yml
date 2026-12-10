@@ -59,19 +59,16 @@ jobs:
           url='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/clients/007'
           response=session.get(url,timeout=25);response.raise_for_status()
           f=response.json()['fields']
-          def string(name):
-              value=f.get(name,{})
-              return value.get('stringValue')
-          # A licença legada deve fornecer o serial no documento clients/007.
-          serial=string('serial') or string('serverSerial') or string('ServerSerial')
-          if not serial: raise SystemExit('clients/007 sem serial de licença: abortar, não inventar binding')
-          activation=hashlib.sha256(('LEAL-PET-LEGACY-V1\n007\n'+serial).encode()).hexdigest()
+          import re
+          activation=f.get('publishedActivationId',{}).get('stringValue','')
+          if not re.fullmatch(r'[a-f0-9]{64}',activation):
+              raise SystemExit('clients/007.publishedActivationId inválido ou ausente')
           digest=hashlib.sha256(Path('private/pet-007.zip').read_bytes()).hexdigest()
           meta={'clientCode':'007','activationId':activation,'version':'1.4','coreVersion':'10.470','sha256':digest}
           Path('private/pet-007-binding.json').write_text(json.dumps(meta,separators=(',',':')))
           print('Binding 007 calculado e pacote conferido (serial e activationId não exibidos).')
           PY
-      - name: Criar release privada em rascunho com entrada 007
+      - name: Criar pré-release privada com entrada 007
         env:
           GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
         run: |
@@ -81,8 +78,8 @@ jobs:
           if gh release view "$tag" --repo "$PET_REPO" >/dev/null 2>&1; then
             echo "Tag de entrada já existe; abortando para preservar imutabilidade"; exit 1
           fi
-          gh release create "$tag" --repo "$PET_REPO" --draft --latest=false --title "Entrada PET 007 / run $SOURCE_RUN" private/pet-007.zip private/pet-007-binding.json
-          gh release view "$tag" --repo "$PET_REPO" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name]|sort)==["pet-007-binding.json","pet-007.zip"]' >/dev/null
+          gh release create "$tag" --repo "$PET_REPO" --prerelease --latest=false --title "Entrada PET 007 / run $SOURCE_RUN" private/pet-007.zip private/pet-007-binding.json
+          gh release view "$tag" --repo "$PET_REPO" --json isDraft,isPrerelease,assets | jq -e '(.isDraft|not) and .isPrerelease and ([.assets[].name]|sort)==["pet-007-binding.json","pet-007.zip"]' >/dev/null
       - name: Limpar dados temporários
         if: always()
         run: rm -rf private
