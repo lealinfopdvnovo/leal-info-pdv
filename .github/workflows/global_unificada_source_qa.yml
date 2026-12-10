@@ -97,7 +97,7 @@ jobs:
             if(!(Test-Path $zip)){throw "ZIP ausente: $zip"}
             $entries = [IO.Compression.ZipFile]::OpenRead($zip)
             try {
-              $names = @($entries.Entries | ForEach-Object FullName | Sort-Object)
+              $names = [string[]]@($entries.Entries | ForEach-Object FullName); [Array]::Sort($names,[StringComparer]::Ordinal)
               if(($names -join ',') -cne 'Extensions/PET/Pet.dll,Extensions/PET/manifest.json'){throw "Estrutura invalida: $code"}
               $manifestEntry = $entries.GetEntry('Extensions/PET/manifest.json')
               $reader = [IO.StreamReader]::new($manifestEntry.Open())
