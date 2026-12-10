@@ -19,7 +19,7 @@ internal static class PetProductionSession
     {
         Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 16384
     };
-    private static Session? legacy;
+    private static Session? cachedSession;
 
     internal static bool TryIdentity(out string clientCode, out string activationId)
     {
@@ -52,50 +52,60 @@ internal static class PetProductionSession
     internal static async Task<Session?> GetAsync()
     {
         if (!TryIdentity(out var code, out var id)) return null;
-        if (InstallationLicense.Current?.ActivationBinding == "email-serial-v1")
-        {
-            var bearer = await CompanySync.GetPetProductionBearerAsync();
-            if (bearer is null) return null;
-            var session = new Session(code, id, bearer, DateTimeOffset.UtcNow.AddMinutes(1));
-            return IsCurrent(session) ? session : null;
-        }
-
         await Gate.WaitAsync();
         try
         {
-            if (legacy is { } cached && IsCurrent(cached) && cached.ExpiresAt > DateTimeOffset.UtcNow.AddSeconds(30))
+            if (cachedSession is { } cached && IsCurrent(cached) && cached.ExpiresAt > DateTimeOffset.UtcNow.AddSeconds(30))
                 return cached;
-            legacy = null;
+            cachedSession = null;
 
-            var license = InstallationLicense.Store?.SignedText;
-            if (string.IsNullOrEmpty(license) || !TryIdentity(out var currentCode, out var currentId) ||
-                currentCode != code || currentId != id)
+            if (!TryIdentity(out var currentCode, out var currentId) || currentCode != code || currentId != id)
                 return null;
             Uri endpoint = PetProductionRoute.ForClient(code);
-            using var challengeResponse = await Client.PostAsJsonAsync(new Uri(endpoint, "session/challenge"),
-                new { signedLicense = license, publicKey = NetworkIdentity.Key.PublicKey });
-            challengeResponse.EnsureSuccessStatusCode();
-            var challenge = await challengeResponse.Content.ReadFromJsonAsync<Challenge>();
-            if (challenge is null || !Regex.IsMatch(challenge.Id, @"\A[a-f0-9]{32}\z") ||
-                !Regex.IsMatch(challenge.Nonce, @"\A[a-f0-9]{64}\z"))
-                throw new InvalidDataException("Desafio PET legado inválido.");
-
-            var proof = Encoding.UTF8.GetBytes(
-                $"LEAL-PET-LEGACY-PROOF-V1\n{code}\n{id}\n{challenge.Id}\n{challenge.Nonce}");
-            using var response = await Client.PostAsJsonAsync(new Uri(endpoint, "session/complete"),
-                new { challengeId = challenge.Id, signature = NetworkIdentity.Sign(Convert.ToBase64String(proof)) });
+            HttpResponseMessage result;
+            if (InstallationLicense.Current?.ActivationBinding == "email-serial-v1")
+            {
+                var credentials = await CompanySync.GetPetEnrollmentAsync();
+                if (credentials is not { } value) return null;
+                result = await Client.PostAsJsonAsync(new Uri(endpoint, "session/email"),
+                    new { email = value.Email, serial = value.Serial });
+            }
+            else
+            {
+                result = await CompleteLegacyAsync(endpoint, code, id);
+            }
+            using var response = result;
             response.EnsureSuccessStatusCode();
             var issued = await response.Content.ReadFromJsonAsync<Issued>();
             if (issued is null || issued.ClientCode != code || issued.ActivationId != id ||
                 !Regex.IsMatch(issued.Token, @"\A[A-Za-z0-9_-]{40,128}\z"))
-                throw new InvalidDataException("Sessão PET legada inválida.");
+                throw new InvalidDataException("Sessão PET inválida.");
             var expiry = DateTimeOffset.FromUnixTimeSeconds(issued.ExpiresAt);
             if (expiry <= DateTimeOffset.UtcNow || expiry > DateTimeOffset.UtcNow.AddMinutes(10))
-                throw new InvalidDataException("Validade da sessão PET legada inválida.");
+                throw new InvalidDataException("Validade da sessão PET inválida.");
             var session = new Session(code, id, code + "." + issued.Token, expiry);
-            if (IsCurrent(session)) legacy = session;
-            return legacy;
+            if (IsCurrent(session)) cachedSession = session;
+            return cachedSession;
         }
         finally { Gate.Release(); }
+    }
+
+    private static async Task<HttpResponseMessage> CompleteLegacyAsync(Uri endpoint, string code, string id)
+    {
+        var license = InstallationLicense.Store?.SignedText;
+        if (string.IsNullOrEmpty(license) || !TryIdentity(out var currentCode, out var currentId) ||
+            currentCode != code || currentId != id)
+            throw new InvalidOperationException("Licença PET legada sem sessão válida.");
+        using var challengeResponse = await Client.PostAsJsonAsync(new Uri(endpoint, "session/challenge"),
+            new { signedLicense = license, publicKey = NetworkIdentity.Key.PublicKey });
+        challengeResponse.EnsureSuccessStatusCode();
+        var challenge = await challengeResponse.Content.ReadFromJsonAsync<Challenge>();
+        if (challenge is null || !Regex.IsMatch(challenge.Id, @"\A[a-f0-9]{32}\z") ||
+            !Regex.IsMatch(challenge.Nonce, @"\A[a-f0-9]{64}\z"))
+            throw new InvalidDataException("Desafio PET legado inválido.");
+        var proof = Encoding.UTF8.GetBytes(
+            $"LEAL-PET-LEGACY-PROOF-V1\n{code}\n{id}\n{challenge.Id}\n{challenge.Nonce}");
+        return await Client.PostAsJsonAsync(new Uri(endpoint, "session/complete"),
+            new { challengeId = challenge.Id, signature = NetworkIdentity.Sign(Convert.ToBase64String(proof)) });
     }
 }

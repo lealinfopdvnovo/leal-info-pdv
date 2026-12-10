@@ -56,12 +56,23 @@ def configure(root, pilot, replace_once):
 
     sync = root / "CompanySync.cs"
     source = sync.read_text(encoding="utf-8-sig")
-    pilot_setup = (pilot / "prepare.py").read_text(encoding="utf-8-sig")
-    _, start, rest = pilot_setup.partition("    internal static async Task<string?> GetPetQaBearerAsync()")
-    method, end, _ = rest.partition("''' + marker)")
-    if not start or not end:
-        raise ValueError("Pilot session adapter boundaries missing")
-    adapter = (start + method).replace("GetPetQaBearerAsync", "GetPetProductionBearerAsync")
+    adapter = """    internal static async Task<(string Email, string Serial)?> GetPetEnrollmentAsync()
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            var pending = Read();
+            return MatchesActiveLicense(pending) && pending is not null
+                ? (pending.Email, pending.Serial) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+        finally { Gate.Release(); }
+    }
+
+"""
     sync.write_text(replace_once(source, "    private static Pending? Read()",
                                  adapter + "    private static Pending? Read()"), encoding="utf-8")
 

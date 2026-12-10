@@ -1,0 +1,57 @@
+name: PET produção - deploy isolado sob aprovação
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: leal-pdv-pet-prod-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469'
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: '185317f1c087ba3c185657ddbf8235cbe58c73ad'
+      CANDIDATE_RUN: '48594204042'
+      CANDIDATE_ARTIFACT: '16429275754'
+      CANDIDATE_DIGEST: '5c2123a352aeb8481786c294329feef94c878f9aecb128ddda9630c433ed6d7e'
+    steps:
+      - name: Conferir origem, artefato e destino congelados
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
+            jq -e --arg sha "$CANDIDATE_SHA" '.head_sha == $sha and .head_branch == "qa/global-unificada-etapa1-loja10469" and .path == ".github/workflows/pet_prod_worker_candidate.yml" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANDIDATE_ARTIFACT" |
+            jq -e --argjson run "$CANDIDATE_RUN" --arg digest "sha256:$CANDIDATE_DIGEST" '.workflow_run.id == $run and .digest == $digest and .name == "leal-pdv-pet-prod-worker-candidate" and .expired == false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > candidate.zip
+          echo "$CANDIDATE_DIGEST  candidate.zip" | sha256sum -c -
+          mkdir deploy-pet
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("candidate.zip") as archive:
+              assert sorted(archive.namelist()) == ["entry.js", "wrangler.json"]
+              for name in archive.namelist():
+                  Path("deploy-pet", name).write_bytes(archive.read(name))
+          PY
+          jq -e '.name == "leal-pdv-pet-prod" and .main == "entry.js" and .workers_dev == true and .keep_vars == true and .vars.PET_PROD_ENABLED == "false" and .vars.PET_PROD_MODE == "homologation" and (has("routes")|not)' deploy-pet/wrangler.json
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Implantar exclusivamente o Worker novo com ofertas desativadas
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.50.0 deploy --no-bundle --config deploy-pet/wrangler.json
+      - name: Confirmar o estado desativado
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-all-errors --max-time 15 https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/health |
+            jq -e '.service == "leal-pdv-pet-prod" and .enabled == false'
