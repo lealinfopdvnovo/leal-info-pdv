@@ -14,9 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '24'}
       - run: node --test qa/hotmart-phase2b/pilot.test.mjs qa/hotmart-phase2b/worker/worker.test.mjs
-      - name: Dry-run do Worker exclusivo de QA com escrita desligada
+      - name: Dry-run do Worker exclusivo de QA restrito ao 007
         run: |
-          jq -e '.name == "leal-pdv-pet-qa-007" and .vars.PET_QA_ENABLED == "0"' qa/hotmart-phase2b/worker/wrangler.jsonc
+          jq -e '.name == "leal-pdv-pet-qa-007" and .vars.PET_QA_ENABLED == "1" and .vars.PET_QA_CLIENT_CODE == "007"' qa/hotmart-phase2b/worker/wrangler.jsonc
           npx --yes wrangler@4.50.0 deploy --dry-run --config qa/hotmart-phase2b/worker/wrangler.jsonc --outdir "$PWD/pilot-worker-package"
       - uses: actions/upload-artifact@v4
         with:
