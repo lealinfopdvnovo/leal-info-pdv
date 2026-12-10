@@ -100,6 +100,7 @@ def configure_plan_presentation():
     rules_source = replace_once(rules_source, '== "standard")\\n', '== "standard" && UsesHotmartPresentation)\\n')
     namespace = {"root": ROOT, "main_form": ROOT / "MainForm.cs", "program": ROOT / "Program.cs"}
     exec(compile(rules_source, str(release), "exec"), namespace)
+    namespace["main_form"].write_text(namespace["source"], encoding="utf-8")
     # Preserve custom home screens for existing client profiles. Reuse the tested
     # Standard Home, pílula and Plus dialog for eligible Hotmart licences.
     home_source = replace_once(home_source,
