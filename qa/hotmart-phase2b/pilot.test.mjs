@@ -73,11 +73,9 @@ test('sessão 007 e Firestore: nenhum outro cliente ou documento pode ser escrit
   const records = new Map([
     ['companySyncSessions/007',{tokenHash:createHash('sha256').update(token).digest('hex'),
       activationId:aid,revision:1,expiresAt:2000}],
-    ['activationKeys/'+aid,{enabled:true}],
-    ['clients/007',{active:true,source:'hotmart',publishedActivationId:aid,lastRevision:1,
-      email:'fixture@example.invalid',plan:'standard'}]
+    ['activationKeys/'+aid,{enabled:true}]
   ]);
-  const tx = {get:async path => records.get(path)};
+  const tx = {get:async path => { assert.ok(records.has(path),'Unexpected document: '+path); return records.get(path); }};
   const authorize = sessionResolver({store:{transaction:fn=>fn(tx)},clock:()=>1000,
     licenseTerms:async item=>item?.enabled ? { ClientCode:'007', Active:true,
       ActivationBinding:'email-serial-v1',DistributionProfile:'universal-v1',Revision:1,
@@ -104,7 +102,7 @@ test('sessão 007 e Firestore: nenhum outro cliente ou documento pode ser escrit
   const rejected = await routes(new Request('https://example.invalid/qa/pet/007/download',
     {method:'POST',body:'{}'}));
   assert.equal(rejected.status,404);
-  records.get('clients/007').lastRevision = 2;
+  records.get('companySyncSessions/007').revision = 2;
   assert.equal(await authorize(auth),null);
 });
 
