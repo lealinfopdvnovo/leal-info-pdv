@@ -148,7 +148,7 @@ jobs:
           raw=files[0]['content'].replace('\r\n','\n').encode()
           print('Ruleset ativo:',name)
           print('SHA-256 ativo:',hashlib.sha256(raw).hexdigest())
-          if hashlib.sha256(raw).hexdigest()!='fbf50f5eca7f8b1dc523c9f679d0a24eabc7085a2e83fda2d85351cb8c1e2140':
+          if hashlib.sha256(raw).hexdigest()!='0a8547e117a9156ea0e8b9b4bb34f0ad2d212aa9436eaa8c56f0393e2e57b7df':
               raise SystemExit('Base ativa diverge. Revisar diff antes de publicar.')
-          print('Base do diff confere com o ruleset ativo.')
+          print('Regras PET de produção publicadas conferem com o ruleset ativo.')
           PY
