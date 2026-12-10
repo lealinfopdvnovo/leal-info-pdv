@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+ <ItemGroup>
+  <Compile Include="CompatibilityProbe.cs"/>
+  <Compile Include="../email-license/owner-validation/Context.cs" Link="Context.cs"/>
+  <Compile Include="../email-license/src/NetworkLicense.cs" Link="NetworkLicense.cs"/>
+  <Compile Include="../email-license/src/EmailSerialActivation.cs" Link="EmailSerialActivation.cs"/>
+  <Compile Include="../../Network/SellerPublicKey.cs" Link="SellerPublicKey.cs"/>
+  <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
+ </ItemGroup>
+</Project>

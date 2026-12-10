@@ -1,0 +1,25 @@
+name: Hotmart 37 - verificar faturamento sem contratar recursos
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/hotmart-readiness/billing_preflight.py','.github/workflows/hotmart_billing_preflight.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install google-auth requests
+      - name: Consultar faturamento sem vincular conta ou contratar recursos
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+        run: python qa/hotmart-readiness/billing_preflight.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotmart-billing-preflight
+          path: hotmart-preflight/result.json

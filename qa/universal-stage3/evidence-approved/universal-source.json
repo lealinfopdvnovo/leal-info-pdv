@@ -1,0 +1,18 @@
+{
+  "CustomerResourcesRemoved": [],
+  "IsolatedFiles": [
+    "ComponentUpdateCenter.cs",
+    "Database.cs",
+    "MainForm.cs",
+    "PetFirstProvisioning.cs",
+    "Program.cs",
+    "SplashForm.cs",
+    "UpdateManager.cs",
+    "UpdateNotifierHost.cs",
+    "UpdateService.cs",
+    "Licensing\\CompanyBranding.cs"
+  ],
+  "FirstAccessReused": true,
+  "ProductionModified": false,
+  "CommercialReady": false
+}

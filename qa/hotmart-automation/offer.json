@@ -1,0 +1,19 @@
+{
+  "productId": 9163231,
+  "offerCode": "1sgkszfo",
+  "plan": "standard",
+  "billingMode": "unico",
+  "priceCents": 19990,
+  "currency": "BRL",
+  "commercialComputers": 1,
+  "networkPolicy": "preserve-existing-pdv-network-contract",
+  "computerLimit": 2,
+  "additionalTerminals": 0,
+  "sellerContact": "lealinfopdvnovo@gmail.com",
+  "releaseValidated": true,
+  "downloadUrl": "https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/hotmart-universal-r4/Leal_Info_PDV_Setup_Universal_R4.zip",
+  "allowedDownloadHosts": [
+    "github.com"
+  ],
+  "distributionProfile": "universal-v1"
+}

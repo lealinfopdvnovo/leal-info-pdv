@@ -1,0 +1,25 @@
+name: Hotmart 37 - conferir acesso administrativo existente
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/hotmart-readiness/access_preflight.py','.github/workflows/hotmart_access_preflight.yml']
+permissions:
+  contents: read
+jobs:
+  access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install google-auth requests
+      - name: Conferir permissoes e APIs sem modificar acesso ou ler segredos
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+        run: python qa/hotmart-readiness/access_preflight.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotmart37-access-metadata
+          path: hotmart-access/result.json

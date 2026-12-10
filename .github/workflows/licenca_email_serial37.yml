@@ -1,0 +1,113 @@
+name: Licenca e-mail e serial - candidata 37
+on:
+  push:
+    branches: [qa/licenca-email-serial-37-20261205]
+    paths: ['qa/email-license/src/**','qa/email-license/tests/**','qa/email-license/cloud/**','qa/email-license/prepare_email.py','.github/workflows/licenca_email_serial37.yml']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  firestore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - name: Testar regras e emissao em emulador isolado
+        shell: bash
+        run: |
+          node --test qa/email-license/tests/cloud.test.mjs
+          npm install --prefix qa/email-license/tests --ignore-scripts --no-audit --no-fund
+          printf '%s' '{"emulators":{"firestore":{"port":8080},"singleProjectMode":true},"firestore":{"rules":"qa/email-license/cloud/firestore.rules"}}' > firebase.qa.json
+          qa/email-license/tests/node_modules/.bin/firebase emulators:exec --only firestore --project demo-leal-email --config firebase.qa.json 'node qa/email-license/tests/rules.test.mjs'
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: fixes}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Verificar disponibilidade de publicacao sem expor credenciais
+        env:
+          PROJECT_ID: ${{ vars.LEAL_FIREBASE_PROJECT_ID }}
+          SERVICE_ACCOUNT: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence -Force|Out-Null
+          @{ProjectMatches=($env:PROJECT_ID -eq 'novo-91da7436');CredentialConfigured=(![string]::IsNullOrWhiteSpace($env:SERVICE_ACCOUNT));Published=$false}|ConvertTo-Json|Set-Content evidence/cloud-readiness.json
+          'Disponibilidade registrada; nenhuma publicacao e nenhuma credencial exibida.'
+      - name: Integrar ativacao e reutilizar primeiro acesso do 37
+        shell: pwsh
+        run: |
+          python fixes/qa/email-license/prepare_email.py
+          if($LASTEXITCODE -ne 0){throw 'Preparacao reprovada'}
+          New-Item -ItemType Directory evidence -Force|Out-Null
+          dotnet run --project fixes/qa/email-license/tests/EmailActivationTests.csproj -c Release -p:UseSharedCompilation=false -- evidence/email-license.txt
+          if($LASTEXITCODE -ne 0){throw 'Ativacao reprovada'}
+          dotnet run --project fixes/qa/organization/first-access/FirstAccessProbe.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Primeiro acesso ou recuperacao de backup reprovados'}
+          'PASS: primeiro acesso existente; backup ZIP restaurado em Windows; backup invalido rejeitado; banco reaberto e dados conferidos.'|Set-Content evidence/backup.txt
+      - name: Compilar nucleo modular e preservar PET original
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o payload -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build Windows reprovado'}
+          dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'PET original nao compila'}
+          $pet=(Get-ChildItem candidate/extensions/profiles/001/bin/Release -Filter LealInfoPDV.Pet.Profile.dll -Recurse|Select-Object -First 1).FullName
+          dotnet run --project controller/qa/organization/bridge/DestinationProbe.csproj -c Release -- (Resolve-Path payload).Path $pet
+          if($LASTEXITCODE -ne 0){throw 'Contrato modular do destino reprovado'}
+          $forbidden=Get-ChildItem payload -Recurse -File|Where-Object {$_.Name -match '\.(license|db|sqlite|jks|pfx|pem)$|^Pet\.dll$|^manifest\.json$'}
+          if($forbidden){throw 'Payload contem estado ou PET de cliente'}
+          'PASS: candidata modular compilada; PET 001 original recompilado sem alteracoes; payload sem banco/licenca/PET. Ativacao real e primeiro provisionamento PET ainda nao homologados.'|Set-Content evidence/build.txt
+      - name: Inicializar PDV real com ativacao e-mail em copia temporaria e PET original
+        shell: pwsh
+        run: |
+          dotnet run --project fixes/qa/email-license/tests/StartupFixture.csproj -c Release -p:UseSharedCompilation=false -- (Join-Path $env:RUNNER_TEMP 'fixture-public.pem')
+          if($LASTEXITCODE -ne 0){throw 'Fixture de ativacao reprovada'}
+          New-Item -ItemType Directory recovery37-payload -Force|Out-Null
+          Copy-Item payload/LealInfoPDV.exe,payload/LealInfoPDV.dll,payload/LealInfoPDV.deps.json recovery37-payload/
+          Copy-Item destination-10469/Pet.dll,destination-10469/manifest.json recovery37-payload/
+          python fixes/qa/setup-license/qa37_public_key.py
+          if($LASTEXITCODE -ne 0){throw 'Copia QA de assinatura reprovada'}
+          $app=Join-Path $env:RUNNER_TEMP 'pdv-email-qa'
+          Copy-Item payload $app -Recurse
+          Copy-Item "$env:RUNNER_TEMP/qa37-payload/LealInfoPDV.dll" "$app/LealInfoPDV.dll" -Force
+          New-Item -ItemType Directory "$app/Extensions/PET" -Force|Out-Null
+          Copy-Item destination-10469/Pet.dll,destination-10469/manifest.json "$app/Extensions/PET/"
+          $root=Join-Path $app '.pdv-update';New-Item -ItemType Directory $root -Force|Out-Null
+          for($attempt=0;$attempt -lt 2;$attempt++){
+            Remove-Item "$root/health.json" -ErrorAction SilentlyContinue
+            $nonce=[Guid]::NewGuid().ToString('N');@{Phase='AwaitingHealth';Nonce=$nonce}|ConvertTo-Json|Set-Content "$root/journal.json"
+            $p=Start-Process "$app/LealInfoPDV.exe" -ArgumentList "--update-transaction $nonce" -PassThru
+            try{
+              $deadline=(Get-Date).AddSeconds(30)
+              while(!(Test-Path "$root/health.json") -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 250}
+              if(!(Test-Path "$root/health.json")){throw 'PDV nao confirmou inicializacao com ativacao por e-mail'}
+              $h=Get-Content "$root/health.json" -Raw|ConvertFrom-Json
+              if($h.Version -ne '10.469' -or $h.Nonce -ne $nonce -or $h.Pid -ne $p.Id){throw 'Confirmacao de inicializacao incorreta'}
+            }finally{if(Get-Process -Id $p.Id -ErrorAction SilentlyContinue){Stop-Process -Id $p.Id -Force};$p.Dispose()}
+          }
+          'PASS: dois processos reais do PDV modular inicializaram com licenca e-mail/serial QA e PET original 001 1.3. Chave privada somente em memoria do runner; chave publica QA somente na copia temporaria. Nao e ativacao do proprietario ou teste fisico.'|Set-Content evidence/startup.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: licenca-email-serial37-evidencias
+          path: evidence/
+

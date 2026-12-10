@@ -1,0 +1,11 @@
+{
+  "NoQaIsolation": true,
+  "BackupBytesPreserved": true,
+  "Passed": true,
+  "NormalDirectory": true,
+  "ExistingInstallRefused": true,
+  "ProductionPublished": false,
+  "ActualExeActivationWindow": true,
+  "CleanInstall": true,
+  "HashesMatch": true
+}

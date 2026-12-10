@@ -1,0 +1,22 @@
+Implantação autorizada no Hotmart 37.
+Artefato aprovado: bac8bc01604fe4b8a9211c9e51d4115c54d9d6cc, GitHub Actions 48072958607.
+
+Publicação autorizada da oferta de teste de R$ 10,00.
+Candidato: 339374a9c083c74fec22bc4be7b503122e146ce2, GitHub Actions 48142472852, artefato 16208360385.
+
+Nova execução autorizada com a checagem corrigida para o mesmo artefato 16208360385.
+
+Publicação autorizada do candidato de diagnóstico de R$ 10,00.
+Candidato: 829ceb7de58202855644eba65e66e1260c94ce4b, GitHub Actions 48145317123, artefato 16205694211.
+
+08/12/2026 — Versão Cloudflare 3184f3a9, publicada pelo proprietário pelo painel.
+Código do candidato de diagnóstico de R$ 10,00 (oferta 1sgkszfo).
+O proprietário corrigiu LEAL_SIGNING_KEY_PEM com os delimitadores BEGIN/END que faltavam.
+GET /health verificado: HTTP 200, ready=true, configured=true.
+Compra real, webhook e recebimento do e-mail ainda pendentes de validação.
+
+Publicação autorizada do candidato com diagnóstico de entrega a R$ 10,00.
+Candidato: 333c409a24ba50fbf27d384cf3b1f0994d3cd024, GitHub Actions 48168045669, artefato 16221236577.
+
+Publicação autorizada do diagnóstico OAuth a R$ 10,00.
+Candidato: b6fbca5b9169364ba73d47bf184fdc5d10679190, GitHub Actions 48171755900, artefato 16223770052.

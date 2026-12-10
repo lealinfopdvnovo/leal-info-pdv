@@ -1,0 +1,12 @@
+import {generateKeyPairSync} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {approvedOrder,identityFor,signLicense} from './fulfillment.mjs';
+const offer=JSON.parse(readFileSync(new URL('./offer.json',import.meta.url)));
+if(offer.commercialComputers!==1||offer.networkPolicy!=='preserve-existing-pdv-network-contract')throw Error('Offer policy changed');
+const config={...offer,hottok:'synthetic-fixture-token-only'};
+const body={version:'2.0.0',event:'PURCHASE_APPROVED',data:{product:{id:offer.productId},buyer:{email:'compatibility@example.invalid'},purchase:{transaction:'SYNTHETIC_COMPATIBILITY',status:'APPROVED',offer:{code:offer.offerCode},price:{value:offer.priceCents / 100,currency_value:'BRL'},payment:{type:'PIX',installments_number:1}}}};
+const order=approvedOrder(body,config.hottok,config),identity=identityFor(order);
+const keys=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});
+const license=await signLicense(order,identity,{clientCode:'999',revision:1},keys.privateKey,keys.publicKey,config);
+writeFileSync(process.argv[2],JSON.stringify({email:order.email,serial:identity.serial,publicKey:keys.publicKey,signedLicense:license.signedLicense}));
+console.log('Synthetic compatibility fixture generated; private key not written.');

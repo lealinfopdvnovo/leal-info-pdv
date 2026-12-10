@@ -1,0 +1,16 @@
+{
+  "name": "leal-pdv-hotmart37",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": true,
+    "logs": {"enabled": true, "invocation_logs": true, "persist": true, "head_sampling_rate": 1},
+    "traces": {"enabled": false}
+  },
+  "vars": {"GOOGLE_CLOUD_PROJECT": "novo-91da7436"},
+  "rules": [{"type": "Text", "globs": ["**/*.pem", "**/*.html"], "fallthrough": true}]
+}
