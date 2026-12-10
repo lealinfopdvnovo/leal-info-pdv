@@ -9,6 +9,11 @@ const labels = Object.freeze({
   firestore_channel_failed:'firestore_channel',
   firestore_transaction_failed:'firestore_session',
   manifest_verification_failed:'manifest',
+  key_mismatch:'manifest',
+  signature_format:'manifest',
+  identity_mismatch:'manifest',
+  payload_mismatch:'manifest',
+  manifest_crypto_failed:'manifest',
   github_release_failed:'github_download',
   qa_datastore_not_provisioned:'initialization',
   qa_request_unexpected:'route'
