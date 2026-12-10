@@ -1,0 +1,87 @@
+name: PET QA 007 - conferir manifesto privado e chave do EXE aprovado
+on:
+  push:
+    branches: [qa/hotmart-phase2b-worker-pilot]
+    paths: ['.github/workflows/hotmart_pet_qa_manifest_audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    environment: pet-qa-007
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: python -m pip install google-auth requests
+      - name: Conferir assinatura, ZIP e documento sem divulgar a ativação
+        env:
+          GH_TOKEN: ${{ secrets.PET_QA_GITHUB_PUBLISH_TOKEN }}
+        run: |
+          mkdir -p private
+          gh release download pet-qa-007-v1.1 -R lealinfopdvnovo/leal-info-pdv-pets --pattern manifest.json --pattern pet-007.zip --dir private
+          python - <<'PY'
+          import json,pathlib
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          cred,_=google.auth.default(scopes=['https://www.googleapis.com/auth/datastore'])
+          client=AuthorizedSession(cred)
+          base='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/'
+          def get(path):
+              r=client.get(base+path,timeout=25)
+              if r.status_code!=200: raise SystemExit('Firestore read HTTP '+str(r.status_code))
+              return r.json()['fields']
+          def decode(v):
+              if 'mapValue' in v:return {k:decode(value) for k,value in v['mapValue']['fields'].items()}
+              if 'integerValue' in v:return int(v['integerValue'])
+              return next(iter(v.values()))
+          env=json.loads(pathlib.Path('private/manifest.json').read_text())
+          record=get('petQaPhase2B/007')
+          assert decode(record['envelope'])==env, 'release_manifest_differs_from_firestore'
+          assert get('companySyncSessions/007')['activationId']['stringValue']==env['manifest']['activationId'], 'session_manifest_identity_mismatch'
+          print('Manifesto do release igual ao Firestore; identidade da sessão coincide.')
+          PY
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {createHash,createPublicKey} from 'node:crypto';
+          import {readManifest,validatePackage} from './qa/hotmart-phase2b/pilot.mjs';
+          const envelope=JSON.parse(readFileSync('private/manifest.json','utf8'));
+          const publicKey=readFileSync('qa/hotmart-phase2b/pet-qa-007-public.pem','utf8');
+          const key=createPublicKey(publicKey);
+          const fingerprint=createHash('sha256').update(key.export({type:'spki',format:'der'})).digest('hex');
+          if(fingerprint!=='f2753a7036a49ec2f9e151a20fe08d95045bc5016ded747a1f2230c04d29fec9') throw new Error('unexpected_spki');
+          const manifest=readManifest(envelope,publicKey,envelope.manifest.activationId);
+          validatePackage(manifest,readFileSync('private/pet-007.zip'));
+          console.log('Assinatura P1363 e ZIP privado verificados com a segunda chave pública.');
+          JS
+  exe:
+    runs-on: windows-latest
+    steps:
+      - name: Extrair chave do EXE já distribuído
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          gh run download 48451867731 --name Leal_Info_PDV_PET_QA_007_10.469.0.13 --dir qa-exe
+          if($LASTEXITCODE -ne 0){throw 'Artefato original indisponível'}
+          $installer = Get-Item qa-exe/Leal_Info_PDV_PET_QA_007_10.469.0.13.exe
+          if((Get-FileHash $installer.FullName).Hash -ne '7c3239b2375688f4272122936268a6795afb1e4b0112e72294518fb71f3618aa'){throw 'Instalador original divergente'}
+          $process = Start-Process $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if($process.ExitCode -ne 0){throw 'Instalação de inspeção falhou'}
+          $dll = Join-Path $env:ProgramFiles 'LEAL INFO PDV PET QA 007/LealInfoPDV.dll'
+          $bytes = [IO.File]::ReadAllBytes($dll)
+          $text = [Text.Encoding]::ASCII.GetString($bytes)
+          $matches = [regex]::Matches($text,'-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\r\n]+)\s+-----END PUBLIC KEY-----')
+          $hashes = $matches | ForEach-Object {
+            [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Convert]::FromBase64String($_.Groups[1].Value)))
+          }
+          if($hashes -notcontains 'f2753a7036a49ec2f9e151a20fe08d95045bc5016ded747a1f2230c04d29fec9'){throw 'ExE key mismatch'}
+          if($hashes -contains 'afbc88fd18ea24478f03341393e3447cd1e34ec0c3ec8902542e20edbf9a6fdc'){throw 'First PET key also present'}
+          Write-Host 'EXE 10.469.0.13: segunda chave pública encontrada; primeira ausente.'
