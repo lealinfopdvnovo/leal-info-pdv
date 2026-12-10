@@ -27,41 +27,33 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24'}
-      - name: Obter somente os ZIPs previstos nos bindings
+      - name: Obter ZIP e binding da pré-release privada 007
         env:
           GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
-          PET_PROD_HOMOLOGATION_BINDINGS: ${{ secrets.PET_PROD_HOMOLOGATION_BINDINGS }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_TAG" =~ ^pet-homol-input-[a-zA-Z0-9._-]+$ ]]
+          [[ "$SOURCE_TAG" =~ ^pet-homol-input-007-[0-9]+$ ]]
           gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
+          gh release view "$SOURCE_TAG" --repo "$PET_REPO" --json isDraft,isPrerelease,assets |
+            jq -e '(.isDraft|not) and .isPrerelease and ([.assets[].name]|sort)==["pet-007-binding.json","pet-007.zip"]' >/dev/null
           mkdir -p "$RUNNER_TEMP/pet-homol-private"
-          PET_CODES=$(python - <<'PY'
-          import json,os
-          d=json.loads(os.environ['PET_PROD_HOMOLOGATION_BINDINGS'])
-          assert d and set(d).issubset({'001','007'}) and '007' in d
-          print(','.join(sorted(d)))
-          PY
-          )
-          echo "PET_CODES=$PET_CODES" >> "$GITHUB_ENV"
-          for code in ${PET_CODES//,/ }; do gh release download "$SOURCE_TAG" --repo "$PET_REPO" --dir "$RUNNER_TEMP/pet-homol-private" --pattern "pet-$code.zip"; done
+          gh release download "$SOURCE_TAG" --repo "$PET_REPO" --dir "$RUNNER_TEMP/pet-homol-private" --pattern 'pet-007.zip' --pattern 'pet-007-binding.json'
+          echo 'PET_CODES=007' >> "$GITHUB_ENV"
       - name: Verificar os ZIPs fixados e assinar dentro do ambiente protegido
         env:
           PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
-          PET_PROD_HOMOLOGATION_BINDINGS: ${{ secrets.PET_PROD_HOMOLOGATION_BINDINGS }}
         run: |
           set -euo pipefail
           umask 077
           python - <<'PY'
           import hashlib,json,os,re,zipfile
           from pathlib import Path
-          data=json.loads(os.environ['PET_PROD_HOMOLOGATION_BINDINGS'])
-          assert data and set(data).issubset({'001','007'}) and '007' in data
           folder=Path(os.environ['RUNNER_TEMP'])/'pet-homol-private'
-          assert all(v['coreVersion']==data['007']['coreVersion'] for v in data.values())
+          data={'007':json.loads((folder/'pet-007-binding.json').read_text())}
           for code,meta in data.items():
               package=folder/f'pet-{code}.zip'
               assert package.stat().st_size <= 100*1024*1024
+              assert set(meta)=={'clientCode','activationId','version','coreVersion','sha256'}
               assert meta['clientCode']==code and hashlib.sha256(package.read_bytes()).hexdigest()==meta['sha256']
               assert re.fullmatch(r'[a-f0-9]{64}',meta['activationId'])
               with zipfile.ZipFile(package) as zipped:
@@ -73,7 +65,7 @@ jobs:
                   assert hashlib.sha256(zipped.read('Extensions/PET/Pet.dll')).hexdigest()==manifest['Sha256']
               (folder/f'pet-{code}-metadata.json').write_text(json.dumps(meta))
           PY
-          for code in ${PET_CODES//,/ }; do
+          for code in 007; do
             folder="$RUNNER_TEMP/pet-homol-private"
             node qa/global-unificada/homologation/sign.mjs "$folder/pet-$code.zip" "$folder/pet-$code-metadata.json" "$folder/pet-$code-signed.json"
           done
