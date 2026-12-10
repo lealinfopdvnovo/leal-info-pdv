@@ -49,9 +49,10 @@ public sealed class AtomicPetSlot(string root)
         return directory;
     });
 
-    public void ConfirmBoot(string hash) => WithLock(() =>
+    public void ConfirmBootIfPending(string hash) => WithLock(() =>
     {
         var journal = Read();
+        if (journal is { Phase: "confirmed" } && journal.Active == hash) return true;
         if (journal is not { Phase: "booting" } || journal.Active != hash)
             throw new InvalidOperationException("unexpected_pet_boot_confirmation");
         Write(journal with { Phase = "confirmed" });
