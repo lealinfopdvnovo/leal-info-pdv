@@ -104,11 +104,11 @@ replace(update_form,marker,marker+r'''
 ''')
 
 marker = "        bar.BringToFront();"
-replace(main,marker,marker+"\\n        BindPetToolbar(bar);")
+replace(main,marker,marker+"\n        BindPetToolbar(bar);")
 marker = "        parent.Controls.Add(card);"
-replace(main,marker,marker+"\\n        TrackPetToolbarItem(parent,card,text,iconFile,action,imageFactory,customTop,customBottom);")
+replace(main,marker,marker+"\n        TrackPetToolbarItem(parent,card,text,iconFile,action,imageFactory,customTop,customBottom);")
 marker = "        bar.ControlAdded += (_, _) => ResizeShortcutBar();"
-replace(main,marker,marker+"\\n        bar.ControlRemoved += (_, _) => ResizeShortcutBar();")
+replace(main,marker,marker+"\n        bar.ControlRemoved += (_, _) => ResizeShortcutBar();")
 
 setup = Path("fixes/qa/universal-release/setup.iss")
 text = setup.read_text(encoding="utf-8-sig")
