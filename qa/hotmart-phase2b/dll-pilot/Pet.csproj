@@ -5,8 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Pet</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Pet007.cs" />
     <Reference Include="LealInfoPDV"><HintPath>$(PetCoreDll)</HintPath><Private>false</Private></Reference>
     <AssemblyMetadata Include="PetIdentity" Value="007" />
     <AssemblyMetadata Include="PetVersion" Value="$(PetVersion)" />
