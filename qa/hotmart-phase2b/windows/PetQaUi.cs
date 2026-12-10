@@ -21,6 +21,11 @@ internal sealed class PetQaUi : IDisposable
     private readonly string root = Path.Combine(LealInfoPDV.Database.AppFolder,"pet-qa-007");
     private readonly AtomicPetSlot slot;
     private readonly Form owner;
+    private Task? pendingCheck;
+    internal static PetQaUi? Current { get; private set; }
+    internal string InstalledVersion => installedVersion;
+    internal string? AvailableVersion => staged ? null : offeredVersion;
+    internal string CenterStatus { get; private set; } = "Aguardando consulta ao Worker de QA.";
     private Form? notice;
     private string? offeredVersion;
     private string? deferredVersion;
@@ -38,6 +43,7 @@ internal sealed class PetQaUi : IDisposable
     internal PetQaUi(Form owner)
     {
         this.owner = owner;
+        Current = this;
         slot = new(root);
         menu.Items.Add(install);
         flag.ContextMenuStrip = menu;
@@ -45,7 +51,10 @@ internal sealed class PetQaUi : IDisposable
         flag.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowNotice(); };
     }
 
-    internal async Task CheckAsync()
+    internal Task CheckAsync(bool showNotice = true) => pendingCheck is { IsCompleted: false }
+        ? pendingCheck : pendingCheck = CheckCoreAsync(showNotice);
+
+    private async Task CheckCoreAsync(bool showNotice)
     {
         if (disposed || staged || !TryActivation(out var activationId)) return;
         try
@@ -66,20 +75,25 @@ internal sealed class PetQaUi : IDisposable
             }
 
             var bearer = await LealInfoPDV.CompanySync.GetPetQaBearerAsync();
-            if (bearer is null) return;
+            if (bearer is null) { CenterStatus = "Aguardando sessão do cliente 007."; return; }
             if (reportPending is not null)
             {
                 using var report = await PostAsync("report",bearer,new { version = reportPending, outcome = "instalado" });
                 if (report.IsSuccessStatusCode) reportPending = null;
             }
             using var response = await PostAsync("query",bearer,new { installedVersion, core = CoreVersion, api = PetApi });
-            if (!response.IsSuccessStatusCode) return;
+            if (!response.IsSuccessStatusCode)
+            {
+                CenterStatus = $"Consulta PET indisponível (HTTP {(int)response.StatusCode}).";
+                return;
+            }
             string envelope = await response.Content.ReadAsStringAsync();
             if (disposed || staged) return;
             if (envelope == "null")
             {
                 offeredEnvelope = null;
                 offeredVersion = null;
+                CenterStatus = "Sem atualização disponível";
                 flag.Visible = false;
                 notice?.Close();
                 return;
@@ -89,10 +103,14 @@ internal sealed class PetQaUi : IDisposable
             offeredEnvelope = envelope;
             offeredVersion = offered.Version;
             flag.Visible = true;
-            if (deferredVersion != offeredVersion) ShowNotice();
+            CenterStatus = "Disponível: " + offeredVersion;
+            if (showNotice && deferredVersion != offeredVersion) ShowNotice();
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
-                                  JsonException or InvalidOperationException or System.Security.Cryptography.CryptographicException) { }
+                                  JsonException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        {
+            CenterStatus = "Não foi possível verificar o PET de QA.";
+        }
     }
 
     private void ShowNotice()
@@ -130,16 +148,19 @@ internal sealed class PetQaUi : IDisposable
         form.Show(owner);
     }
 
+    internal Task InstallFromCenterAsync() => InstallAsync();
+
     private async Task InstallAsync()
     {
         if (staged || !install.Enabled || offeredEnvelope is null || !TryActivation(out var activationId)) return;
         install.Enabled = false;
+        CenterStatus = "Baixando e verificando o PET…";
         notice?.Close();
         string temporary = Path.Combine(root,"staging-" + Guid.NewGuid().ToString("N"));
         try
         {
             var bearer = await LealInfoPDV.CompanySync.GetPetQaBearerAsync();
-            if (bearer is null) return;
+            if (bearer is null) { CenterStatus = "Aguardando sessão do cliente 007."; return; }
             string envelope = offeredEnvelope;
             var manifest = Verify(envelope,activationId);
             using var response = await PostAsync("download",bearer,new { version = manifest.Version,
@@ -165,12 +186,14 @@ internal sealed class PetQaUi : IDisposable
             File.WriteAllText(Path.Combine(ready,"manifest.json"),envelope);
             slot.Stage(manifest,ready);
             staged = true;
+            CenterStatus = "PET preparado. Feche e reabra o PDV para concluir.";
             install.Visible = false;
             flag.ShowBalloonTip(3500,"PET de QA preparado","Reabra o PDV para concluir a instalação.",ToolTipIcon.Info);
         }
         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or
                                   JsonException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
         {
+            CenterStatus = "Falha na preparação. A versão anterior foi preservada.";
             flag.ShowBalloonTip(3500,"PET de QA","Falha na preparação. A versão anterior foi preservada.",ToolTipIcon.Warning);
         }
         finally
@@ -210,6 +233,7 @@ internal sealed class PetQaUi : IDisposable
     public void Dispose()
     {
         disposed = true;
+        if (ReferenceEquals(Current,this)) Current = null;
         notice?.Close();
         flag.Dispose();
         menu.Dispose();
