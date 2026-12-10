@@ -209,3 +209,21 @@ test('POST receipt retries a compare-and-set conflict and duplicate success need
   assert.equal((await receipt()).status,204);
   assert.equal(patches,2);
 });
+
+test('authenticated schema v2 feed exists only for DLL pilot 007', async () => {
+  const {qaRoutes} = await import('./qa-routes.mjs');
+  const envelope={manifest:{clientCode:'007',petVersion:'1.3',sha256:'a'.repeat(64),
+    petApiVersion:1,minCoreVersion:'10.469',maxCoreVersion:'10.469'},signature:'fixture'};
+  const route=qaRoutes({pilot:{query:async (auth,installed,core,api)=>{
+    assert.equal(auth,'Bearer 007.fixture');
+    assert.deepEqual([installed,core,api],['1.0','10.469',1]);
+    return envelope;
+  }}});
+  const options={headers:{authorization:'Bearer 007.fixture'}};
+  const r=await route(new Request('https://qa.invalid/clients/007/pet/version.json?installed=1.0&core=10.469&api=1',options));
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{SchemaVersion:2,Component:'PET',TargetClientCode:'007',Version:'1.3',
+    Sha256:'a'.repeat(64),PetApiVersion:1,MinGlobalVersion:'10.469',MaxGlobalVersionExclusive:'10.470',
+    PackageUrl:'https://qa.invalid/qa/pet/007/download',SignedManifest:envelope});
+  assert.equal((await route(new Request('https://qa.invalid/clients/006/pet/version.json',options))).status,404);
+});
