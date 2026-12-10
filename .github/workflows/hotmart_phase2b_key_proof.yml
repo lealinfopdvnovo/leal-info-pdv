@@ -2,7 +2,7 @@ name: PET QA 007 - prova de correspondência da chave
 on:
   push:
     branches: [qa/hotmart-phase2b-007]
-    paths: ['.github/workflows/hotmart_phase2b_key_proof.yml']
+    paths: ['.github/workflows/hotmart_phase2b_key_proof.yml', 'qa/hotmart-phase2b/assert-signing-key.mjs', 'qa/hotmart-phase2b/pet-qa-007-public.pem']
 permissions:
   contents: read
 jobs:
