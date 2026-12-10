@@ -42,10 +42,13 @@ test('relay performs private download without passing GitHub token to the redire
     fetcher:async (url, options) => {
       if (String(url).startsWith('https://api.github.com/')) {
         assert.equal(options.headers.Authorization,'Bearer mock-token');
+        assert.equal(options.headers['User-Agent'],'leal-pdv-pet-qa-007');
+        assert.equal(options.headers['X-GitHub-Api-Version'],'2022-11-28');
+        assert.equal(options.headers.Accept,'application/octet-stream');
         return new Response(null,{status:302,headers:{location:'https://release-assets.githubusercontent.com/blob'}});
       }
       assert.equal(options.headers,undefined);
-      assert.equal(options.redirect,'error');
+      assert.equal(options.redirect,'manual');
       return new Response('abc');
     } });
   assert.equal(await (await adapter.open('123',{size:3})).text(),'abc');
