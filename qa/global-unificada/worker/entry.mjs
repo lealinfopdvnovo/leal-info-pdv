@@ -116,7 +116,9 @@ function datastore(env) {
 function createWorker(db, env) {
   const namespace = env.PET_PROD_MODE === "homologation" ? "petProdHomologation" : "petProd";
   const get = async path => (await db.doc(path).get()).data();
-  const set = async (path, value) => db.runTransaction(async tx => tx.set(db.doc(path), value));
+  // Firebase end-user tokens cannot open REST transactions (beginTransaction -> 403); write directly with preconditions.
+  const commit = writes => db.request(':commit', {writes});
+  const set = async (path, value) => commit([db.write(db.doc(path), value, 'create')]);
   const devicePath = (code, fp) => 'petProdDevices/' + code + '/keys/' + fp;
   const legacy = legacySessions({
     approvedDevice: (code, fp) => get(devicePath(code, fp)),
@@ -126,13 +128,13 @@ function createWorker(db, env) {
         revision:t.Revision, expiresAt:t.ExpiresUtc ? Date.parse(t.ExpiresUtc) : null };
     },
     putChallenge: (id, item) => set((namespace + 'Challenges/') + id, item),
-    takeChallenge: (code,id) => db.runTransaction(async tx => {
+    takeChallenge: async (code,id) => {
       const ref = db.doc((namespace + 'Challenges/') + id);
-      const challenge = (await tx.get(ref)).data();
+      const challenge = await get((namespace + 'Challenges/') + id);
       if (challenge?.code !== code) return null;
-      tx.delete(ref);
+      await commit([{delete: ref.name, currentDocument:{exists:true}}]);
       return challenge;
-    }),
+    },
     putSession: (code,hash,item) => set((namespace + 'LegacySessions/') + code + '/tokens/' + hash,item),
     getSession: (code,hash) => get((namespace + 'LegacySessions/') + code + '/tokens/' + hash)
   });
@@ -208,10 +210,9 @@ function createWorker(db, env) {
       const input = await readBody(request);
       if (!m || input?.version !== m.petVersion || input.outcome !== 'instalado') return fail(409);
       const receipt = { clientCode:code, activationId:identity.activationId, version:m.petVersion, digest:m.sha256 };
-      await db.runTransaction(async tx => {
-        const ref = db.doc(scope + 'Receipts/' + code + '/items/' + digest(JSON.stringify(receipt)));
-        if (!(await tx.get(ref)).exists) tx.set(ref,{...receipt,installedAt:Date.now()});
-      });
+      const ref = db.doc(scope + 'Receipts/' + code + '/items/' + digest(JSON.stringify(receipt)));
+      try { await commit([db.write(ref,{...receipt,installedAt:Date.now()},'create')]); }
+      catch (e) { if (e?.status !== 409 && e?.status !== 400) throw e; }
       return json({ok:true});
     }
     const input = action === 'version.json'
