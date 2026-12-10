@@ -96,9 +96,15 @@ test('sessão 007 e Firestore: nenhum outro cliente ou documento pode ser escrit
   const written = [];
   const adapter = qaFirestore({resolveOwnerIdentity:()=>authorize(auth),db:{
     doc:path=>({path,get:async()=>({data:()=>records.get(path)})}),
-    runTransaction:fn=>fn({get:ref=>ref.get(),set:(ref,next)=>{
-      written.push(ref.path);records.set(ref.path,next);
-    }})
+    request:async (path,body,method) => {
+      assert.equal(path.split('?')[0],'/petQaPhase2B/007');
+      if (method === 'GET') throw Object.assign(new Error('missing'),{status:404});
+      assert.equal(method,'PATCH');
+      const params = new URLSearchParams(path.split('?')[1]);
+      assert.equal(params.get('currentDocument.exists'),'false');
+      written.push(path.split('?')[0].slice(1));
+      records.set('petQaPhase2B/007',{state:body.fields.state.stringValue});
+    }
   }});
   await adapter.change('007',()=>({state:'instalado'}));
   await assert.rejects(adapter.change('001',()=>({state:'instalado'})),/forbidden/);
@@ -167,4 +173,39 @@ test('Firebase trims credentials and only emits recognized Google messages', asy
       return true;
     });
   }
+});
+
+test('POST receipt retries a compare-and-set conflict and duplicate success needs no write', async () => {
+  const {qaFirestore} = await import('./qa-firestore.mjs');
+  const {qaRoutes} = await import('./qa-routes.mjs');
+  const {encode} = await import('../hotmart-automation/cloudflare/firestore-rest.mjs');
+  const {privateKey,publicKey} = generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const activationId='a'.repeat(64);
+  const envelope=createManifest({activationId,petVersion:'1.1',minCoreVersion:'10.469',
+    maxCoreVersion:'10.470',petApiVersion:2},Buffer.from('test'),privateKey);
+  const fields = {envelope:encode(envelope),state:encode('disponível')};
+  const stamp = '2026-12-10T03:47:25.000000Z';
+  let patches=0;
+  const storage = qaFirestore({db:{request:async (path,body,method)=>{
+    assert.equal(path.split('?')[0],'/petQaPhase2B/007');
+    if(method==='GET') return {fields,updateTime:stamp};
+    assert.equal(method,'PATCH');
+    const query=new URLSearchParams(path.split('?')[1]);
+    assert.equal(query.get('currentDocument.updateTime'),stamp);
+    assert.deepEqual(query.getAll('updateMask.fieldPaths'),['state','lastReport']);
+    patches++;
+    if(patches===1)throw Object.assign(new Error('conflict'),{status:412});
+    Object.assign(fields,body.fields);
+    return {};
+  }}});
+  const service=pilot({authorize:async () => ({code:'007',active:true,source:'hotmart',activationId}),
+    store:storage,publicKey});
+  const route=qaRoutes({pilot:service});
+  const receipt=()=>route(new Request('https://qa.invalid/qa/pet/007/report',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({version:'1.1',outcome:'instalado'})}));
+  assert.equal((await receipt()).status,204);
+  assert.equal(fields.state.stringValue,'instalado');
+  assert.equal(patches,2);
+  assert.equal((await receipt()).status,204);
+  assert.equal(patches,2);
 });
