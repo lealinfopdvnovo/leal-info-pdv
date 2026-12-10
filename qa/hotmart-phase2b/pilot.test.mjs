@@ -114,3 +114,31 @@ test('alteração de campo permitido no manifesto invalida a assinatura', () => 
   const changed = {...envelope,manifest:{...envelope.manifest,maxCoreVersion:'99.99'}};
   assert.throws(()=>readManifest(changed,publicKey,activationId),/invalid_signature_or_identity/);
 });
+
+test('Firebase sends the fixed Referer and logs only the stage, code and HTTP status', async t => {
+  const { exchangeFirebaseToken } = await import('./firebase-token.mjs');
+  const { qaRoutes } = await import('./qa-routes.mjs');
+  const { firestoreStep } = await import('./qa-diagnostics.mjs');
+  const failures = [
+    () => exchangeFirebaseToken('private-fixture','refresh-fixture',async (url,options) => {
+      assert.equal(new URL(url).hostname,'securetoken.googleapis.com');
+      assert.equal(options.headers.Referer,'https://novo-91da7436.web.app/');
+      assert.equal(options.redirect,'error');
+      return new Response('secret response details',{status:403});
+    }),
+    () => firestoreStep(async () => {throw Object.assign(new Error('sensitive data'),{status:403});},
+      'firestore_session_failed','firestore_session_denied')
+  ];
+  const logs = t.mock.method(console,'error',() => {});
+  for (const query of failures) {
+    const invoke = qaRoutes({pilot:{query}});
+    const response = await invoke(new Request('https://qa.invalid/qa/pet/007/query',{method:'POST',
+      headers:{authorization:'Bearer 007.fixture'},body:'{}'}));
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{error:'pet_qa_unavailable'});
+  }
+  assert.deepEqual(logs.mock.calls.map(call=>call.arguments),[
+    ['pet_qa_request_failed','query',{stage:'firebase_token',code:'firebase_token_exchange_failed',upstreamStatus:403}],
+    ['pet_qa_request_failed','query',{stage:'firestore_session',code:'firestore_session_denied',upstreamStatus:403}]
+  ]);
+});
