@@ -1,6 +1,7 @@
 import { RestFirestore } from '../../hotmart-automation/cloudflare/firestore-rest.mjs';
 import licencePublicKey from '../../hotmart-automation/original-seller-public.pem';
 import petPublicKey from '../pet-qa-007-public.pem';
+import { matchesSession } from '../session.mjs';
 
 const host = 'https://securetoken.googleapis.com/v1/token';
 const ownerEmail = 'lealinfopdvnovo@gmail.com';
@@ -58,13 +59,12 @@ export function firebaseAdapters(env) {
       return account?.email === ownerEmail && account.emailVerified === true && account.disabled !== true;
     },
     async resolveOwnerIdentity() {
-      const client = (await db.doc('clients/007').get()).data();
-      const id = client?.publishedActivationId;
-      if (client?.active !== true || client.source !== 'hotmart' || !fingerprint.test(id)) return null;
+      const session = (await db.doc('companySyncSessions/007').get()).data();
+      const id = session?.activationId;
+      if (typeof id !== 'string' || !fingerprint.test(id) ||
+          !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now()) return null;
       const terms = await licenseTerms((await db.doc('activationKeys/'+id).get()).data(),id,Date.now());
-      if (terms?.ClientCode !== '007' || terms.Active !== true || terms.DistributionProfile !== 'universal-v1' ||
-          terms.ActivationBinding !== 'email-serial-v1' || terms.Revision !== client.lastRevision ||
-          terms.Plan !== client.plan || terms.LicensedEmail !== client.email) return null;
+      if (!matchesSession(terms,session)) return null;
       return {code:'007',source:'hotmart',active:true,activationId:id};
     },
     // No GLOBAL manifest authority is configured for this pilot.
