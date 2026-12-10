@@ -9,14 +9,15 @@ const ownerEmail = 'lealinfopdvnovo@gmail.com';
 const fingerprint = /^[a-f0-9]{64}$/;
 
 export function firebaseAdapters(env) {
-  if (!env.PET_QA_FIREBASE_WEB_API_KEY || !env.PET_QA_FIREBASE_REFRESH_TOKEN) return null;
-  const apiKey = env.PET_QA_FIREBASE_WEB_API_KEY;
+  const apiKey = env.PET_QA_FIREBASE_WEB_API_KEY?.trim();
+  const refreshToken = env.PET_QA_FIREBASE_REFRESH_TOKEN?.trim();
+  if (!apiKey || !refreshToken) return null;
   let token, expiry = 0, pending;
   const getToken = async () => {
     if (token && Date.now() < expiry) return token;
     if (!pending) {
       pending = (async () => {
-        const data = await exchangeFirebaseToken(apiKey,env.PET_QA_FIREBASE_REFRESH_TOKEN);
+        const data = await exchangeFirebaseToken(apiKey,refreshToken);
         token = data.id_token;
         expiry = Date.now() + Math.max(0,Number(data.expires_in) - 90) * 1000;
         return token;
