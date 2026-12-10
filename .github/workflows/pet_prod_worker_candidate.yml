@@ -1,0 +1,45 @@
+name: PET produção - empacotar candidato sem deploy
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['qa/global-unificada/worker/**', '.github/workflows/pet_prod_worker_candidate.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Testar sessão legada e empacotar somente o Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          folder=qa/global-unificada/worker
+          mkdir -p "$folder/reuse" worker-candidate
+          cp reference/qa/hotmart-phase2b/{firebase-token,github-assets,qa-diagnostics}.mjs "$folder/reuse/"
+          cp reference/qa/hotmart-automation/cloudflare/firestore-rest.mjs "$folder/reuse/"
+          cp reference/qa/hotmart-automation/original-seller-public.pem "$folder/reuse/"
+          node "$folder/legacy-sessions.test.mjs"
+          npx --yes esbuild@0.25.12 "$folder/entry.mjs" --bundle --platform=node --format=esm --loader:.pem=text --outfile=worker-candidate/entry.js
+          cp "$folder/wrangler.json" worker-candidate/wrangler.json
+          jq -e '.name=="leal-pdv-pet-prod" and .vars.PET_PROD_ENABLED=="false" and (has("routes")|not)' worker-candidate/wrangler.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          const source=await readFile('worker-candidate/entry.js');
+          const worker=(await import('data:text/javascript;base64,'+source.toString('base64'))).default;
+          assert.equal((await worker.fetch(new Request('https://example.com/clients/001/pet/version.json'), {})).status,404);
+          const health=await worker.fetch(new Request('https://example.com/health'), {});
+          assert.deepEqual(await health.json(),{service:'leal-pdv-pet-prod',enabled:false});
+          JS
+          sha256sum worker-candidate/{entry.js,wrangler.json}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leal-pdv-pet-prod-worker-candidate
+          path: worker-candidate/
+          if-no-files-found: error
