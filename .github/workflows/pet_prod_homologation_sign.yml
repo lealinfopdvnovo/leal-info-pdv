@@ -1,5 +1,8 @@
 name: PET homologação - assinar 001 e 007 em rascunho privado
 on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_homologation_sign.yml']
   workflow_dispatch:
     inputs:
       source_tag:
@@ -13,12 +16,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sign:
-    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469'
+    if: >-
+      github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message == 'sign(pet-prod): assinar rascunho 001 e 007 autorizado')
     environment: pet-prod
     runs-on: ubuntu-latest
     env:
       PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
-      SOURCE_TAG: ${{ inputs.source_tag }}
+      SOURCE_TAG: ${{ inputs.source_tag || vars.PET_PROD_HOMOLOGATION_SOURCE_TAG }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

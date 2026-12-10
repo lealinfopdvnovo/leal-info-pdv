@@ -1,6 +1,9 @@
 name: PET produção - deploy isolado sob aprovação
 on:
   workflow_dispatch:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_worker_deploy.yml']
 permissions:
   actions: read
   contents: read
@@ -9,7 +12,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469'
+    if: >-
+      github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message == 'deploy(pet-prod): publicar Worker desativado autorizado')
     runs-on: ubuntu-latest
     environment: pet-prod
     env:
