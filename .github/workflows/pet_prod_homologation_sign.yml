@@ -1,5 +1,8 @@
 name: PET homologação - assinar PETs selecionados em rascunho privado
 on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_homologation_sign.yml']
   workflow_dispatch:
     inputs:
       source_tag:

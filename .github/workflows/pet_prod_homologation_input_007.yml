@@ -1,5 +1,8 @@
 name: PET homologação - entrada 007 imutável
 on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_prod_homologation_input_007.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -8,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469'
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: pet-prod
     env:
