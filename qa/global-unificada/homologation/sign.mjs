@@ -12,7 +12,7 @@ const expected = (await readFile(new URL('../pet-prod-public/pet-prod-spki-sha25
 assert.equal(key.asymmetricKeyDetails?.namedCurve,'prime256v1');
 assert.equal(digest(publicKey.export({format:'der',type:'spki'})),expected,'Not the approved production signing key');
 const input = JSON.parse(await readFile(metadataFile,'utf8'));
-assert.ok(['001','007'].includes(input.clientCode));
+assert.ok(['001','006','007'].includes(input.clientCode));
 assert.match(input.activationId,/^[a-f0-9]{64}$/);
 assert.match(input.version,/^1\.[0-9]+(?:\.[0-9]+)*$/);
 assert.match(input.coreVersion,/^10\.(?:47[0-9]|4[89][0-9]|[5-9][0-9]{2}|[1-9][0-9]{3,})$/);
