@@ -41,6 +41,8 @@ end;
 Type: files; Name: "{app}\Notifier.exe"
 Type: files; Name: "{app}\LealInfoPDV.Notificador.exe"
 Type: filesandordirs; Name: "{app}\Extensions\PET"
+Type: filesandordirs; Name: "{app}\.pdv-pet-update"
+Type: filesandordirs; Name: "{app}\.pdv-update"
 Type: dirifempty; Name: "{app}\Extensions"
 Type: dirifempty; Name: "{app}"
 

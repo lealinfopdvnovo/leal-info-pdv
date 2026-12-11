@@ -6,7 +6,7 @@ def configure(root, replace_once):
     here = Path(__file__).resolve().parent
     network = root / "Network/NetworkLicense.cs"
     source = network.read_text(encoding="utf-8-sig")
-    adapter = """    internal async Task RefreshEmailRevisionAsync(HttpClient client)
+    adapter = """    internal async Task RefreshEmailRevisionAsync(System.Net.Http.HttpClient client)
     {
         string email, fingerprint;
         lock (gate)
@@ -39,10 +39,14 @@ def configure(root, replace_once):
     end = coach.index(" public static string Evidence(", start)
     coach = coach[:start] + """ internal static void Attach(MainForm main){
   // Existing QA PETs can still own the overlay when their own isolation gate is active.
-  if (AppDomain.CurrentDomain.GetAssemblies().Any(assembly =>
-      assembly.GetType("AngraHelpPremium.Coach", throwOnError: false) is { } type &&
-      type.GetMethod("Allowed", BindingFlags.Static | BindingFlags.NonPublic) is { } allowed &&
-      allowed.Invoke(null, null) is true)) return;
+  try {
+   if (AppDomain.CurrentDomain.GetAssemblies().Any(assembly =>
+       assembly.GetType("AngraHelpPremium.Coach", throwOnError: false) is { } type &&
+       type.GetMethod("Allowed", BindingFlags.Static | BindingFlags.NonPublic) is { } allowed &&
+       allowed.Invoke(null, null) is true)) return;
+  } catch(Exception error) when(error is TypeLoadException or TargetInvocationException) {
+   Trace.WriteLine("AJUDA: " + error.GetType().Name);
+  }
   if (!main.IsDisposed) Sessions.GetValue(main, owner => new Session(owner));
  }
 """ + coach[end:]

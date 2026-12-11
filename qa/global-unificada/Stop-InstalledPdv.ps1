@@ -6,6 +6,8 @@ $exe = Join-Path $app 'LealInfoPDV.exe'
 $hash = [Security.Cryptography.SHA256]::Create()
 try {
     $bytes = $hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($exe.ToUpperInvariant()))
+    $installBytes = $hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($app.ToUpperInvariant()))
+    $recovery = 'LealInfoPDV-PetRecovery-' + [BitConverter]::ToString($installBytes).Replace('-', '').Substring(0, 16)
     $key = 'LealInfoPDV.Notificador.' + [BitConverter]::ToString($bytes).Replace('-', '').Substring(0, 16)
 } finally { $hash.Dispose() }
 
@@ -39,7 +41,13 @@ foreach ($item in Get-CimInstance Win32_Process -Filter $names) {
 }
 
 if ($Uninstall) {
-    foreach ($profile in Get-ChildItem Registry::HKEY_USERS | Where-Object PSChildName -Match '^S-1-5-21-[0-9-]+$') {
+    $task = Get-ScheduledTask -TaskName $recovery -TaskPath '\' -ErrorAction SilentlyContinue
+    if ($task) {
+        Disable-ScheduledTask -InputObject $task | Out-Null
+        if ($task.State -eq 'Running') { Stop-ScheduledTask -InputObject $task }
+        Unregister-ScheduledTask -InputObject $task -Confirm:$false
+    }
+    foreach ($profile in Get-ChildItem Registry::HKEY_USERS | Where-Object PSChildName -Match '^S-1-(?:[0-9]+-)+[0-9]+$') {
         $run = Join-Path $profile.PSPath 'Software\Microsoft\Windows\CurrentVersion\Run'
         if (Test-Path $run) {
             $entry = Get-ItemProperty -LiteralPath $run -Name $key -ErrorAction SilentlyContinue
