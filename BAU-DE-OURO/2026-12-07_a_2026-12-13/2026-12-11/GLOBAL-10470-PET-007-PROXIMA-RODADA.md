@@ -8,16 +8,20 @@ O catálogo de homologação informado é `petProdHomologation/007` na versão 1
 
 Segundo o relato da homologação, o Worker passou a verificar licença RSA-PSS por WebCrypto, gravar por commit com precondições, verificar o manifesto ECDSA com PEM em texto e registrar rejeições com observabilidade. O ruleset `84646cb9` autorizou o GET exato de `activationKeys/{id}` para o UID do Worker.
 
-## Próxima rodada do PDV
+## Rodada GLOBAL 10.470
 
-| Item | Escopo |
+O proprietário confirmou que o 006 Hotmart ativou em instalação limpa como Standard, sem PET. No 007, a revisão Standard → Pro do painel foi importada com sucesso e o PET seguiu autorizado. [Painel de licenças](https://github.com/lealinfopdvnovo/leal-info-pdv/commit/5d549cd)
+
+| Item | Alteração na candidata |
 | --- | --- |
-| A | Reexibir o aviso da bandeirinha enquanto a oferta PET continuar pendente. |
-| B | Descartar o recibo pendente quando o servidor responder HTTP 409. |
-| C | Remover TESTE PET na próxima versão do PET 007. |
-| D | Consolidar no Baú o resultado da rodada e as evidências de validação de A–C e E. |
-| E | Buscar e aplicar automaticamente uma revisão superior da licença na mesma ativação, sem pedir serial de novo ou exigir importação. Validar assinatura, identidade e revisão antes de substituir a licença local. Preservar PET, cadastro e dados. |
+| A | Bandeirinha repete a oferta pendente após três minutos. O PDV renova a oferta a cada dois minutos. |
+| B | HTTP 409 conclui o recibo pendente. O resultado é lembrado para a mesma instalação. Falhas transitórias de recibo têm intervalo de dez minutos. Company-sync evita chamadas sem pendências e tem intervalo de recuperação. |
+| C | PET 007 1.8 para teste, com LOGOUT padrão e sem TESTE PET. O catálogo permanece na versão homologada anterior. |
+| D | Código e evidências reunidos nesta entrada. |
+| E | Consulta exata de activationKeys da mesma ativação ao abrir o PDV e a cada dez minutos. Exige assinatura do vendedor, mesmo código e revisão superior. Mantém o cadastro e o PET. Reabrir o PDV depois do atendimento atualiza o menu do novo plano. |
+| F | Setup encerra somente processos da instalação. Desinstalador remove a pasta do programa e preserva os dados do cliente em %LOCALAPPDATA%\\LealInfoPDV. |
+| G | A animação de AJUDA vem da implementação Angra e roda para todos os planos quando AJUDA está visível e a janela está ativa. A GLOBAL evita executar um segundo coach se o PET legado já estiver autorizado a exibi-lo. |
 
-## Painel de licenças
+[Código para revisão](https://github.com/lealinfopdvnovo/leal-info-pdv/commit/64cc0b3b6b178ac4eb0e08bc3d09fd9a70cc7283) · [Composição e testes Windows](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48686262441)
 
-A mudança manual de plano para licenças E-mail + serial está preparada para revisão. O painel grava licença, cadastro e histórico em uma transação, mantém serial e `publishedActivationId` e bloqueia rebaixamentos. Até a implementação do item E, a entrega é pelo arquivo `.leallicenca` via **IMPORTAR LICENÇA DO VENDEDOR / RENOVAÇÃO**. O Hosting aguarda autorização para publicar. [Commit para revisão](https://github.com/lealinfopdvnovo/leal-info-pdv/commit/23be37489247a3394ed2496a668fdffd2a37e722)
+Esta rodada gera artefatos de teste. A validação com as licenças reais do 006 e do 007 fica para o proprietário. Nenhum deploy de Worker, feed, Hotmart, Hosting ou regras está previsto nesta rodada.
