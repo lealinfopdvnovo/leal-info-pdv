@@ -379,10 +379,10 @@ $("issue-license").addEventListener("click", async () => {
     if (!privateKey) throw new Error("Digite sua frase secreta e clique em LIBERAR EMISSÃO.");
     let data = readClientForm();
     if (!data.code) { await saveClient(new Event("submit", { cancelable:true })); data = readClientForm(); }
-    if (!data.code || !clients.some(c => c.code === data.code)) throw new Error("Salve o cadastro do cliente antes de gerar a licença.");
+    const selected = data.code && clients.find(client => client.code === data.code);
+    if (!selected) throw new Error("Salve o cadastro e atualize a lista antes de gerar a licença.");
     if (data.billingMode === "mensal" && !data.expiresLocalDate) throw new Error("Informe a validade da mensalidade.");
     if (data.expiresLocalDate && new Date(`${data.expiresLocalDate}T23:59:59`) <= new Date()) throw new Error("A validade da mensalidade deve ser futura.");
-    const selected = clients.find(client => client.code === data.code);
     const changesPlan = data.plan !== selected.plan;
     const hotmartPlus = selected.source === "hotmart" && selected.plan === "standard" && data.plan === "plus";
     if (changesPlan && isIssuedEmailSerial(selected) && !hotmartPlus) {
