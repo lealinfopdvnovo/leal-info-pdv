@@ -168,7 +168,7 @@ def configure(root, pilot, replace_once):
                 { System.Diagnostics.Trace.WriteLine("Recibo PET: " + error.GetType().Name); }
             }
             if (reportPending is not null && DateTimeOffset.UtcNow >= retryReportAfter)""")
-    ui = replace_once(ui, "AddMinutes(2)", "AddMinutes(4)")
+    ui = replace_once(ui, "AddMinutes(2)", "AddMinutes(7)")
     ui = replace_once(ui, "            await CheckAsync();", "            if (pendingCheck is { IsCompleted: false }) await pendingCheck;")
     identity_start = ui.index("    private static bool TryActivation(")
     identity_end = ui.index("    private static PetManifest Verify(", identity_start)

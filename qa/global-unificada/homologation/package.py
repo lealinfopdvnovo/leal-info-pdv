@@ -7,7 +7,7 @@ import re
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--client", choices=("001", "006", "007"), required=True)
+parser.add_argument("--client", choices=("001", "007"), required=True)
 parser.add_argument("--version", required=True)
 parser.add_argument("--core", required=True)
 parser.add_argument("--dll", type=Path, required=True)
