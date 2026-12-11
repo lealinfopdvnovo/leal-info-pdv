@@ -1,0 +1,30 @@
+name: Prévia isolada do botão Sincronizar com APK
+on:
+  push:
+    branches: [qa/apk-sync-006-preview-windows]
+    paths: ['qa/apk-sync-button-preview/**', '.github/workflows/preview_apk_sync_006.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compilar prévia portátil
+        run: dotnet publish qa/apk-sync-button-preview/Preview.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o preview
+      - name: Validar botão na janela WinForms
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path preview/LEAL_INFO_PDV_Botao_APK_Homologacao.exe
+          $test = Start-Process -FilePath $exe -ArgumentList '--check' -PassThru -Wait
+          if ($test.ExitCode -ne 0) { throw "Falha ao localizar o botão no formulário." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previa-apk-sync-006-windows
+          path: preview/LEAL_INFO_PDV_Botao_APK_Homologacao.exe
+          if-no-files-found: error
