@@ -240,7 +240,7 @@ jobs:
           if($p.ExitCode -ne 0 -or !(Test-Path $marker) -or !(Test-Path $localPet)){
             throw 'Atualização da instalação existente reprovada'
           }
-          foreach ($directory in @('.pdv-update','.pdv-pet-update')) {
+          foreach ($directory in @('.pdv-update','.pdv-pet-update','.pdv-first-pet')) {
             $state = Join-Path $target $directory
             New-Item $state -ItemType Directory -Force | Out-Null
             Set-Content (Join-Path $state 'fixture.json') '{}'
