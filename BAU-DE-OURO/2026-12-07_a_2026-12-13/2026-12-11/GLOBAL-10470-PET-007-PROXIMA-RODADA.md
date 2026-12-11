@@ -22,6 +22,8 @@ O proprietário confirmou que o 006 Hotmart ativou em instalação limpa como St
 | F | Setup encerra somente processos da instalação. Desinstalador remove a pasta do programa e preserva os dados do cliente em %LOCALAPPDATA%\\LealInfoPDV. |
 | G | A animação de AJUDA vem da implementação Angra e roda para todos os planos quando AJUDA está visível e a janela está ativa. A GLOBAL evita executar um segundo coach se o PET legado já estiver autorizado a exibi-lo. |
 
-[Código para revisão](https://github.com/lealinfopdvnovo/leal-info-pdv/commit/64cc0b3b6b178ac4eb0e08bc3d09fd9a70cc7283) · [Composição e testes Windows](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48686262441)
+[Código para revisão](https://github.com/lealinfopdvnovo/leal-info-pdv/compare/76d6232eb76fbce2b02e8c267cb739cf4b0d36b1...93120b3f62b5eb70dbbf9d30f359bd44b85329c8) · [Composição e testes Windows](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48687129495)
 
-Esta rodada gera artefatos de teste. A validação com as licenças reais do 006 e do 007 fica para o proprietário. Nenhum deploy de Worker, feed, Hotmart, Hosting ou regras está previsto nesta rodada.
+O Windows executou o autoteste da bandeirinha, a conferência dos estados HTTP do recibo, os testes de sessão legada e de autorização do 006 e 007, além da compilação e conferência dos pacotes PET. O teste instalou a GLOBAL em Program Files, reinstalou sobre uma instalação existente preservando um PET de teste e os dados locais, encerrou um processo de teste do notificador e removeu a pasta do programa incluindo os estados de instalação inicial e atualização do PET.
+
+[Instalador GLOBAL 10.470 para teste](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/48687129495/artifacts/16475771427). O ZIP inclui o SHA-256 do EXE. A ativação real do 006, a atualização de uma instalação real e a conferência da animação no 005 ficam para o proprietário. A entrega desta rodada ficou nos commits e artefatos do GitHub Actions.
