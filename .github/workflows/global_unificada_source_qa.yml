@@ -2,7 +2,7 @@ name: GLOBAL unificada - validar composição no Windows
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
-    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_first_production.py', 'qa/global-unificada/next_round.py', 'qa/global-unificada/installer_round.py', 'qa/global-unificada/Stop-InstalledPdv.ps1', 'qa/global-unificada/pet007/**', 'qa/angra-help-premium/Coach.cs', 'qa/angra-help-reading/prepare.py', 'qa/global-unificada/homologation/package.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', 'qa/global-unificada/worker/**', '.github/workflows/global_unificada_source_qa.yml']
+    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/StandardLoginTransition.cs', 'qa/global-unificada/tests/standard-login/**', 'qa/global-unificada/pet_first_production.py', 'qa/global-unificada/next_round.py', 'qa/global-unificada/installer_round.py', 'qa/global-unificada/Stop-InstalledPdv.ps1', 'qa/global-unificada/pet007/**', 'qa/angra-help-premium/Coach.cs', 'qa/angra-help-reading/prepare.py', 'qa/global-unificada/homologation/package.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', 'qa/global-unificada/worker/**', '.github/workflows/global_unificada_source_qa.yml']
 permissions:
   contents: read
 env:
@@ -39,6 +39,9 @@ jobs:
         with: {node-version: '24'}
       - name: Validar desafio e sessão PET legada em memória
         run: node integration/qa/global-unificada/worker/legacy-sessions.test.mjs
+      - name: Testar transição contínua de abertura do Standard
+        timeout-minutes: 2
+        run: dotnet run --project integration/qa/global-unificada/tests/standard-login/StandardLoginSmoke.csproj -c Release
       - name: Reconstruir a Loja e conferir os encaixes
         shell: pwsh
         run: |

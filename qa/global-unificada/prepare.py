@@ -116,15 +116,33 @@ def configure_plan_presentation():
 
     program = ROOT / "Program.cs"
     startup = program.read_text(encoding="utf-8-sig")
-    startup = replace_once(startup, "using(var opening = new Licensing.BrandSplashForm()) opening.ShowDialog();",
-        """using (Form opening = Licensing.InstallationLicense.Current is
-                            { Active: true, ActivationBinding: "email-serial-v1", DistributionProfile: "universal-v1" }
-                            ? new Licensing.HotmartBrandSplashForm()
-                            : new Licensing.BrandSplashForm()) opening.ShowDialog();""")
+    startup = replace_once(startup,
+        "using(var opening = new Licensing.BrandSplashForm()) opening.ShowDialog();\n"
+        "                        using var standardLogin = new LoginForm();loginResult = standardLogin.ShowDialog();",
+        """loginResult = Licensing.StandardLoginTransition.Show(cover =>
+                            Licensing.InstallationLicense.Current is
+                                { Active: true, ActivationBinding: "email-serial-v1", DistributionProfile: "universal-v1" }
+                                ? new Licensing.HotmartBrandSplashForm(cover)
+                                : new Licensing.BrandSplashForm(cover),
+                            static () => new LoginForm());""")
     program.write_text(startup, encoding="utf-8")
+
+    def add_handoff(splash, fade_out_marker, before_update):
+        splash = replace_once(splash, "internal BrandSplashForm()", "internal BrandSplashForm(Action? coverDesktop = null)")
+        return replace_once(splash, before_update, fade_out_marker + before_update)
+
+    brand = ROOT / "Licensing/BrandSplashForm.cs"
+    brand.write_text(add_handoff(brand.read_text(encoding="utf-8-sig"),
+        "if(ms>=1100){coverDesktop?.Invoke();coverDesktop=null;}", "Opacity=ms<450?"),
+        encoding="utf-8")
     fade = Path("fade-source/qa/hotmart-phase2a/r5-fade/BrandSplashForm.cs").read_text(encoding="utf-8-sig")
+    fade = add_handoff(fade,
+        "            if (ms >= 3300) { coverDesktop?.Invoke(); coverDesktop = null; }\n",
+        "            Opacity = ms < 700")
     (ROOT / "Licensing/HotmartBrandSplashForm.cs").write_text(
         fade.replace("BrandSplashForm", "HotmartBrandSplashForm"), encoding="utf-8")
+    transition = Path(__file__).with_name("StandardLoginTransition.cs")
+    (ROOT / "Licensing" / transition.name).write_bytes(transition.read_bytes())
 
 
 def configure_pet_notifier_route():
