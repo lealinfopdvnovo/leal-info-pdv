@@ -1,0 +1,89 @@
+name: PET Loja 001 v1.4 - botão iFood
+on:
+  push:
+    branches: [qa/pet-001-ifood]
+    paths: ['.github/workflows/pet_001_ifood_test.yml', 'qa/pet-001-ifood/**']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: pet-change, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: integration, ref: de296ca5f34ed1aedb0896214ee4f16a8470c1a7, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Validar desafio e sessão PET legada em memória
+        run: node integration/qa/global-unificada/worker/legacy-sessions.test.mjs
+      - name: Testar transição contínua de abertura do Standard
+        timeout-minutes: 2
+        run: dotnet run --project integration/qa/global-unificada/tests/standard-login/StandardLoginSmoke.csproj -c Release
+      - name: Reconstruir a Loja e conferir os encaixes
+        shell: pwsh
+        run: |
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Composição da GLOBAL reprovada'}
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'Ferramentas nativas do notificador ausentes'}
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $command = 'call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS'
+          cmd /d /c $command
+          if($LASTEXITCODE -ne 0){throw 'Build do notificador reprovado'}
+          $fixture = Join-Path $env:RUNNER_TEMP 'global-pet-native-test'
+          New-Item $fixture -ItemType Directory -Force | Out-Null
+          $probe = Start-Process -FilePath (Resolve-Path candidate/current-embedded/Notifier.exe) -ArgumentList "--self-test `"$fixture`"" -Wait -PassThru
+          if($probe.ExitCode -ne 0){throw 'Autoteste do notificador reprovado'}
+          Get-Content (Join-Path $fixture 'native-results.json')
+          dotnet build candidate/LealInfoPDV.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Compilação da composição reprovada'}
+      - name: Preparar e compilar somente o PET da Loja
+        shell: pwsh
+        run: |
+          python pet-change/qa/pet-001-ifood/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Preparação do PET 001 reprovada'}
+          $out = Join-Path $env:RUNNER_TEMP 'pet-001-ifood'
+          dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -o $out -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Build PET 001 reprovado'}
+          $dll = (Resolve-Path "$out/LealInfoPDV.Pet.Profile.dll").Path
+          $metadata = @{}
+          foreach($attribute in [Reflection.Assembly]::LoadFile($dll).GetCustomAttributesData()){
+            if($attribute.AttributeType.FullName -eq 'System.Reflection.AssemblyMetadataAttribute'){
+              $metadata[$attribute.ConstructorArguments[0].Value] = $attribute.ConstructorArguments[1].Value
+            }
+          }
+          if($metadata.PetIdentity -cne '001' -or $metadata.PetVersion -cne '1.4'){throw 'Identidade ou versão do PET divergente'}
+          python integration/qa/global-unificada/homologation/package.py --client 001 --version 1.4 --core 10.470 --dll $dll --output "$out/pet-001.zip"
+          if($LASTEXITCODE -ne 0){throw 'Empacotamento PET 001 reprovado'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-001-ifood-v1.4-test
+          path: ${{ runner.temp }}/pet-001-ifood/pet-001.zip
+          if-no-files-found: error
+          retention-days: 30
