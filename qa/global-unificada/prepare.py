@@ -3,6 +3,7 @@ from hashlib import sha256
 from pet_production_bridge import configure as configure_production_bridge
 from pet_first_production import configure as configure_first_production
 from pathlib import Path
+from next_round import configure as configure_next_round
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -218,6 +219,7 @@ def main():
     (ROOT / offers.name).write_bytes(offers.read_bytes())
     configure_production_bridge(ROOT, PILOT, replace_once)
     configure_first_production(ROOT, FIXES, replace_once)
+    configure_next_round(ROOT, replace_once)
     update_manager = ROOT / "UpdateManager.cs"
     update_manager.write_text(replace_once(update_manager.read_text(encoding="utf-8-sig"),
         'CurrentVersion="10.469"', 'CurrentVersion="10.470"'), encoding="utf-8")

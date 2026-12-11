@@ -41,6 +41,30 @@ def configure(root, pilot, replace_once):
     native = replace_once(native, '        const auto offer=ReadPetOffer();',
         '        if(!qaMode && ReadIni(config,L"PetUpdatesEnabled")!=L"1")return;\n        const auto offer=ReadPetOffer();')
     native = replace_once(native, 'route=L"PET_QA";identity=L"007";', 'identity=L"007";')
+    native = replace_once(native, 'if(manual)return true;S token=Token(u);',
+        '''if(manual)return true;S token=Token(u);
+    if(u.pet){
+        if(ReadIni(prefs,L"LastNotified")!=token)return true;
+        try{
+            const auto last=std::stoull(ReadIni(prefs,L"LastPetNotice",L"0"));
+            const auto now=NowSeconds();
+            return last>now || now-last>=180;
+        }catch(...){return true;}
+    }''')
+    native = replace_once(native, 'NowSeconds()+1800', 'NowSeconds()+(noticeUpdate.pet?180:1800)')
+    native = replace_once(native, 'if(later){WritePrivateProfileStringW',
+        'if(later){if(noticeUpdate.pet)WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()).c_str(),prefs.c_str());WritePrivateProfileStringW')
+    native = replace_once(native, 'tray.uFlags=NIF_TIP;S tip=',
+        'if(u.pet)WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()).c_str(),prefs.c_str());tray.uFlags=NIF_TIP;S tip=')
+    native = replace_once(native, 'Update available{L"10.999"',
+        '''Update pet{L"1.8",S(64,L'a'),true,true};
+    check(NoticeDue(pet,false));
+    WritePrivateProfileStringW(L"Notifier",L"LastNotified",Token(pet).c_str(),prefs.c_str());
+    WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()).c_str(),prefs.c_str());
+    check(!NoticeDue(pet,false));
+    WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",L"0",prefs.c_str());
+    check(NoticeDue(pet,false));
+    Update available{L"10.999"''')
     bridge_native = Path("global-notifier")
     bridge_native.mkdir(exist_ok=True)
     (bridge_native / "Notifier.cpp").write_text(native, encoding="utf-8")
@@ -100,8 +124,6 @@ def configure(root, pilot, replace_once):
             var offered = offer.Manifest;
 """ + ui[end:]
     ui = replace_once(ui, "using System.Threading.Tasks;", "using System.Threading;\nusing System.Threading.Tasks;")
-    ui = replace_once(ui, "            var loaded = LealInfoPDV.PetRuntime.CurrentVersion;",
-        "            WriteOffer(null);\n            var loaded = LealInfoPDV.PetRuntime.CurrentVersion;")
     ui = replace_once(ui, '                if (loaded != "1.0") reportPending = loaded;', "                reportPending = loaded;")
     ui = replace_once(ui, '            await LealInfoPDV.PetTransactionalUpdate.BeginAsync(archive,manifest.Sha256,manifest.Version,"PET",ClientCode);',
         '''            if (!TryActivation(out var currentActivation) || currentActivation != activationId)
@@ -119,6 +141,34 @@ def configure(root, pilot, replace_once):
     ui = replace_once(ui, "        using var request = new HttpRequestMessage(HttpMethod.Post,",
         "        if (!LealInfoPDV.PetProductionSession.IsCurrent(session)) throw new InvalidOperationException(\"Sessão PET expirada.\");\n"
         "        using var request = new HttpRequestMessage(HttpMethod.Post,")
+    ui = replace_once(ui, "    private string? reportPending;", """    private string? reportPending;
+    private DateTimeOffset retryReportAfter;""")
+    ui = replace_once(ui, "            if (reportPending is not null)", "            if (reportPending is not null && DateTimeOffset.UtcNow >= retryReportAfter)")
+    ui = replace_once(ui, "                if (report.IsSuccessStatusCode) reportPending = null;",
+        """                if (ReceiptIsFinal(report.StatusCode))
+                {
+                    var completed = reportPending;
+                    reportPending = null;
+                    try { Directory.CreateDirectory(root); File.WriteAllText(receiptPath, completed); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    { System.Diagnostics.Trace.WriteLine("Recibo PET: " + error.GetType().Name); }
+                }""")
+    ui = replace_once(ui, '                using var report = await PostAsync("report",session,',
+        '                retryReportAfter = DateTimeOffset.UtcNow.AddMinutes(10);\n                using var report = await PostAsync("report",session,')
+    ui = replace_once(ui, "    internal Task CheckAsync()", """    internal static bool ReceiptIsFinal(System.Net.HttpStatusCode status) =>
+        (int)status is >= 200 and < 300 || status == System.Net.HttpStatusCode.Conflict;
+
+    internal Task CheckAsync()""")
+    ui = replace_once(ui, '            if (reportPending is not null && DateTimeOffset.UtcNow >= retryReportAfter)', """            var receiptPath = Path.Combine(root, "receipt-" + session.ActivationId + ".txt");
+            if (reportPending is not null && File.Exists(receiptPath))
+            {
+                try { if (File.ReadAllText(receiptPath) == reportPending) reportPending = null; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { System.Diagnostics.Trace.WriteLine("Recibo PET: " + error.GetType().Name); }
+            }
+            if (reportPending is not null && DateTimeOffset.UtcNow >= retryReportAfter)""")
+    ui = replace_once(ui, "AddMinutes(2)", "AddMinutes(4)")
+    ui = replace_once(ui, "            await CheckAsync();", "            if (pendingCheck is { IsCompleted: false }) await pendingCheck;")
     identity_start = ui.index("    private static bool TryActivation(")
     identity_end = ui.index("    private static PetManifest Verify(", identity_start)
     ui = ui[:identity_start] + """    private static bool TryActivation(out string id) =>
@@ -160,7 +210,7 @@ def configure(root, pilot, replace_once):
                 !PetProductionSession.TryIdentity(out _, out _) ||
                 string.IsNullOrWhiteSpace(PetRuntime.CurrentVersion)) return;
             var pet = new global::LealInfo.PetQa.PetProductionUi(this);
-            var poll = new System.Windows.Forms.Timer { Interval = 30000 };
+            var poll = new System.Windows.Forms.Timer { Interval = 120000 };
             poll.Tick += async (_, _) =>
             {
                 poll.Stop();

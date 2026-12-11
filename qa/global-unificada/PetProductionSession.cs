@@ -9,7 +9,7 @@ namespace LealInfoPDV;
 
 internal static class PetProductionSession
 {
-    internal sealed record Session(string ClientCode, string ActivationId, string Bearer, DateTimeOffset ExpiresAt);
+    internal sealed record Session(string ClientCode, string ActivationId, string Bearer, DateTimeOffset ExpiresAt, long Revision);
 
     private sealed record Challenge(string Id, string Nonce);
     private sealed record Issued(string ClientCode, string ActivationId, string Token, long ExpiresAt);
@@ -47,7 +47,8 @@ internal static class PetProductionSession
 
     internal static bool IsCurrent(Session session) =>
         session.ExpiresAt > DateTimeOffset.UtcNow && TryIdentity(out var code, out var id) &&
-        session.ClientCode == code && session.ActivationId == id;
+        session.ClientCode == code && session.ActivationId == id &&
+        InstallationLicense.Current?.Revision == session.Revision;
 
     internal static async Task<Session?> GetAsync()
     {
@@ -61,6 +62,8 @@ internal static class PetProductionSession
 
             if (!TryIdentity(out var currentCode, out var currentId) || currentCode != code || currentId != id)
                 return null;
+            var revision = InstallationLicense.Current?.Revision;
+            if (revision is null) return null;
             Uri endpoint = PetProductionRoute.ForClient(code);
             HttpResponseMessage result;
             if (InstallationLicense.Current?.ActivationBinding == "email-serial-v1")
@@ -83,7 +86,7 @@ internal static class PetProductionSession
             var expiry = DateTimeOffset.FromUnixTimeSeconds(issued.ExpiresAt);
             if (expiry <= DateTimeOffset.UtcNow || expiry > DateTimeOffset.UtcNow.AddMinutes(10))
                 throw new InvalidDataException("Validade da sessão PET inválida.");
-            var session = new Session(code, id, code + "." + issued.Token, expiry);
+            var session = new Session(code, id, code + "." + issued.Token, expiry, revision.Value);
             if (IsCurrent(session)) cachedSession = session;
             return cachedSession;
         }

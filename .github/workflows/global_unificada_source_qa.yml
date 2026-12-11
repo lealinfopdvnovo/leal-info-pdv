@@ -2,7 +2,7 @@ name: GLOBAL unificada - validar composição no Windows
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
-    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_first_production.py', 'qa/global-unificada/homologation/package.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', 'qa/global-unificada/worker/**', '.github/workflows/global_unificada_source_qa.yml']
+    paths: ['qa/global-unificada/prepare.py', 'qa/global-unificada/pet_first_production.py', 'qa/global-unificada/next_round.py', 'qa/global-unificada/installer_round.py', 'qa/global-unificada/Stop-InstalledPdv.ps1', 'qa/global-unificada/pet007/**', 'qa/angra-help-premium/Coach.cs', 'qa/global-unificada/homologation/package.py', 'qa/global-unificada/pet_production_bridge.py', 'qa/global-unificada/pet-prod-public/**', 'qa/global-unificada/PetProductionSession.cs', 'qa/global-unificada/worker/**', '.github/workflows/global_unificada_source_qa.yml']
 permissions:
   contents: read
 env:
@@ -68,13 +68,13 @@ jobs:
           dotnet build candidate/extensions/profiles/001/Pet.csproj -c Release -o "$stage/001" -p:UseSharedCompilation=false
           if($LASTEXITCODE -ne 0){throw 'PET Loja 001 não compilou'}
           Copy-Item integration/qa/global-unificada/pet007/Pet007.cs pilot/qa/hotmart-phase2b/dll-pilot/Pet007.cs -Force
-          dotnet build pilot/qa/hotmart-phase2b/dll-pilot/Pet.csproj -c Release -o "$stage/007" "-p:PetCoreDll=$core" -p:PetVersion=1.7 -p:DefineConstants=PET_QA_17
+          dotnet build pilot/qa/hotmart-phase2b/dll-pilot/Pet.csproj -c Release -o "$stage/007" "-p:PetCoreDll=$core" -p:PetVersion=1.8 -p:DefineConstants=PET_QA_18
           if($LASTEXITCODE -ne 0){throw 'PET 007 não compilou'}
           $files = @{
             '001' = (Resolve-Path "$stage/001/LealInfoPDV.Pet.Profile.dll").Path
             '007' = (Resolve-Path "$stage/007/Pet.dll").Path
           }
-          $versions = @{'001'='1.3';'007'='1.7'}
+          $versions = @{'001'='1.3';'007'='1.8'}
           foreach($code in @('001','007')){
             $library = [Reflection.Assembly]::LoadFile($files[$code])
             $metadata = @{}
@@ -149,6 +149,13 @@ jobs:
           function Assert-Rejected($code) {
             if($policy.IsActive($code)){throw "Código $code aceito indevidamente"}
           }
+          $finalReceipt = $assembly.GetType('LealInfo.PetQa.PetProductionUi',$true).GetMethod('ReceiptIsFinal',$flags)
+          foreach($status in @(200,204,409,401,429,500)){
+            $actual = $finalReceipt.Invoke($null,[object[]]@([Net.HttpStatusCode]$status))
+            if($actual -ne ($status -in @(200,204,409))){throw "Política de recibo divergente para HTTP $status"}
+          }
+          Set-License '006' $true $null
+          $policy.AssertActive('006')
           Set-License '007' $true ([DateTimeOffset]::UtcNow.AddDays(1).ToString('o'))
           $policy.AssertActive('007')
           Assert-Rejected '001'
@@ -186,6 +193,8 @@ jobs:
           $source=$source.Replace('DefaultDirName=C:\LEAL INFO PDV','DefaultDirName={autopf}\LEAL INFO PDV')
           if($source -notmatch 'DefaultDirName=\{autopf\}\\LEAL INFO PDV'){throw 'Program Files não configurado'}
           Set-Content $iss $source -Encoding UTF8
+          python integration/qa/global-unificada/installer_round.py $iss
+          if($LASTEXITCODE -ne 0){throw 'Composição do desinstalador reprovada'}
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE -ne 0){throw 'Inno Setup indisponível'}
           Push-Location candidate
@@ -219,6 +228,27 @@ jobs:
             if($unexpected.Count -gt 0){throw 'Instalação limpa trouxe PET indevido'}
           }
           Write-Host 'Setup 10.470 instalado em Program Files; versão conferida; PET vazio ou ausente.'
+          $data = Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
+          New-Item $data -ItemType Directory -Force | Out-Null
+          $marker = Join-Path $data 'uninstall-qa-keep.txt'
+          Set-Content $marker 'dados preservados'
+          $p=Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0 -or !(Test-Path $marker)){throw 'Atualização da instalação existente reprovada'}
+          $pet = Join-Path $target 'Extensions/PET'
+          New-Item $pet -ItemType Directory -Force | Out-Null
+          Set-Content (Join-Path $pet 'fixture-installed-pet.txt') 'PET local'
+          $notifierPath = Join-Path $target 'Notifier.exe'
+          Copy-Item (Join-Path $env:SystemRoot 'System32/ping.exe') $notifierPath
+          $notifier = Start-Process -FilePath $notifierPath -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+          if($notifier.HasExited){throw 'Processo de teste do notificador não iniciou'}
+          $uninstall = Join-Path $target 'unins000.exe'
+          $p=Start-Process -FilePath $uninstall -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          $notifier.Refresh()
+          if(!$notifier.HasExited){throw 'Instalação deixou o notificador em execução'}
+          for($i=0; $i -lt 20 -and (Test-Path $target); $i++){Start-Sleep -Milliseconds 500}
+          if($p.ExitCode -ne 0 -or (Test-Path $target) -or (Get-Content $marker -Raw).Trim() -ne 'dados preservados'){
+            throw 'Desinstalação deixou a pasta do programa ou perdeu dados locais'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: global-10.470-installer
