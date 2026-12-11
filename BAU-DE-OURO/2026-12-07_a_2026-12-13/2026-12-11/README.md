@@ -1,5 +1,5 @@
 # 2026-12-11
 
-Pasta preparada para registro diário. Nenhuma atividade desta data consolidada nesta execução; não representa ausência de trabalho.
+- [GLOBAL 10.470 e PET 007 — homologação e próxima rodada](GLOBAL-10470-PET-007-PROXIMA-RODADA.md)
 
 [Semana](../README.md)
