@@ -48,10 +48,9 @@ def configure(root, pilot, replace_once):
         try{
             const auto last=std::stoull(ReadIni(prefs,L"LastPetNotice",L"0"));
             const auto now=NowSeconds();
-            return last>now || now-last>=180;
+            return last>now || now-last>=1800;
         }catch(...){return true;}
     }''')
-    native = replace_once(native, 'NowSeconds()+1800', 'NowSeconds()+(noticeUpdate.pet?180:1800)')
     native = replace_once(native, 'if(later){WritePrivateProfileStringW',
         'if(later){if(noticeUpdate.pet)WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()).c_str(),prefs.c_str());WritePrivateProfileStringW')
     native = replace_once(native, 'tray.uFlags=NIF_TIP;S tip=',
@@ -62,7 +61,9 @@ def configure(root, pilot, replace_once):
     WritePrivateProfileStringW(L"Notifier",L"LastNotified",Token(pet).c_str(),prefs.c_str());
     WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()).c_str(),prefs.c_str());
     check(!NoticeDue(pet,false));
-    WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",L"0",prefs.c_str());
+    WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()-1200).c_str(),prefs.c_str());
+    check(!NoticeDue(pet,false));
+    WritePrivateProfileStringW(L"Notifier",L"LastPetNotice",std::to_wstring(NowSeconds()-1800).c_str(),prefs.c_str());
     check(NoticeDue(pet,false));
     Update available{L"10.999"''')
     bridge_native = Path("global-notifier")
