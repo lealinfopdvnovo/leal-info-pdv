@@ -1,0 +1,114 @@
+name: Loja 001 independente - candidata Windows
+on:
+  push:
+    branches: [qa/loja-001-independente]
+    paths: ['.github/workflows/loja_001_independente_qa.yml', 'projetos/leal-info-loja-001/**']
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: loja, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: integration, ref: de296ca5f34ed1aedb0896214ee4f16a8470c1a7, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Validar desafio e sessão PET legada em memória
+        run: node integration/qa/global-unificada/worker/legacy-sessions.test.mjs
+      - name: Testar transição contínua de abertura do Standard
+        timeout-minutes: 2
+        run: dotnet run --project integration/qa/global-unificada/tests/standard-login/StandardLoginSmoke.csproj -c Release
+      - name: Reconstruir a Loja e conferir os encaixes
+        shell: pwsh
+        run: |
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Composição da GLOBAL reprovada'}
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'Ferramentas nativas do notificador ausentes'}
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $command = 'call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS'
+          cmd /d /c $command
+          if($LASTEXITCODE -ne 0){throw 'Build do notificador reprovado'}
+          $fixture = Join-Path $env:RUNNER_TEMP 'global-pet-native-test'
+          New-Item $fixture -ItemType Directory -Force | Out-Null
+          $probe = Start-Process -FilePath (Resolve-Path candidate/current-embedded/Notifier.exe) -ArgumentList "--self-test `"$fixture`"" -Wait -PassThru
+          if($probe.ExitCode -ne 0){throw 'Autoteste do notificador reprovado'}
+          Get-Content (Join-Path $fixture 'native-results.json')
+          python loja/projetos/leal-info-loja-001/prepare.py
+          if($LASTEXITCODE -ne 0){throw 'Composição Loja 001 reprovada'}
+          dotnet build candidate/LealInfoPDV.csproj -c Release -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Compilação da composição reprovada'}
+      - name: Publicar edição de teste e verificar o núcleo
+        shell: pwsh
+        run: |
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE -ne 0){throw 'Publish Loja 001 reprovado'}
+          $bin = (Resolve-Path candidate/publish_setup).Path
+          $dll = [Reflection.Assembly]::LoadFile((Join-Path $bin 'LealInfoPDV.dll'))
+          $flags = [Reflection.BindingFlags]'Static,NonPublic'
+          $edition = $dll.GetType('LealInfoPDV.Loja001Edition',$true)
+          $accepts = $edition.GetMethod('Accepts',$flags)
+          foreach($code in @('001','002','003','005','006','007','')){
+            if($accepts.Invoke($null,[object[]]@($code)) -ne ($code -eq '001')){throw "Política incorreta: $code"}
+          }
+          $profile = $dll.GetType('ProfileExtension',$true)
+          if($profile.Assembly -ne $dll){throw 'Recursos Loja ainda dependem de DLL externa'}
+          if(Test-Path (Join-Path $bin 'Extensions/PET')){throw 'Pasta PET entrou na candidata'}
+          $private = Get-ChildItem $bin -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.pem','.license','.protected','.leallicenca')}
+          if($private){throw 'Dados particulares no instalador'}
+      - name: Instalar e remover em pasta separada
+        shell: pwsh
+        run: |
+          Copy-Item loja/projetos/leal-info-loja-001/Loja001.iss candidate/Loja001.iss
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE -ne 0){throw 'Inno indisponível'}
+          Push-Location candidate
+          try {
+            & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' Loja001.iss
+            if($LASTEXITCODE -ne 0){throw 'Setup Loja reprovado'}
+          } finally {Pop-Location}
+          $setup=(Resolve-Path candidate/Output/Leal_Info_Loja_001_Homologacao.exe).Path
+          $target=Join-Path $env:ProgramFiles 'Leal Info Loja 001 - Homologacao'
+          $normal=Join-Path $env:ProgramFiles 'LEAL INFO PDV'
+          $normalBefore=Test-Path $normal
+          $installed=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($installed.ExitCode -ne 0 -or !(Test-Path (Join-Path $target 'LealInfoPDV.exe'))){throw 'Instalação isolada reprovada'}
+          if((Test-Path $normal) -ne $normalBefore -or (Test-Path (Join-Path $target 'Extensions/PET'))){throw 'Instalação fora do escopo'}
+          $removed=Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if($removed.ExitCode -ne 0 -or (Test-Path $normal) -ne $normalBefore){throw 'Desinstalação isolada reprovada'}
+          $out=Join-Path $env:RUNNER_TEMP 'loja-001-qa'
+          New-Item $out -ItemType Directory -Force | Out-Null
+          Copy-Item $setup $out
+          "$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant())  Leal_Info_Loja_001_Homologacao.exe" | Set-Content (Join-Path $out 'SHA256.txt') -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loja-001-independente-homologacao
+          path: ${{ runner.temp }}/loja-001-qa/
+          if-no-files-found: error
