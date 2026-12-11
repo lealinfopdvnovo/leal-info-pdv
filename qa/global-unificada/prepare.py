@@ -119,26 +119,43 @@ def configure_plan_presentation():
     startup = replace_once(startup,
         "using(var opening = new Licensing.BrandSplashForm()) opening.ShowDialog();\n"
         "                        using var standardLogin = new LoginForm();loginResult = standardLogin.ShowDialog();",
-        """loginResult = Licensing.StandardLoginTransition.Show(cover =>
+        """loginResult = Licensing.StandardLoginTransition.Show((prepareLogin, loginReady) =>
                             Licensing.InstallationLicense.Current is
                                 { Active: true, ActivationBinding: "email-serial-v1", DistributionProfile: "universal-v1" }
-                                ? new Licensing.HotmartBrandSplashForm(cover)
-                                : new Licensing.BrandSplashForm(cover),
+                                ? new Licensing.HotmartBrandSplashForm(prepareLogin, loginReady)
+                                : new Licensing.BrandSplashForm(prepareLogin, loginReady),
                             static () => new LoginForm());""")
     program.write_text(startup, encoding="utf-8")
 
-    def add_handoff(splash, fade_out_marker, before_update):
-        splash = replace_once(splash, "internal BrandSplashForm()", "internal BrandSplashForm(Action? coverDesktop = null)")
-        return replace_once(splash, before_update, fade_out_marker + before_update)
+    def add_handoff(splash, entrance_end, hold_end, clock, opacity):
+        # Start the existing login animation behind the fully opaque splash.
+        # If loading runs late, keep that same frame until the login can cover it.
+        constructor = "internal BrandSplashForm(Action? prepareLogin = null, Func<bool>? loginReady = null)"
+        splash = replace_once(splash, "internal BrandSplashForm()", constructor)
+        splash = replace_once(splash, constructor, "private double handoffDelay;\n    " + constructor)
+        gate = f"""if (ms >= {entrance_end} && prepareLogin is {{ }} prepare)
+            {{
+                prepareLogin = null;
+                Opacity = 1;
+                Refresh();
+                prepare();
+                ms = elapsed.Elapsed.TotalMilliseconds;
+            }}
+            if (ms >= {hold_end} && loginReady is {{ }} ready)
+            {{
+                if (!ready()) {{ handoffDelay = ms - {hold_end}; return; }}
+                loginReady = null;
+            }}
+            ms -= handoffDelay;
+            """
+        return replace_once(splash, clock + opacity, clock + gate + opacity)
 
     brand = ROOT / "Licensing/BrandSplashForm.cs"
-    brand.write_text(add_handoff(brand.read_text(encoding="utf-8-sig"),
-        "if(ms>=1100){coverDesktop?.Invoke();coverDesktop=null;}", "Opacity=ms<450?"),
-        encoding="utf-8")
+    brand.write_text(add_handoff(brand.read_text(encoding="utf-8-sig"), 450, 1100,
+        "double ms=elapsed.Elapsed.TotalMilliseconds;", "Opacity=ms<450?"), encoding="utf-8")
     fade = Path("fade-source/qa/hotmart-phase2a/r5-fade/BrandSplashForm.cs").read_text(encoding="utf-8-sig")
-    fade = add_handoff(fade,
-        "            if (ms >= 3300) { coverDesktop?.Invoke(); coverDesktop = null; }\n",
-        "            Opacity = ms < 700")
+    fade = add_handoff(fade, 700, 3300,
+        "double ms = elapsed.Elapsed.TotalMilliseconds;\n            ", "Opacity = ms < 700")
     (ROOT / "Licensing/HotmartBrandSplashForm.cs").write_text(
         fade.replace("BrandSplashForm", "HotmartBrandSplashForm"), encoding="utf-8")
     transition = Path(__file__).with_name("StandardLoginTransition.cs")

@@ -12,49 +12,48 @@ internal static class Program
     private static void Main()
     {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-        TestTransition(DialogResult.OK, closeBeforeFade: false);
-        TestTransition(DialogResult.Cancel, closeBeforeFade: true);
-        Console.WriteLine("PASS Standard: splash/login cover the handoff and preserve the dialog result");
+        TestTransition(DialogResult.OK);
+        TestTransition(DialogResult.Cancel);
+        Console.WriteLine("PASS Standard: login loads and paints under the splash before the handoff");
     }
 
-    private static void TestTransition(DialogResult loginResult, bool closeBeforeFade)
+    private static void TestTransition(DialogResult loginResult)
     {
-        Form? owner = null;
-        bool loginShown = false;
-        var result = StandardLoginTransition.Show(coverDesktop =>
+        Form? opening = null;
+        Form? login = null;
+        bool loginLoaded = false;
+        var result = StandardLoginTransition.Show((prepare, ready) =>
         {
             var splash = new Form { Opacity = 1 };
+            opening = splash;
             splash.Shown += (_, _) =>
             {
-                var ownerHandle = GetWindow(splash.Handle, GetOwner);
-                owner = Control.FromHandle(ownerHandle) as Form ?? throw new InvalidOperationException("Splash has no owner");
-                Require(owner.Visible && owner.Opacity == 0, "Backdrop changed the entrance fade");
-                if (!closeBeforeFade)
-                {
-                    coverDesktop();
-                    Require(owner.Visible && owner.Opacity == 1, "Backdrop must cover the exit fade");
-                    splash.Opacity = 0;
-                }
-                splash.DialogResult = DialogResult.OK;
+                Require(!ready(), "Login ready before it was created");
+                prepare();
+                Require(loginLoaded && login is { Visible: true, Enabled: false },
+                    "Login must load with the splash still up");
+                Require(GetWindow(splash.Handle, GetOwner) == login!.Handle,
+                    "Splash must be above its login owner");
+                Require(!ready(), "A transparent login must block the fade");
+                splash.Close();
+                Require(splash.Visible, "The splash must remain while the login is transparent");
+                login.Opacity = 1;
+                Require(ready(), "An opaque and visible login can receive the handoff");
+                splash.Close();
+                Require(login.Visible && login.Enabled, "Login must receive input immediately");
+                login.DialogResult = loginResult;
+                login.Close();
             };
             return splash;
         }, () =>
         {
-            Require(owner is { Visible: true, Opacity: 1, WindowState: FormWindowState.Maximized },
-                "Backdrop must remain opaque while login is being created");
-            var login = new Form { Opacity = 0 };
-            login.Shown += (_, _) =>
-            {
-                Require(owner is { Visible: true, Opacity: 1 } && GetWindow(login.Handle, GetOwner) == owner.Handle,
-                    "Backdrop must stay behind the transparent login");
-                loginShown = true;
-                login.DialogResult = loginResult;
-            };
+            Require(opening is { Visible: true, Opacity: 1 }, "Login is constructed under the splash");
+            login = new Form { Opacity = 0 };
+            login.Load += (_, _) => loginLoaded = true;
             return login;
         });
 
-        Require(loginShown && result == loginResult && owner is { IsDisposed: true },
-            "Dialog result or cleanup changed");
+        Require(result == loginResult && login is { IsDisposed: true }, "Dialog result or cleanup changed");
     }
 
     private static void Require(bool condition, string reason)

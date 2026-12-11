@@ -2,35 +2,64 @@ namespace LealInfoPDV.Licensing;
 
 internal static class StandardLoginTransition
 {
-    internal static DialogResult Show(Func<Action, Form> createOpening, Func<Form> createLogin)
+    internal static DialogResult Show(Func<Action, Func<bool>, Form> createOpening, Func<Form> createLogin)
     {
-        using var backdrop = new Form
-        {
-            FormBorderStyle = FormBorderStyle.None,
-            WindowState = FormWindowState.Maximized,
-            ShowInTaskbar = false,
-            BackColor = Color.Black,
-            Opacity = 0
-        };
+        using var context = new ApplicationContext();
+        Form? opening = null;
+        Form? login = null;
+        var result = DialogResult.Cancel;
 
-        void CoverDesktop()
+        void PrepareLogin()
         {
-            if (backdrop.Opacity == 1) return;
-            backdrop.Opacity = 1;
-            backdrop.Refresh();
+            var splash = opening!;
+            // Keep the finished splash frame in front while the login loads and paints.
+            splash.TopMost = true;
+            login = createLogin();
+            login.Enabled = false;
+            login.FormClosed += (_, _) =>
+            {
+                result = login.DialogResult;
+                context.ExitThread();
+            };
+            login.Show();
+            splash.Owner = login;
+            splash.TopMost = false;
+            splash.BringToFront();
         }
 
-        backdrop.Shown += (_, _) =>
+        bool LoginReady()
         {
-            using (var opening = createOpening(CoverDesktop))
-            {
-                opening.FormClosing += (_, _) => CoverDesktop();
-                opening.ShowDialog(backdrop);
-            }
+            if (login is not { Visible: true, Opacity: 1 }) return false;
+            login.Update();
+            return true;
+        }
 
-            using var login = createLogin();
-            backdrop.DialogResult = login.ShowDialog(backdrop);
+        using var splash = createOpening(PrepareLogin, LoginReady);
+        opening = splash;
+        splash.FormClosing += (_, e) =>
+        {
+            if (login != null && !LoginReady()) e.Cancel = true;
         };
-        return backdrop.ShowDialog();
+        splash.FormClosed += (_, _) =>
+        {
+            if (login == null)
+            {
+                context.ExitThread();
+                return;
+            }
+            login.Enabled = true;
+            login.Activate();
+        };
+
+        try
+        {
+            splash.Show();
+            Application.Run(context);
+            return result;
+        }
+        finally
+        {
+            login?.Dispose();
+        }
     }
 }
