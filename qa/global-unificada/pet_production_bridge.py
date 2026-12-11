@@ -211,7 +211,7 @@ def configure(root, pilot, replace_once):
                 !PetProductionSession.TryIdentity(out _, out _) ||
                 string.IsNullOrWhiteSpace(PetRuntime.CurrentVersion)) return;
             var pet = new global::LealInfo.PetQa.PetProductionUi(this);
-            var poll = new System.Windows.Forms.Timer { Interval = 120000 };
+            var poll = new System.Windows.Forms.Timer { Interval = 300000 };
             poll.Tick += async (_, _) =>
             {
                 poll.Stop();
