@@ -2,7 +2,7 @@ name: Painel de licenças - publicar somente Hosting
 on:
   push:
     branches: [qa/painel-licencas-plano-manual]
-    paths: ['.github/workflows/license_manual_plan_hosting.yml']
+    paths: ['.github/workflows/license_manual_plan_hosting.yml', 'qa/email-license/publish_manual_plan_hosting.py']
 permissions:
   contents: read
 concurrency:

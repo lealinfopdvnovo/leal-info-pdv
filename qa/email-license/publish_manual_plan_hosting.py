@@ -11,7 +11,7 @@ from google.auth.transport.requests import AuthorizedSession
 import requests
 
 PROJECT = "novo-91da7436"
-BASELINE = "4136cb3106670b59f9b44224c4a25b6c3213c7d5"
+BASELINE = "4136cb3106670b59f9b44224c4a25b6b0f2f377d"
 API = "https://firebasehosting.googleapis.com/v1beta1/"
 RULES = f"https://firebaserules.googleapis.com/v1/projects/{PROJECT}/releases/cloud.firestore"
 SITE = f"https://{PROJECT}.web.app"
