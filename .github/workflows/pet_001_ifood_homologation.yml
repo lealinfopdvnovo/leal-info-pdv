@@ -1,0 +1,139 @@
+name: Oferta direcionada PET Loja 001 v1.4
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_001_ifood_homologation.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pet-prod-homologation-001
+  cancel-in-progress: false
+jobs:
+  offer:
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    timeout-minutes: 12
+    env:
+      SOURCE_RUN: '48840958530'
+      SOURCE_SHA: '29ca7725a2b8b5917be4528ecb3551c2c64b13db'
+      SOURCE_ARTIFACT: '16553807846'
+      SOURCE_DIGEST: '25453a5855d1124a99697eb6ad6db883aa5fbf90cfefe7785665501a41edae21'
+      PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
+      FIRESTORE: https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: python -m pip install --quiet google-auth requests
+      - name: Conferir artefato aprovado e rota 001
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 private
+          status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' 'https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/clients/001/pet/version.json')"
+          if [[ "$status" != 403 ]]; then echo "Rota PET do 001 indisponível (HTTP $status). Catálogo preservado."; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .head_sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT" | jq -e --argjson run "$SOURCE_RUN" --arg digest "sha256:$SOURCE_DIGEST" '.workflow_run.id == $run and .name == "pet-001-ifood-v1.4-test" and .digest == $digest and .expired == false' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > private/artifact.zip
+          echo "$SOURCE_DIGEST  private/artifact.zip" | sha256sum -c -
+          python - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          from zipfile import ZipFile
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          
+          with ZipFile('private/artifact.zip') as outer:
+              assert outer.namelist() == ['pet-001.zip']
+              package = outer.read('pet-001.zip')
+          Path('private/pet-001.zip').write_bytes(package)
+          with ZipFile('private/pet-001.zip') as archive:
+              assert sorted(archive.namelist()) == ['Extensions/PET/Pet.dll', 'Extensions/PET/manifest.json']
+              m = json.loads(archive.read('Extensions/PET/manifest.json'))
+              assert (m['Identity'], m['TargetClientCode'], m['Version'], m['MinGlobalVersion'], m['ApiVersion'], m['Assembly']) == ('001', '001', '1.4', '10.470', 1, 'Pet.dll')
+              assert hashlib.sha256(archive.read('Extensions/PET/Pet.dll')).hexdigest() == m['Sha256']
+          credentials, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/datastore'])
+          session = AuthorizedSession(credentials)
+          base = os.environ['FIRESTORE']
+          response = session.get(base + '/clients/001', timeout=25)
+          response.raise_for_status()
+          fields = response.json()['fields']
+          activation = fields.get('publishedActivationId', {}).get('stringValue', '')
+          if fields.get('active', {}).get('booleanValue') is not True or not re.fullmatch(r'[0-9a-f]{64}', activation):
+              raise SystemExit('001 sem ativação e-mail/serial ativa publicada. Catálogo preservado.')
+          response = session.get(base + '/activationKeys/' + activation, timeout=25)
+          response.raise_for_status()
+          assert response.json()['fields']['enabled']['booleanValue'] is True
+          catalog = session.get(base + '/petProdHomologation/001', timeout=25)
+          if catalog.status_code == 404:
+              condition = {'currentDocument.exists':'false'}
+          else:
+              catalog.raise_for_status()
+              existing = catalog.json()
+              version = existing['fields'].get('envelope', {}).get('mapValue', {}).get('fields', {}).get('manifest', {}).get('mapValue', {}).get('fields', {}).get('petVersion', {}).get('stringValue')
+              assert version in ('1.0', '1.1', '1.2', '1.3'), 'Oferta existente igual, mais recente ou de versão desconhecida'
+              condition = {'currentDocument.updateTime':existing['updateTime']}
+          Path('private/precondition.json').write_text(json.dumps(condition))
+          Path('private/metadata.json').write_text(json.dumps(dict(clientCode='001', activationId=activation, version='1.4', coreVersion='10.470', sha256=hashlib.sha256(package).hexdigest())))
+          PY
+      - name: Assinar somente PET Loja 001
+        env:
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: node qa/global-unificada/homologation/sign.mjs private/pet-001.zip private/metadata.json private/signed.json
+      - name: Hospedar ZIP assinado em release privada
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
+          tag="pet-homol-001-ifood-v1.4-$GITHUB_RUN_ID"
+          gh release create "$tag" --repo "$PET_REPO" --prerelease --latest=false --title 'Homologação Loja 001 · PET 1.4 iFood' private/pet-001.zip
+          asset="$(gh release view "$tag" --repo "$PET_REPO" --json assets --jq '.assets[]|select(.name=="pet-001.zip")|.apiUrl' | grep -oE '[0-9]+$')"
+          [[ "$asset" =~ ^[1-9][0-9]{0,19}$ ]]
+          echo "ASSET_ID=$asset" >> "$GITHUB_ENV"
+      - name: Gravar somente a oferta petProdHomologation/001
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          
+          def field(value):
+              if isinstance(value, bool): return {'booleanValue': value}
+              if isinstance(value, int): return {'integerValue': str(value)}
+              if isinstance(value, str): return {'stringValue': value}
+              if isinstance(value, dict): return {'mapValue': {'fields': {k: field(v) for k,v in value.items()}}}
+              raise TypeError(type(value))
+          
+          envelope = json.loads(Path('private/signed.json').read_text())
+          manifest = envelope['manifest']
+          assert (manifest['clientCode'], manifest['petVersion'], manifest['minCoreVersion'], manifest['maxCoreVersion']) == ('001', '1.4', '10.470', '10.470')
+          credential, _ = google.auth.default(scopes=['https://www.googleapis.com/auth/datastore'])
+          session = AuthorizedSession(credential)
+          base = os.environ['FIRESTORE']
+          client = session.get(base + '/clients/001', timeout=25)
+          client.raise_for_status()
+          fields = client.json()['fields']
+          assert fields['active']['booleanValue'] is True and fields['publishedActivationId']['stringValue'] == manifest['activationId']
+          url = base + '/petProdHomologation/001'
+          offer = dict(suspended=False, envelope=envelope, assetId=os.environ['ASSET_ID'])
+          fields = {k: field(v) for k, v in offer.items()}
+          response = session.patch(url, params=json.loads(Path('private/precondition.json').read_text()), json={'fields':fields}, timeout=25)
+          response.raise_for_status()
+          result = session.get(url, timeout=25)
+          result.raise_for_status()
+          assert result.json()['fields'] == fields
+          print('Oferta 001 PET 1.4 gravada e confirmada, asset', offer['assetId'])
+          PY
+      - name: Limpar dados temporários
+        if: always()
+        run: rm -rf private
