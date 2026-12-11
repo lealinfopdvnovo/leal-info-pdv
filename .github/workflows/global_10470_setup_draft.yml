@@ -1,0 +1,91 @@
+name: GLOBAL 10.470 - substituir rascunho oficial
+on:
+  push:
+    branches: [release/substituir-rascunho-global-10470-standard]
+    paths: ['.github/workflows/global_10470_setup_draft.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: global-10470-setup-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: '48707989883'
+      SOURCE_ARTIFACT: '16484732107'
+      SOURCE_SHA: 'de296ca5f34ed1aedb0896214ee4f16a8470c1a7'
+      ZIP_SHA: 'c92e5f054bfcbf7b67d926ebebc563fc6d266197e8f8d85d93761e5ffe728b06'
+      SOURCE_FILE: Setup_LEAL_INFO_PDV_V10_470_FINAL.exe
+      OFFICIAL_FILE: LEAL_INFO_PDV_10.470_Setup.exe
+      RELEASE_TAG: global-10.470-setup-standard
+      OLD_URL: https://github.com/lealinfopdvnovo/leal-info-pdv/releases/tag/untagged-522d2865de47bdfed6cc
+      OLD_SHA: 3aa752c58f92f13766950bfcb381a8a7d1e8c4a4faccf0834780d5d376fd5547
+    steps:
+      - name: Conferir o instalador homologado e anexá-lo a um rascunho
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .head_sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT" |
+            jq -e --argjson run "$SOURCE_RUN" --arg sha "$SOURCE_SHA" --arg digest "sha256:$ZIP_SHA" \
+              '.name == "global-10.470-installer" and (.expired|not) and .workflow_run.id == $run and .workflow_run.head_sha == $sha and .digest == $digest' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > qa-setup.zip
+          printf '%s  %s\n' "$ZIP_SHA" qa-setup.zip | sha256sum -c -
+          python - <<'PY'
+          import hashlib
+          import os
+          import re
+          from pathlib import Path
+          from zipfile import ZipFile
+          source = os.environ["SOURCE_FILE"]
+          with ZipFile("qa-setup.zip") as archive:
+              assert sorted(archive.namelist()) == sorted([source, "SHA256.txt"])
+              expected = archive.read("SHA256.txt").decode("ascii").strip().split()
+              assert len(expected) == 2 and expected[1] == source and re.fullmatch(r"[0-9a-f]{64}", expected[0])
+              installer = archive.read(source)
+              assert installer.startswith(b"MZ") and hashlib.sha256(installer).hexdigest() == expected[0]
+              Path(os.environ["OFFICIAL_FILE"]).write_bytes(installer)
+              Path("official.sha256").write_text(expected[0])
+          PY
+          sha=$(cat official.sha256)
+          [[ "$sha" != "$OLD_SHA" ]]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -cs --arg url "$OLD_URL" '[.[][]|select(.html_url==$url)]|if length==1 then .[0] else error("rascunho anterior ausente ou duplicado") end' > old-release.json
+          jq -e --arg exe "$OFFICIAL_FILE" \
+            '.draft and .published_at == null and (.assets|length)==1 and .assets[0].name == $exe' old-release.json >/dev/null
+          old_id=$(jq -er '.id' old-release.json)
+          old_asset=$(jq -er '.assets[0].id' old-release.json)
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$old_asset" > old-setup.exe
+          printf '%s  %s\n' "$OLD_SHA" old-setup.exe | sha256sum -c -
+          {
+            echo 'Instalador oficial da GLOBAL 10.470 para entrega manual na Hotmart. Inclui a transição Standard → login aprovada no cliente 006.'
+            echo
+            printf 'Código aprovado: %s\n' "$SOURCE_SHA"
+            printf 'Teste Windows: https://github.com/%s/actions/runs/%s\n' "$GITHUB_REPOSITORY" "$SOURCE_RUN"
+            printf 'SHA-256 de %s: %s\n' "$OFFICIAL_FILE" "$sha"
+          } > release-notes.md
+          gh release create "$RELEASE_TAG" "$OFFICIAL_FILE" --repo "$GITHUB_REPOSITORY" \
+            --draft --latest=false --target "$SOURCE_SHA" \
+            --title "GLOBAL 10.470 - Setup oficial Hotmart" --notes-file release-notes.md
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -cs --arg tag "$RELEASE_TAG" '[.[][]|select(.tag_name==$tag)]|if length==1 then .[0] else error("release ausente ou duplicada") end' > release.json
+          jq -e --arg exe "$OFFICIAL_FILE" --arg commit "$SOURCE_SHA" \
+            '.draft and .published_at == null and .target_commitish == $commit and (.assets|length)==1 and .assets[0].name == $exe' release.json >/dev/null
+          asset_id=$(jq -r '.assets[0].id' release.json)
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > uploaded-setup.exe
+          printf '%s  %s\n' "$sha" uploaded-setup.exe | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/$old_id" |
+            jq -e --arg url "$OLD_URL" --argjson asset "$old_asset" \
+              '.draft and .published_at == null and .html_url == $url and (.assets|length)==1 and .assets[0].id == $asset' >/dev/null
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$old_id"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -cs -e --arg old "$OLD_URL" --arg tag "$RELEASE_TAG" \
+              '[.[][]] | (map(select(.html_url==$old))|length)==0 and (map(select(.tag_name==$tag and .draft))|length)==1' >/dev/null
+          echo 'Rascunho anterior removido. Novo rascunho confirmado.'
+          printf 'DRAFT_URL=%s\nEXE_SHA256=%s\n' "$(jq -r '.html_url' release.json)" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
