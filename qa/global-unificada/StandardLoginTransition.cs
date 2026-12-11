@@ -15,6 +15,8 @@ internal static class StandardLoginTransition
             // Keep the finished splash frame in front while the login loads and paints.
             splash.TopMost = true;
             login = createLogin();
+            login.StartPosition = FormStartPosition.Manual;
+            login.Location = splash.Location;
             login.Enabled = false;
             login.FormClosed += (_, _) =>
             {

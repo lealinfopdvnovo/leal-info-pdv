@@ -34,6 +34,9 @@ internal static class Program
                     "Login must load with the splash still up");
                 Require(GetWindow(splash.Handle, GetOwner) == login!.Handle,
                     "Splash must be above its login owner");
+                Require(login.StartPosition == FormStartPosition.Manual &&
+                    Screen.FromControl(login).Bounds == Screen.FromControl(splash).Bounds,
+                    "The login must open on the splash monitor");
                 Require(!ready(), "A transparent login must block the fade");
                 splash.Close();
                 Require(splash.Visible, "The splash must remain while the login is transparent");
