@@ -66,6 +66,22 @@ public sealed class NetworkSettingsForm : Form
             }));
         }
 
+        // The mobile pairing pilot is limited to the local installation of client 006.
+        if (current.Mode != "terminal" &&
+            licence?.Terms is { Active: true, ClientCode: "006", Plan: "plus" } mobileLicense &&
+            Licensing.InstallationLicense.IsActivated(mobileLicense) &&
+            !(mobileLicense.ExpiresUtc <= DateTimeOffset.UtcNow))
+        {
+            panel.Controls.Add(Button("SINCRONIZAR COM APK", () =>
+            {
+                MessageBox.Show(this,
+                    "Cliente 006 • Plus\n\n" +
+                    "Use no aplicativo o mesmo e-mail da ativação deste PDV. " +
+                    "O vínculo e a consulta de produtos e estoque serão disponibilizados na próxima etapa da homologação.",
+                    "Sincronizar com APK", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }));
+        }
+
         if (current.Mode is "local" or "terminal")
             panel.Controls.Add(Button("IMPORTAR CONEXÃO E USAR COMO TERMINAL", () =>
             {
