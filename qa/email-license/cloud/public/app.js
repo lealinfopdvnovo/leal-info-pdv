@@ -1,4 +1,5 @@
 import {upgradeHotmartPlan} from "./hotmart-plan-upgrade.mjs";
+import {changeEmailSerialPlan,isIssuedEmailSerial} from "./email-serial-plan-change.mjs";
 import {walletClients,setWalletArchived} from "./client-wallet.mjs?v=376520ac8305";
 import {bindingMode, normalizeEmail, normalizeSerial, newSerial, fingerprint} from "./activation-model.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
@@ -267,8 +268,8 @@ async function saveClient(e) {
           tx.set(counterRef, { lastIssued: Math.max(counter, sequence), updatedAt: serverTimestamp() }, { merge: true });
         } else {
           const previous = clientSnap.data();
-          if(previous.source === "hotmart" && previous.plan !== data.plan)
-            throw new Error("Para migrar o plano Hotmart, use Gerar / Renovar Licença.");
+          if ((previous.source === "hotmart" || isIssuedEmailSerial(previous)) && previous.plan !== data.plan)
+            throw new Error("Para mudar o plano de uma licença emitida, use Gerar / Renovar Licença.");
           const nameFlag = previous.source === "hotmart" && previous.name !== data.name
             ? { nameEditedByOwner: true } : {};
           tx.update(clientRef, { ...data, ...nameFlag, updatedAt: serverTimestamp() });
@@ -367,6 +368,12 @@ function downloadLink(container, fileName, content, mime, label) {
   a.addEventListener("click", () => setTimeout(() => URL.revokeObjectURL(url), 30000), { once:true });
   container.append(a);
 }
+function showPlanLicense(code, plan, signedLicense) {
+  const links = $("downloads");
+  links.replaceChildren();
+  links.hidden = false;
+  downloadLink(links, `Licenca_${code}_${plan}.leallicenca`, signedLicense, "application/json", "BAIXAR .LEALLICENCA");
+}
 $("issue-license").addEventListener("click", async () => {
   try {
     if (!privateKey) throw new Error("Digite sua frase secreta e clique em LIBERAR EMISSÃO.");
@@ -376,7 +383,32 @@ $("issue-license").addEventListener("click", async () => {
     if (data.billingMode === "mensal" && !data.expiresLocalDate) throw new Error("Informe a validade da mensalidade.");
     if (data.expiresLocalDate && new Date(`${data.expiresLocalDate}T23:59:59`) <= new Date()) throw new Error("A validade da mensalidade deve ser futura.");
     const selected = clients.find(client => client.code === data.code);
-    if (selected?.source === "hotmart" && data.plan !== selected.plan) {
+    const changesPlan = data.plan !== selected.plan;
+    const hotmartPlus = selected.source === "hotmart" && selected.plan === "standard" && data.plan === "plus";
+    if (changesPlan && isIssuedEmailSerial(selected) && !hotmartPlus) {
+      if (Object.keys(data).some(key => key !== "plan" && (selected[key] ?? "") !== data[key]))
+        throw new Error("Para mudar o plano, preserve os demais campos do cadastro.");
+      const key = privateKey;
+      const publicKey = await crypto.subtle.importKey("spki", pemBytes(sellerPublicKeyPem, "PUBLIC KEY"),
+        { name: "RSA-PSS", hash: "SHA-256" }, false, ["verify"]);
+      const { revision, signedLicense } = await changeEmailSerialPlan({
+        code: data.code, plan: data.plan, email: data.email, serial: data.activationSerial,
+        expectedRevision: selected.lastRevision, expectedActivationId: selected.publishedActivationId,
+        timestamp: serverTimestamp,
+        sign: bytes => crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, bytes),
+        verify: (bytes, signature) => crypto.subtle.verify({ name: "RSA-PSS", saltLength: 32 }, publicKey, signature, bytes),
+        transaction: operation => runTransaction(db, raw => operation({
+          get: async path => (await raw.get(doc(db, path))).data(),
+          set: (path, value, merge) => raw.set(doc(db, path), value, { merge })
+        }))
+      });
+      await refreshClients();
+      loadClient(clients.find(client => client.code === data.code));
+      showPlanLicense(data.code, data.plan, signedLicense);
+      message(`Plano ${data.plan === "pro" ? "Pro" : "Plus"} emitido na revisão ${revision}. E-mail e serial foram preservados.`, true);
+      return;
+    }
+    if (selected.source === "hotmart" && changesPlan) {
       const allowed = new Set(["name", "document", "plan"]);
       if (Object.keys(data).some(key => !allowed.has(key) && (selected[key] ?? "") !== data[key]))
         throw new Error("Para migrar para Plus, preserve os demais campos da licença.");
@@ -391,6 +423,8 @@ $("issue-license").addEventListener("click", async () => {
       });
       await refreshClients();
       loadClient(clients.find(client => client.code === data.code));
+      const published = await getDoc(doc(db, "clients", data.code, "licenses", String(revision)));
+      if (published.data()?.signedLicense) showPlanLicense(data.code, data.plan, published.data().signedLicense);
       message(`Plano Plus publicado na revisão ${revision}. E-mail e serial foram preservados.`, true);
       return;
     }
@@ -399,7 +433,10 @@ $("issue-license").addEventListener("click", async () => {
     const revision = await runTransaction(db, async tx => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new Error("O cadastro não está salvo na nuvem.");
-      const last = Number(snap.data().lastRevision || 0);
+      const current = snap.data();
+      if (isIssuedEmailSerial(current) && current.plan !== data.plan)
+        throw new Error("O plano da licença mudou. Atualize a lista antes de gerar a revisão.");
+      const last = Number(current.lastRevision || 0);
       const next = Math.max(Date.now(), last + 1);
       tx.update(ref, { ...data, lastRevision: next, updatedAt: serverTimestamp() });
       return next;
