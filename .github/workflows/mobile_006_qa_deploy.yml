@@ -77,7 +77,13 @@ jobs:
             assert.equal(r.text,'','Rejeição deve vir do roteador, não de página intermediária');
             assert.match(r.cache,/no-store/);
           }
-          const invalidSession=await call('/rooms','POST',{Authorization:'Bearer 006.'+'a'.repeat(43)});
+          let invalidSession;
+          for(let n=0;n<40;n++){
+            invalidSession=await call('/rooms','POST',{Authorization:'Bearer 006.'+'a'.repeat(43)});
+            if(invalidSession.status===403 && invalidSession.text==='')break;
+            console.log('license_validation_propagating',invalidSession.status);
+            await new Promise(resolve=>setTimeout(resolve,3000));
+          }
           assert.equal(invalidSession.status,403,'A validação real precisa rejeitar a sessão inválida, sem falha de comunicação 503');
           assert.equal(invalidSession.text,'');
           console.log('REAL_LICENSE_VALIDATION_REACHED_AND_INVALID_SESSION_REJECTED');

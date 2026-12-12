@@ -1,0 +1,54 @@
+name: Mobile 006 - verificar conexão publicada
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/mobile_006_verify.yml', 'qa/mobile006-evidence/**']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Verificar serviço ativo e rejeição de acessos não autorizados
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const origin = 'https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev';
+          async function call(path, method='GET', headers={}) {
+            const r = await fetch(origin+path,{method,headers,redirect:'error',signal:AbortSignal.timeout(20000)});
+            const text = await r.text();
+            return {status:r.status, text, type:r.headers.get('content-type'), cache:r.headers.get('cache-control')};
+          }
+          let health;
+          for(let n=0;n<30;n++){
+            health=await call('/health');
+            if(health.status===200 && JSON.parse(health.text).enabled===true)break;
+            console.log('health',health.status,health.type);
+            await new Promise(resolve=>setTimeout(resolve,3000));
+          }
+          assert.equal(health.status,200);
+          assert.deepEqual(JSON.parse(health.text),{service:'leal-pdv-mobile-006-qa',enabled:true});
+          for(const headers of [{},{Authorization:'Bearer 007.'+'a'.repeat(43)},{'X-Verified-006':'yes'}]){
+            const r=await call('/rooms','POST',headers);
+            assert.equal(r.status,403);
+            assert.equal(r.text,'','Rejeição deve vir do roteador, não de página intermediária');
+            assert.match(r.cache,/no-store/);
+          }
+          let invalidSession;
+          for(let n=0;n<40;n++){
+            invalidSession=await call('/rooms','POST',{Authorization:'Bearer 006.'+'a'.repeat(43)});
+            if(invalidSession.status===403 && invalidSession.text==='')break;
+            console.log('license_validation_propagating',invalidSession.status);
+            await new Promise(resolve=>setTimeout(resolve,3000));
+          }
+          assert.equal(invalidSession.status,403,'A validação real precisa rejeitar a sessão inválida, sem falha de comunicação 503');
+          assert.equal(invalidSession.text,'');
+          console.log('REAL_LICENSE_VALIDATION_REACHED_AND_INVALID_SESSION_REJECTED');
+          const tunnel=await call('/tunnel/open','POST');
+          assert.ok([403,404].includes(tunnel.status));
+          assert.equal(tunnel.text,'');
+          console.log('HEALTH_ENABLED_OK; ACCESS_CONTROLS_OK; DURABLE_OBJECT_RESPONDING');
+          JS
+
