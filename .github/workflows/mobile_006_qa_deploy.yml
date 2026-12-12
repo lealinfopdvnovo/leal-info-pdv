@@ -38,7 +38,12 @@ jobs:
           HASHES
           jq -e '.name == "leal-pdv-mobile-006-qa" and .main == "worker.mjs" and .workers_dev == true and .vars.MOBILE_006_ENABLED == "false" and .durable_objects.bindings == [{"name":"ROOMS","class_name":"Room006"}] and .migrations == [{"tag":"v1","new_sqlite_classes":["Room006"]}] and (has("routes")|not) and (has("services")|not)' wrangler.json > /dev/null
           node --test worker.test.mjs
-      - name: Registrar armazenamento SQLite exclusivamente da ponte 006
+      - name: Preparar comunicação pública entre os Workers
+        run: |
+          set -euo pipefail
+          jq '.compatibility_flags = ["global_fetch_strictly_public"] | .vars.MOBILE_006_ENABLED = "true"' relay/wrangler.json > relay/wrangler-active.json
+          jq -e '.name == "leal-pdv-mobile-006-qa" and .vars.MOBILE_006_ENABLED == "true" and .compatibility_flags == ["global_fetch_strictly_public"] and (has("services")|not) and (has("routes")|not)' relay/wrangler-active.json > /dev/null
+      - name: Publicar correção da comunicação do piloto 006
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
@@ -46,40 +51,34 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test "$CLOUDFLARE_ACCOUNT_ID" = 'ae33c41dc4b2b697c601c2442ce0cdba'
-          npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler.json
-          verified=0
-          for attempt in $(seq 1 30); do
-            if curl -fsS --max-time 15 https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev/health |
-              jq -e '.service == "leal-pdv-mobile-006-qa" and .enabled == false'; then
-              verified=1
-              break
-            fi
-            sleep 3
-          done
-          test "$verified" = 1
-      - name: Ativar piloto autorizado e verificar bloqueios no serviço publicado
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+          npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler-active.json
+      - name: Verificar serviço ativo e rejeição de acessos não autorizados
         run: |
-          set -euo pipefail
-          npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler.json --var MOBILE_006_ENABLED:true
-          python - <<'PY'
-          import json, time, urllib.request, urllib.error
-          origin = "https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev"
-          def call(path, method="GET", headers=None):
-              req = urllib.request.Request(origin + path, method=method, headers=headers or {})
-              try:
-                  with urllib.request.urlopen(req, timeout=20) as r: return r.status, r.read()
-              except urllib.error.HTTPError as e: return e.code, e.read()
-          for attempt in range(30):
-              status, body = call("/health")
-              if status == 200 and json.loads(body).get("enabled") is True: break
-              time.sleep(3)
-          assert status == 200 and json.loads(body) == {"service":"leal-pdv-mobile-006-qa","enabled":True}
-          assert call("/rooms", "POST")[0] == 403
-          assert call("/rooms", "POST", {"Authorization":"Bearer 007." + "a"*43})[0] == 403
-          assert call("/rooms", "POST", {"X-Verified-006":"yes"})[0] == 403
-          assert call("/tunnel/open", "POST")[0] in (403, 404), "DO precisa responder sem erro de binding"
-          print("HEALTH_ENABLED_OK; NO_AUTH_BLOCKED; CLIENT_007_BLOCKED; FORGED_HEADER_BLOCKED; DURABLE_OBJECT_RESPONDING")
-          PY
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const origin = 'https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev';
+          async function call(path, method='GET', headers={}) {
+            const r = await fetch(origin+path,{method,headers,redirect:'error',signal:AbortSignal.timeout(20000)});
+            const text = await r.text();
+            return {status:r.status, text, type:r.headers.get('content-type'), cache:r.headers.get('cache-control')};
+          }
+          let health;
+          for(let n=0;n<30;n++){
+            health=await call('/health');
+            if(health.status===200 && JSON.parse(health.text).enabled===true)break;
+            console.log('health',health.status,health.type);
+            await new Promise(resolve=>setTimeout(resolve,3000));
+          }
+          assert.equal(health.status,200);
+          assert.deepEqual(JSON.parse(health.text),{service:'leal-pdv-mobile-006-qa',enabled:true});
+          for(const headers of [{},{Authorization:'Bearer 007.'+'a'.repeat(43)},{'X-Verified-006':'yes'}]){
+            const r=await call('/rooms','POST',headers);
+            assert.equal(r.status,403);
+            assert.equal(r.text,'','Rejeição deve vir do roteador, não de página intermediária');
+            assert.match(r.cache,/no-store/);
+          }
+          const tunnel=await call('/tunnel/open','POST');
+          assert.ok([403,404].includes(tunnel.status));
+          assert.equal(tunnel.text,'');
+          console.log('HEALTH_ENABLED_OK; ACCESS_CONTROLS_OK; DURABLE_OBJECT_RESPONDING');
+          JS
