@@ -137,6 +137,12 @@ internal static class MobileSession
                         } else reply=new {error="E-mail diferente da licença do PDV."};
                     } else if(token!=null && req.GetProperty("token").GetString()==token) {
                         if(action=="unlink"){reply=new {ok=true};end=true;}
+                        if(action is "sales" or "period" or "cash" or "moves" or "report" or "release"){
+                            try {
+                                int page=req.GetProperty("page").GetInt32();
+                                reply=action=="release"?Release(page):Finance(action,page,req.GetProperty("query").GetString()??"");
+                            }catch {reply=new {error="Consulta indisponível. Confira o período e o PDV."};}
+                        }
                         if(action=="products") {
                             try {reply=ReadProducts(req.GetProperty("page").GetInt32(),req.GetProperty("query").GetString()??"");}
                             catch {reply=new {error="Não foi possível ler os produtos."};}
@@ -153,6 +159,56 @@ internal static class MobileSession
             }
         } catch(OperationCanceledException) {}
         finally { if(linkKey!=null) CryptographicOperations.ZeroMemory(linkKey); if(!stop.IsCancellationRequested) info.Text="Vínculo encerrado. Gere outro código para conectar."; }
+    }
+    static object Release(int part)
+    {
+        var dir=Path.Combine(Database.AppFolder,"APK-006");
+        var version=Directory.Exists(dir)?Directory.EnumerateFiles(dir,"*.apk")
+            .Select(p=>int.TryParse(Path.GetFileNameWithoutExtension(p),out var n)?n:0).DefaultIfEmpty().Max():0;
+        if(version<=0)return new {version=0};
+        using var file=File.OpenRead(Path.Combine(dir,version+".apk"));
+        if(file.Length is <=0 or >134217728)throw new IOException();
+        if(part==-1)return new {version,size=file.Length,sha=Convert.ToHexString(SHA256.HashData(file))};
+        long offset=part*300000L;
+        if(offset<0||offset>=file.Length)throw new IOException();
+        file.Position=offset;
+        byte[] data=new byte[Math.Min(300000L,file.Length-offset)];
+        file.ReadExactly(data);
+        return new {version,data};
+    }
+    static object Finance(string action,int page,string range)
+    {
+        if(page<0||page>1000000)throw new FormatException();
+        var today=DateTime.Today;
+        var start=today;
+        var end=today;
+        if(action=="period"){
+            var dates=range.Split('|');
+            start=DateTime.ParseExact(dates[0],"dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture);
+            end=DateTime.ParseExact(dates[1],"dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture);
+            if(start>end)throw new FormatException();
+        }
+        using var db=Database.Open();
+        using var cmd=db.CreateCommand();
+        cmd.Parameters.AddWithValue("$a",start.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("$b",end.AddDays(1).ToString("yyyy-MM-dd"));
+        string sales=" FROM sales WHERE sold_at >= $a AND sold_at < $b";
+        string cash=" FROM cash_movements WHERE occurred_at >= $a AND occurred_at < $b";
+        cmd.CommandText=(action switch {
+            "cash"=>"SELECT type,COUNT(*),ROUND(SUM(amount),2)"+cash+" GROUP BY type ORDER BY type",
+            "moves"=>"SELECT substr(occurred_at,12,5),type,description,amount"+cash+" ORDER BY occurred_at DESC,id DESC",
+            "report"=>"SELECT 'Total',COUNT(*),COALESCE(ROUND(SUM(total),2),0)"+sales+" UNION ALL SELECT payment,COUNT(*),ROUND(SUM(total),2)"+sales+" GROUP BY payment",
+            _=>"SELECT id,sold_at,payment,total"+sales+" ORDER BY sold_at DESC,id DESC"
+        })+" LIMIT 51 OFFSET "+(page*50);
+        using var r=cmd.ExecuteReader();
+        var lines=new List<string>();
+        var br=System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        while(lines.Count<50 && r.Read()){
+            var n=action is "cash" or "report"?2:3;
+            var value=Convert.ToDecimal(r.GetValue(n)).ToString("C2",br);
+            lines.Add((n==2?$"{r.GetValue(0)} ({r.GetValue(1)})":$"{r.GetValue(0)} • {r.GetValue(1)} • {r.GetValue(2)}")+" • "+value);
+        }
+        return new {lines,more=r.Read(),dates=start.ToString("dd/MM/yyyy")+" – "+end.ToString("dd/MM/yyyy")};
     }
     static object ReadProducts(int page,string query)
     {
