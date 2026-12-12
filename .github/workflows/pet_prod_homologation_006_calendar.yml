@@ -17,9 +17,6 @@ jobs:
     name: Validar candidato 006 compilado e incorporar entrada
     environment: pet-prod
     runs-on: ubuntu-latest
-    outputs:
-      artifact: ${{ steps.package.outputs.artifact-id }}
-      digest: ${{ steps.package.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -45,13 +42,6 @@ jobs:
               assert hashlib.sha256(z.read('Extensions/PET/Pet.dll')).hexdigest()==m['Sha256']
           print('Candidato 006 v1.7 validado; origem apps-clientes commit a47dff969e43c4c5898ab1c7f8363c482a2646c4, run 48927706847.')
           PY
-      - uses: actions/upload-artifact@v4
-        id: package
-        with:
-          name: pet-006-input
-          path: qa/global-unificada/pet006-calendar/pet-006.zip
-          if-no-files-found: error
-          retention-days: 30
   entrada_006:
     name: Entrada privada 006
     needs: build_006
@@ -61,8 +51,6 @@ jobs:
     environment: pet-prod
     env:
       SOURCE_RUN: ${{ github.run_id }}
-      SOURCE_ARTIFACT: ${{ needs.build_006.outputs.artifact }}
-      SOURCE_DIGEST: ${{ needs.build_006.outputs.digest }}
       PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
     steps:
       - uses: google-github-actions/auth@v2
@@ -71,29 +59,15 @@ jobs:
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
       - name: Dependências
         run: python -m pip install google-auth requests
-      - name: Validar origem e recuperar ZIP 006
+      - name: Recuperar e validar entrada privada fixada
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p private
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT" | jq -e --argjson run "$SOURCE_RUN" --arg digest "sha256:$SOURCE_DIGEST" '.workflow_run.id == $run and .name == "pet-006-input" and .digest == $digest and .expired == false' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > private/artifact.zip
-          echo "$SOURCE_DIGEST  private/artifact.zip" | sha256sum -c -
-          python - <<'PY'
-          from zipfile import ZipFile
-          from pathlib import Path
-          with ZipFile('private/artifact.zip') as z:
-              assert z.namelist()==['pet-006.zip']
-              Path('private/pet-006.zip').write_bytes(z.read('pet-006.zip'))
-          with ZipFile('private/pet-006.zip') as z:
-              assert sorted(z.namelist())==['Extensions/PET/Pet.dll','Extensions/PET/manifest.json']
-              import json,hashlib
-              m=json.loads(z.read('Extensions/PET/manifest.json'))
-              assert (m['Identity'],m['TargetClientCode'],m['Version'],m['MinGlobalVersion'],m['ApiVersion'],m['Assembly'])==('006','006','1.7','10.470',1,'Pet.dll')
-              assert hashlib.sha256(z.read('Extensions/PET/Pet.dll')).hexdigest()==m['Sha256']
-          PY
+          gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
+          gh api "repos/$PET_REPO/git/blobs/0e3fe173b9681ac75339958c38590adb1af341c0" --jq .content | base64 -d > private/pet-006.zip
+          echo '51c189cb16e48a7efac2e647cd10cdebe05818e68a3f27dbb5c878755c5c192f  private/pet-006.zip' | sha256sum -c -
       - name: Calcular binding 006 com a licença Firestore sem expor serial
         run: |
           set -euo pipefail
@@ -190,7 +164,7 @@ jobs:
           PY
           for code in 006; do
             folder="$RUNNER_TEMP/pet-homol-private"
-            node qa/global-unificada/pet006-sync/sign.mjs "$folder/pet-$code.zip" "$folder/pet-$code-metadata.json" "$folder/pet-$code-signed.json"
+            node qa/global-unificada/pet006-calendar/sign.mjs "$folder/pet-$code.zip" "$folder/pet-$code-metadata.json" "$folder/pet-$code-signed.json"
           done
       - name: Guardar apenas em release privada em rascunho
         id: draft
