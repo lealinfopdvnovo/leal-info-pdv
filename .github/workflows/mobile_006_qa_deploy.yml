@@ -1,0 +1,77 @@
+name: Mobile 006 - ativar ponte QA autorizada
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/mobile_006_qa_deploy.yml']
+permissions:
+  contents: read
+concurrency:
+  group: leal-pdv-mobile-006-qa-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message == 'deploy(mobile-006): ativar ponte QA autorizada')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pet-prod
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Recuperar fonte privada congelada e conferir integridade
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir relay
+          for file in worker.mjs worker.test.mjs wrangler.json; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/lealinfopdvnovo/leal-info-pdv-pets/contents/qa/mobile-006-relay/$file?ref=27fae941ca264bcdf1b1117a47361e098ad1e7a8" > "relay/$file"
+          done
+          cd relay
+          sha256sum -c <<'HASHES'
+          442ff009fec96ad4e1d3fe56a73211ccd2a5453433302ac83d591a56da955a7f  worker.mjs
+          6eedf3db1ee86d34486ad7508efec3c5f35fd349eee604ac9e27dc477af82c5b  worker.test.mjs
+          5e4ddf878e60a13d81f2e6ac857415a4f819daa5db355a15a8ce45eaa0568849  wrangler.json
+          HASHES
+          jq -e '.name == "leal-pdv-mobile-006-qa" and .main == "worker.mjs" and .workers_dev == true and .vars.MOBILE_006_ENABLED == "false" and .durable_objects.bindings == [{"name":"ROOMS","class_name":"Room006"}] and .migrations == [{"tag":"v1","new_sqlite_classes":["Room006"]}] and (has("routes")|not) and (has("services")|not)' wrangler.json > /dev/null
+          node --test worker.test.mjs
+      - name: Registrar armazenamento SQLite exclusivamente da ponte 006
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test "$CLOUDFLARE_ACCOUNT_ID" = 'ae33c41dc4b2b697c601c2442ce0cdba'
+          npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler.json
+          curl -fsS --retry 5 --retry-all-errors --max-time 15 https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev/health |
+            jq -e '.service == "leal-pdv-mobile-006-qa" and .enabled == false'
+      - name: Ativar piloto autorizado e verificar bloqueios no serviço publicado
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler.json --var MOBILE_006_ENABLED:true
+          python - <<'PY'
+          import json, time, urllib.request, urllib.error
+          origin = "https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev"
+          def call(path, method="GET", headers=None):
+              req = urllib.request.Request(origin + path, method=method, headers=headers or {})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r: return r.status, r.read()
+              except urllib.error.HTTPError as e: return e.code, e.read()
+          for attempt in range(6):
+              status, body = call("/health")
+              if status == 200 and json.loads(body).get("enabled") is True: break
+              time.sleep(3)
+          assert status == 200 and json.loads(body) == {"service":"leal-pdv-mobile-006-qa","enabled":True}
+          assert call("/rooms", "POST")[0] == 403
+          assert call("/rooms", "POST", {"Authorization":"Bearer 007." + "a"*43})[0] == 403
+          assert call("/rooms", "POST", {"X-Verified-006":"yes"})[0] == 403
+          assert call("/tunnel/open", "POST")[0] in (403, 404), "DO precisa responder sem erro de binding"
+          print("HEALTH_ENABLED_OK; NO_AUTH_BLOCKED; CLIENT_007_BLOCKED; FORGED_HEADER_BLOCKED; DURABLE_OBJECT_RESPONDING")
+          PY
