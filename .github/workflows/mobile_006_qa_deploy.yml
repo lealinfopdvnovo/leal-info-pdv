@@ -28,12 +28,12 @@ jobs:
           set -euo pipefail
           mkdir relay
           for file in worker.mjs worker.test.mjs wrangler.json; do
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/lealinfopdvnovo/leal-info-pdv-pets/contents/qa/mobile-006-relay/$file?ref=4ed5f7ca0369b9b57a83f1c22c16b81d1bc71c6b" > "relay/$file"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/lealinfopdvnovo/leal-info-pdv-pets/contents/qa/mobile-006-relay/$file?ref=e865b6d721ecdce29c208054cefcc36729a66358" > "relay/$file"
           done
           cd relay
           sha256sum -c <<'HASHES'
-          1f530c38ebc227e343f1fc58a3490f2d6b51cb56066a9ea75bfd0d5993c940b5  worker.mjs
-          6eedf3db1ee86d34486ad7508efec3c5f35fd349eee604ac9e27dc477af82c5b  worker.test.mjs
+          81bd1788bd2d8d40c93c788f58d5842769558d450a82aad8d24b025983ac4904  worker.mjs
+          94ce7d696b25c72da3dad73f74b14222b1fa898270cdd561dc42449fb54dc459  worker.test.mjs
           5e4ddf878e60a13d81f2e6ac857415a4f819daa5db355a15a8ce45eaa0568849  wrangler.json
           HASHES
           jq -e '.name == "leal-pdv-mobile-006-qa" and .main == "worker.mjs" and .workers_dev == true and .vars.MOBILE_006_ENABLED == "false" and .durable_objects.bindings == [{"name":"ROOMS","class_name":"Room006"}] and .migrations == [{"tag":"v1","new_sqlite_classes":["Room006"]}] and (has("routes")|not) and (has("services")|not)' wrangler.json > /dev/null
@@ -41,8 +41,8 @@ jobs:
       - name: Preparar comunicação pública entre os Workers
         run: |
           set -euo pipefail
-          jq '.compatibility_flags = ["global_fetch_strictly_public"] | .vars.MOBILE_006_ENABLED = "true"' relay/wrangler.json > relay/wrangler-active.json
-          jq -e '.name == "leal-pdv-mobile-006-qa" and .vars.MOBILE_006_ENABLED == "true" and .compatibility_flags == ["global_fetch_strictly_public"] and (has("services")|not) and (has("routes")|not)' relay/wrangler-active.json > /dev/null
+          jq '.compatibility_flags = ["global_fetch_strictly_public"] | .vars.MOBILE_006_ENABLED = "true" | .services = [{"binding":"PET_VERIFY","service":"leal-pdv-pet-prod"}]' relay/wrangler.json > relay/wrangler-active.json
+          jq -e '.name == "leal-pdv-mobile-006-qa" and .vars.MOBILE_006_ENABLED == "true" and .compatibility_flags == ["global_fetch_strictly_public"] and .services == [{"binding":"PET_VERIFY","service":"leal-pdv-pet-prod"}] and (has("routes")|not)' relay/wrangler-active.json > /dev/null
       - name: Publicar correção da comunicação do piloto 006
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
@@ -77,6 +77,10 @@ jobs:
             assert.equal(r.text,'','Rejeição deve vir do roteador, não de página intermediária');
             assert.match(r.cache,/no-store/);
           }
+          const invalidSession=await call('/rooms','POST',{Authorization:'Bearer 006.'+'a'.repeat(43)});
+          assert.equal(invalidSession.status,403,'A validação real precisa rejeitar a sessão inválida, sem falha de comunicação 503');
+          assert.equal(invalidSession.text,'');
+          console.log('REAL_LICENSE_VALIDATION_REACHED_AND_INVALID_SESSION_REJECTED');
           const tunnel=await call('/tunnel/open','POST');
           assert.ok([403,404].includes(tunnel.status));
           assert.equal(tunnel.text,'');
@@ -92,7 +96,7 @@ jobs:
           p=subprocess.Popen(['npx','--yes','wrangler@4.50.0','tail','leal-pdv-mobile-006-qa','--format','json'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
           sel=selectors.DefaultSelector();sel.register(p.stdout,selectors.EVENT_READ)
           deadline=time.monotonic()+180;buffer='';decoder=json.JSONDecoder();count=0
-          allowed={'auth_format','rooms_begin','host_begin','license_status','license_exception','rooms_result','host_result','room_exception'}
+          allowed={'auth_format','rooms_begin','host_begin','license_status','license_exception','license_timeout','rooms_result','host_result','room_exception'}
           print('MONITOR_006_INICIADO',flush=True)
           try:
               while time.monotonic()<deadline and p.poll() is None:
