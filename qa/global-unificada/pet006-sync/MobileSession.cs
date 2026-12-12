@@ -43,7 +43,7 @@ internal static class MobileSession
                 .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(a=>a.Address).Where(Local).Distinct().ToArray();
             if(ips.Length==0){MessageBox.Show(owner,"Conecte o PC à rede local privada.");return;}
             if(current is { IsDisposed:false }) {current.Show();current.Activate();return;}
-            var dialog=new Form {Text="Sincronizar com APK • PET 006 v1.4",ClientSize=new Size(510,330),
+            var dialog=new Form {Text="Sincronizar com APK • PET 006 v1.5",ClientSize=new Size(510,330),
                 StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false};
             var address=new ComboBox{Left=24,Top=50,Width=460,DropDownStyle=ComboBoxStyle.DropDownList,DataSource=ips};
             var info=new Label{Left=24,Top=100,Width=465,Height=150,Font=new Font("Segoe UI",11),
@@ -133,9 +133,10 @@ internal static class MobileSession
                             token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                             reply=new {token};
                             lifetime.CancelAfter(Timeout.InfiniteTimeSpan);
-                            info.Text="Celular vinculado • 006 PLUS\nO X oculta a janela e mantém a consulta.\nDesvincular ou sair do PDV encerra o acesso.";
+                            info.Text="Celular vinculado • 006 PLUS • PET 1.5\nO X oculta a janela e mantém a consulta.\nDesvincular ou sair do PDV encerra o acesso.";
                         } else reply=new {error="E-mail diferente da licença do PDV."};
                     } else if(token!=null && req.GetProperty("token").GetString()==token) {
+                        reply=new {error="Consulta não reconhecida pelo PET 006 v1.5."};
                         if(action=="unlink"){reply=new {ok=true};end=true;}
                         if(action is "sales" or "period" or "cash" or "moves" or "report" or "release"){
                             try {
