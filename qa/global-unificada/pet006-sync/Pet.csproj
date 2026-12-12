@@ -13,6 +13,6 @@
     <Reference Include="Microsoft.Data.Sqlite"><HintPath>$([System.IO.Path]::GetDirectoryName($(PetCoreDll)))/Microsoft.Data.Sqlite.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="LealInfoPDV"><HintPath>$(PetCoreDll)</HintPath><Private>false</Private></Reference>
     <AssemblyMetadata Include="PetIdentity" Value="006" />
-    <AssemblyMetadata Include="PetVersion" Value="1.4" />
+    <AssemblyMetadata Include="PetVersion" Value="1.5" />
   </ItemGroup>
 </Project>
