@@ -47,8 +47,16 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test "$CLOUDFLARE_ACCOUNT_ID" = 'ae33c41dc4b2b697c601c2442ce0cdba'
           npx --yes wrangler@4.50.0 deploy --no-bundle --config relay/wrangler.json
-          curl -fsS --retry 5 --retry-all-errors --max-time 15 https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev/health |
-            jq -e '.service == "leal-pdv-mobile-006-qa" and .enabled == false'
+          verified=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 15 https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev/health |
+              jq -e '.service == "leal-pdv-mobile-006-qa" and .enabled == false'; then
+              verified=1
+              break
+            fi
+            sleep 3
+          done
+          test "$verified" = 1
       - name: Ativar piloto autorizado e verificar bloqueios no serviço publicado
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
@@ -64,7 +72,7 @@ jobs:
               try:
                   with urllib.request.urlopen(req, timeout=20) as r: return r.status, r.read()
               except urllib.error.HTTPError as e: return e.code, e.read()
-          for attempt in range(6):
+          for attempt in range(30):
               status, body = call("/health")
               if status == 200 and json.loads(body).get("enabled") is True: break
               time.sleep(3)
