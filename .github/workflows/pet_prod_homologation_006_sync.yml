@@ -8,7 +8,7 @@ permissions:
   actions: read
 concurrency:
   group: pet-prod-homologation-006
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event.before == '0b0e727f44a0cbed340df955577cac926e7b03d7' }}
 env:
   PYTHONUTF8: '1'
   PET_REPO: lealinfopdvnovo/leal-info-pdv-pets

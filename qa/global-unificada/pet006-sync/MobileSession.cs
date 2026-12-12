@@ -86,6 +86,9 @@ internal static class MobileSession
                     using var stream=client.GetStream();
                     byte[] challenge=RandomNumberGenerator.GetBytes(24);
                     await stream.WriteAsync(challenge,ct);
+                    var salt=new byte[24];
+                    await stream.ReadExactlyAsync(salt,ct);
+                    challenge=SHA256.HashData(challenge.Concat(salt).ToArray())[..24];
                     var header=new byte[2];
                     await stream.ReadExactlyAsync(header,ct);
                     int size=header[0]*256+header[1];
