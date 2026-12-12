@@ -1,4 +1,4 @@
-name: PET 006 v1.4 — código curto e pesquisa de produtos
+name: PET 006 v1.5 — consultas financeiras e atualização local
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
@@ -85,8 +85,8 @@ jobs:
               $metadata[$attribute.ConstructorArguments[0].Value] = $attribute.ConstructorArguments[1].Value
             }
           }
-          if($metadata.PetIdentity -cne '006' -or $metadata.PetVersion -cne '1.4'){throw 'Identidade do PET inválida'}
-          python pet-input/qa/global-unificada/pet006-sync/package.py --client 006 --version 1.4 --core 10.470 --dll $dll --output "$stage/pet-006.zip"
+          if($metadata.PetIdentity -cne '006' -or $metadata.PetVersion -cne '1.5'){throw 'Identidade do PET inválida'}
+          python pet-input/qa/global-unificada/pet006-sync/package.py --client 006 --version 1.5 --core 10.470 --dll $dll --output "$stage/pet-006.zip"
           if($LASTEXITCODE -ne 0){throw 'ZIP 006 reprovado'}
       - uses: actions/upload-artifact@v4
         id: package
@@ -134,7 +134,7 @@ jobs:
               assert sorted(z.namelist())==['Extensions/PET/Pet.dll','Extensions/PET/manifest.json']
               import json,hashlib
               m=json.loads(z.read('Extensions/PET/manifest.json'))
-              assert (m['Identity'],m['TargetClientCode'],m['Version'],m['MinGlobalVersion'],m['ApiVersion'],m['Assembly'])==('006','006','1.4','10.470',1,'Pet.dll')
+              assert (m['Identity'],m['TargetClientCode'],m['Version'],m['MinGlobalVersion'],m['ApiVersion'],m['Assembly'])==('006','006','1.5','10.470',1,'Pet.dll')
               assert hashlib.sha256(z.read('Extensions/PET/Pet.dll')).hexdigest()==m['Sha256']
           PY
       - name: Calcular binding 006 com a licença Firestore sem expor serial
@@ -157,7 +157,7 @@ jobs:
           if not re.fullmatch(r'[a-f0-9]{64}',activation):
               raise SystemExit('clients/006.publishedActivationId inválido ou ausente')
           digest=hashlib.sha256(Path('private/pet-006.zip').read_bytes()).hexdigest()
-          meta={'clientCode':'006','activationId':activation,'version':'1.4','coreVersion':'10.470','sha256':digest}
+          meta={'clientCode':'006','activationId':activation,'version':'1.5','coreVersion':'10.470','sha256':digest}
           Path('private/pet-006-binding.json').write_text(json.dumps(meta,separators=(',',':')))
           print('Binding 006 calculado e pacote conferido (serial e activationId não exibidos).')
           PY
@@ -179,7 +179,7 @@ jobs:
         if: always()
         run: rm -rf private "$RUNNER_TEMP/previous006.json"
   assinar_006:
-    name: Assinar PET 006 v1.4
+    name: Assinar PET 006 v1.5
     needs: entrada_006
     outputs:
       tag: ${{ steps.draft.outputs.tag }}
@@ -220,7 +220,7 @@ jobs:
               package=folder/f'pet-{code}.zip'
               assert package.stat().st_size <= 100*1024*1024
               assert set(meta)=={'clientCode','activationId','version','coreVersion','sha256'}
-              assert (meta['clientCode'],meta['version'],meta['coreVersion'])==('006','1.4','10.470') and hashlib.sha256(package.read_bytes()).hexdigest()==meta['sha256']
+              assert (meta['clientCode'],meta['version'],meta['coreVersion'])==('006','1.5','10.470') and hashlib.sha256(package.read_bytes()).hexdigest()==meta['sha256']
               assert re.fullmatch(r'[a-f0-9]{64}',meta['activationId'])
               with zipfile.ZipFile(package) as zipped:
                   assert sorted(zipped.namelist())==['Extensions/PET/Pet.dll','Extensions/PET/manifest.json']
@@ -266,7 +266,7 @@ jobs:
         with:
           project_id: novo-91da7436
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
-      - name: Validar origem PET 006 v1.3
+      - name: Validar origem PET 006 v1.4
         run: |
           set -euo pipefail
           python -m pip install --quiet google-auth requests
@@ -283,8 +283,8 @@ jobs:
           manifest=envelope['manifest']['mapValue']['fields']
           if (fields['suspended']['booleanValue'] is not False or not fields['assetId']['stringValue']
               or not envelope['signature']['stringValue']
-              or [manifest[k]['stringValue'] for k in ('clientCode','petVersion','minCoreVersion','maxCoreVersion')] != ['006','1.3','10.470','10.470']):
-              raise SystemExit('Origem diferente de PET 006 v1.3 ativo. Catálogo preservado.')
+              or [manifest[k]['stringValue'] for k in ('clientCode','petVersion','minCoreVersion','maxCoreVersion')] != ['006','1.4','10.470','10.470']):
+              raise SystemExit('Origem diferente de PET 006 v1.4 ativo. Catálogo preservado.')
           with open(os.path.join(os.environ['RUNNER_TEMP'],'previous006.json'),'w') as f:
               json.dump([old['updateTime'],manifest['activationId']['stringValue']],f)
           PY
@@ -308,7 +308,7 @@ jobs:
           code='006'
           env=json.load(open(f'private/pet-{code}-signed.json'))
           m=env['manifest']; data=open(f'private/pet-{code}.zip','rb').read()
-          assert set(env)=={'manifest','signature'} and m['clientCode']==code and (m['schemaVersion'],m['petVersion'],m['minCoreVersion'],m['maxCoreVersion'],m['petApiVersion'])==(2,'1.4','10.470','10.470',1)
+          assert set(env)=={'manifest','signature'} and m['clientCode']==code and (m['schemaVersion'],m['petVersion'],m['minCoreVersion'],m['maxCoreVersion'],m['petApiVersion'])==(2,'1.5','10.470','10.470',1)
           assert hashlib.sha256(data).hexdigest()==m['sha256'] and len(data)==m['size']
           print('Pacote', code, m['petVersion'], 'confere com o manifesto assinado.')
           PY
@@ -345,7 +345,7 @@ jobs:
           assert fields['publishedActivationId']['stringValue']==env['manifest']['activationId']
           with open(os.path.join(os.environ['RUNNER_TEMP'],'previous006.json')) as f:
               stamp,activation=json.load(f)
-          if code!='006' or not activation or activation!=env['manifest']['activationId'] or env['manifest']['petVersion']!='1.4':
+          if code!='006' or not activation or activation!=env['manifest']['activationId'] or env['manifest']['petVersion']!='1.5':
               raise SystemExit('Destino incompatível. Catálogo preservado.')
           r=s.patch(url,params={'currentDocument.updateTime':stamp},json={'fields':{k:val(v) for k,v in doc.items()}},timeout=25); r.raise_for_status()
           back=s.get(url,timeout=25).json()['fields']

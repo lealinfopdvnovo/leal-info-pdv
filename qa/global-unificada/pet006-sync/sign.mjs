@@ -13,7 +13,7 @@ assert.equal(key.asymmetricKeyDetails?.namedCurve,'prime256v1');
 assert.equal(digest(publicKey.export({format:'der',type:'spki'})),expected,'Not the approved production signing key');
 const input = JSON.parse(await readFile(metadataFile,'utf8'));
 assert.equal(input.clientCode,'006');
-assert.equal(input.version,'1.4');
+assert.equal(input.version,'1.5');
 assert.equal(input.coreVersion,'10.470');
 assert.match(input.activationId,/^[a-f0-9]{64}$/);
 assert.match(input.version,/^1\.[0-9]+(?:\.[0-9]+)*$/);
