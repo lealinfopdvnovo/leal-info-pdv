@@ -9,8 +9,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Pet006.cs" />
+    <Compile Include="MobileSession.cs" />
     <Reference Include="LealInfoPDV"><HintPath>$(PetCoreDll)</HintPath><Private>false</Private></Reference>
     <AssemblyMetadata Include="PetIdentity" Value="006" />
-    <AssemblyMetadata Include="PetVersion" Value="1.2" />
+    <AssemblyMetadata Include="PetVersion" Value="1.3" />
   </ItemGroup>
 </Project>

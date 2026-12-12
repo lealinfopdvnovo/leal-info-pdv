@@ -13,9 +13,7 @@ public sealed class Sync006Extension : IPetExtension
 
         if (!toolbar.AddPetToolbarButton("pet.006.sync.apk",
             new("SINCRONIZAR COM APK", () => SystemIcons.Information.ToBitmap(), Before: "LOGOUT"),
-            () => MessageBox.Show(form,
-                "A integração com o aplicativo está em homologação. O vínculo por e-mail e a consulta de produtos serão liberados em outra etapa.\n\nPET 006 v1.2",
-                "Sincronizar com APK", MessageBoxButtons.OK, MessageBoxIcon.Information)))
+            () => MobileSession.Open(form)))
         {
             throw new InvalidOperationException("Atalho Sincronizar com APK indisponível.");
         }
