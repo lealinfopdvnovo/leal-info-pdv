@@ -68,6 +68,7 @@ jobs:
           for(const path of ['/worker.mjs','/auth/login','/rooms','/apk/999999.apk']){
             assert.equal((await fetch(origin+path,{redirect:'error',signal:AbortSignal.timeout(20000)})).status,404);
           }
-          assert.equal((await fetch(origin+'/version.json',{method:'POST',signal:AbortSignal.timeout(20000)})).status,405);
+          const denied=await fetch(origin+'/version.json',{method:'POST',signal:AbortSignal.timeout(20000)});
+          assert.ok([404,405].includes(denied.status),'Non-read methods must be rejected by the edge or worker');
           console.log('DIRECT_APK_0.2.15_READY; SHA256_OK; DOWNLOAD_WITHOUT_PDV_OK; PET_UNCHANGED');
           JS
