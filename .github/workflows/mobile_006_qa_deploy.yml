@@ -28,15 +28,15 @@ jobs:
           set -euo pipefail
           mkdir relay
           for file in worker.mjs worker.test.mjs wrangler.json; do
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/lealinfopdvnovo/leal-info-pdv-pets/contents/qa/mobile-006-relay/$file?ref=8d393106e0559be380cc46a036d1545d92b3984c" > "relay/$file"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/lealinfopdvnovo/leal-info-pdv-pets/contents/qa/mobile-006-relay/$file?ref=310814f37e3f0b5f8cc0babe7cf9d711c2390780" > "relay/$file"
           done
           cd relay
           sha256sum -c <<'HASHES'
-          a865c150dc64e36f6208426095927562d8f19eb3bb7ab799d668f71209b3f1a4  worker.mjs
-          2bb70da66c38575383d71e53b50692d6e71994623bf0ced77b8a18bd84e63c5d  worker.test.mjs
-          5e4ddf878e60a13d81f2e6ac857415a4f819daa5db355a15a8ce45eaa0568849  wrangler.json
+          d05a1f1255d6e0a9123a70196c5dc39fcb9ff27687e6bd876d32b2c88fdfd6ed  worker.mjs
+          4246cecc794aa0efaaf88ca6e42b2884243ac726d4e5e213fab403e9714e5d97  worker.test.mjs
+          f2cef307f0b17176a7042d2588b27d130145a7900222f8a03f8ced26c75f9f5f  wrangler.json
           HASHES
-          jq -e '.name == "leal-pdv-mobile-006-qa" and .main == "worker.mjs" and .workers_dev == true and .vars.MOBILE_006_ENABLED == "false" and .durable_objects.bindings == [{"name":"ROOMS","class_name":"Room006"}] and .migrations == [{"tag":"v1","new_sqlite_classes":["Room006"]}] and (has("routes")|not) and (has("services")|not)' wrangler.json > /dev/null
+          jq -e '.name == "leal-pdv-mobile-006-qa" and .main == "worker.mjs" and .workers_dev == true and .vars.MOBILE_006_ENABLED == "false" and .durable_objects.bindings == [{"name":"ROOMS","class_name":"Room006"}] and .migrations == [{"tag":"v1","new_sqlite_classes":["Room006"]}] and (has("routes")|not) and .services == [{"binding":"PET_VERIFY","service":"leal-pdv-pet-prod"}]' wrangler.json > /dev/null
           node --test worker.test.mjs
       - name: Preparar comunicação pública entre os Workers
         run: |
@@ -87,6 +87,8 @@ jobs:
           assert.equal(invalidSession.status,403,'A validação real precisa rejeitar a sessão inválida, sem falha de comunicação 503');
           assert.equal(invalidSession.text,'');
           console.log('REAL_LICENSE_VALIDATION_REACHED_AND_INVALID_SESSION_REJECTED');
+          const resume=await call('/rooms/resume','POST');
+          assert.equal(resume.status,403);
           const tunnel=await call('/tunnel/open','POST');
           assert.ok([403,404].includes(tunnel.status));
           assert.equal(tunnel.text,'');
