@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
           mkdir -p qa/global-unificada/pet006-auth
-          gh api "repos/$PET_REPO/git/blobs/b2d9d689302637f1166a7a7be49a396de24cb2e3" --jq .content | base64 -d > qa/global-unificada/pet006-auth/pet-006.zip
+          gh api "repos/$PET_REPO/git/blobs/1782a0ccf877ab7666ee6470e5ddaf3c806a7c77" --jq .content | base64 -d > qa/global-unificada/pet006-auth/pet-006.zip
       - name: Validar hash fixado e manifesto do pacote
         run: |
           python3 - <<'PY'
@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           mkdir -p private
           gh api "repos/$PET_REPO" | jq -e '.private and (.archived|not)' >/dev/null
-          gh api "repos/$PET_REPO/git/blobs/b2d9d689302637f1166a7a7be49a396de24cb2e3" --jq .content | base64 -d > private/pet-006.zip
+          gh api "repos/$PET_REPO/git/blobs/1782a0ccf877ab7666ee6470e5ddaf3c806a7c77" --jq .content | base64 -d > private/pet-006.zip
           echo '8363d7ed869fdc9b71ffc543368fd9ecdebd32f3a8dd75674632631195f690ae  private/pet-006.zip' | sha256sum -c -
       - name: Calcular binding 006 com a licença Firestore sem expor serial
         run: |
