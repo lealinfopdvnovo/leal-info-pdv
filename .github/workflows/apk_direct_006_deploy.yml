@@ -1,4 +1,4 @@
-name: APK 006 — canal direto 0.2.18 sem atualizar PDV
+name: APK 006 — canal direto 0.2.19 sem atualizar PDV
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
@@ -21,17 +21,17 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/lealinfopdvnovo/leal-info-pdv-pets" | jq -e '.private' >/dev/null
-          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/1cfcf4d3f1c9ee1142bbc4645b1a6fbbdbf850f6" --jq .content | base64 -d > source.zip
-          echo '8dce33e75fc73b25d043d8102bc14ab116278476f06a502b08384af39e90526e  source.zip' | sha256sum -c -
+          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/e836f324b4dc92947d0e7f92ac56b689cc6f0935" --jq .content | base64 -d > source.zip
+          echo '7bb27d48d54eac78c2cbbb1f342b8a69a04607966162e377f13b0ba88585849b  source.zip' | sha256sum -c -
           python - <<'PY'
           import zipfile,hashlib,json
           with zipfile.ZipFile('source.zip') as z:
-              assert sorted(z.namelist())==['updates/public/apk/29.apk','updates/public/version.json','updates/worker.mjs','updates/worker.test.mjs','updates/wrangler.json']
-              m=json.loads(z.read('updates/public/version.json'));apk=z.read('updates/public/apk/29.apk')
-              assert m=={'schema':1,'package':'br.com.lealinfo.pdv.homologacao','version':29,'name':'0.2.18','size':940500,'sha':'f66e940c10531441ff60a875cf32d2408d708628ce3671c62e700853215fda5c'}
+              assert sorted(z.namelist())==['updates/public/apk/30.apk','updates/public/version.json','updates/worker.mjs','updates/worker.test.mjs','updates/wrangler.json']
+              m=json.loads(z.read('updates/public/version.json'));apk=z.read('updates/public/apk/30.apk')
+              assert m=={'schema':1,'package':'br.com.lealinfo.pdv.homologacao','version':30,'name':'0.2.19','size':940500,'sha':'8fec9b3c0dea0c06bc3c9f657ed43b6a1e807db9e07c4ede470713ea1504bb08'}
               assert len(apk)==m['size'] and hashlib.sha256(apk).hexdigest()==m['sha']
               z.extractall()
-          print('Verified signed APK build 49070125991, source c7cc16b7d5b4da8224a289c4e9a8907857ba4ad5')
+          print('Verified signed APK build 49172195878, source fc85eba410eeeddfcbf7171792f49b3dffdf82eb')
           PY
           node --test updates/worker.test.mjs
           jq -e '.name == "leal-pdv-apk-updates-006" and .main == "worker.mjs" and .assets == {"directory":"./public","binding":"ASSETS","run_worker_first":true} and (has("services")|not) and (has("durable_objects")|not) and (has("routes")|not)' updates/wrangler.json
@@ -59,7 +59,7 @@ jobs:
           assert.equal(response?.status,200);
           assert.match(response.headers.get('cache-control'),/no-store/);
           assert.deepEqual(await response.json(),expected);
-          const apk=await fetch(origin+'/apk/29.apk',{redirect:'error',signal:AbortSignal.timeout(45000)});
+          const apk=await fetch(origin+'/apk/30.apk',{redirect:'error',signal:AbortSignal.timeout(45000)});
           assert.equal(apk.status,200);
           assert.equal(apk.headers.get('content-type'),'application/vnd.android.package-archive');
           const data=Buffer.from(await apk.arrayBuffer());
@@ -70,5 +70,5 @@ jobs:
           }
           const denied=await fetch(origin+'/version.json',{method:'POST',signal:AbortSignal.timeout(20000)});
           assert.ok([404,405].includes(denied.status),'Non-read methods must be rejected by the edge or worker');
-          console.log('DIRECT_APK_0.2.18_READY; SHA256_OK; DOWNLOAD_WITHOUT_PDV_OK; PET_UNCHANGED');
+          console.log('DIRECT_APK_0.2.19_READY; SHA256_OK; DOWNLOAD_WITHOUT_PDV_OK; PET_UNCHANGED');
           JS
