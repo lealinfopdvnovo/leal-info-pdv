@@ -1,0 +1,24 @@
+name: APK auth - verificar configuração sem expor segredos
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/mobile_auth_configuration.yml']
+permissions: {contents: read}
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar disponibilidade dos serviços existentes
+        env:
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+          FIREBASE: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+          CF_MOBILE: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CF_EXISTING: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          for name in ('GMAIL_CLIENT_ID','GMAIL_CLIENT_SECRET','GMAIL_REFRESH_TOKEN','FIREBASE','CF_MOBILE','CF_EXISTING'):
+              print(name, 'configured' if os.environ.get(name) else 'not configured')
+          PY
