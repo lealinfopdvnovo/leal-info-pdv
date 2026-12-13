@@ -1,55 +1,40 @@
-name: Diagnóstico download PET 006 1.9
+name: Diagnostico somente leitura da instalacao PET 006
 on:
   push:
     branches: [qa/global-unificada-etapa1-loja10469]
     paths: ['.github/workflows/pet_prod_diag_006_download.yml']
-permissions:
-  contents: read
+permissions: {contents: read}
 jobs:
   diagnose:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: google-github-actions/auth@v2
         with:
           project_id: novo-91da7436
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
-      - name: Verificar oferta e download sem alterar licença ou catálogo
+      - name: Ler catalogo e recibos do 006 sem alterar dados
         run: |
           pip install --quiet google-auth requests
           python - <<'PY'
-          import google.auth, requests, hashlib, json
+          import google.auth,json,datetime
           from google.auth.transport.requests import AuthorizedSession
           c,_=google.auth.default(scopes=['https://www.googleapis.com/auth/datastore'])
           s=AuthorizedSession(c)
           base='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/'
-          def val(v):
-           k=next(iter(v)); x=v[k]
-           if k=='integerValue': return int(x)
-           if k=='mapValue': return {a:val(b) for a,b in x.get('fields',{}).items()}
-           if k=='nullValue': return None
-           return x
-          def doc(p):
-           r=s.get(base+p,timeout=25);r.raise_for_status()
-           return {a:val(b) for a,b in r.json().get('fields',{}).items()}
-          cl=doc('clients/006'); catalog=doc('petProdHomologation/006')
-          m=catalog['envelope']['manifest']
-          print('CATALOG',json.dumps({k:m[k] for k in ('clientCode','petVersion','size','sha256','minCoreVersion','maxCoreVersion','petApiVersion')}),'suspended=',catalog.get('suspended'),'asset=',catalog.get('assetId'),flush=True)
-          pid=cl.get('publishedActivationId')
-          print('CLIENT active=',cl.get('active'),'plan=',cl.get('plan'),'binding_match=',pid==m.get('activationId'),flush=True)
-          email=cl.get('email','').strip().lower()
-          serial=next((cl.get(k,'').strip().upper() for k in ('activationSerial','serial') if hashlib.sha256(('LEAL-EMAIL-SERIAL-V1\n'+email+'\n'+cl.get(k,'').strip().upper()).encode()).hexdigest()==pid),None)
-          assert serial, 'No matching enrollment found'
-          origin='https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/clients/006/pet/'
-          r=requests.post(origin+'session/email',json={'email':email,'serial':serial},timeout=30)
-          print('SESSION_HTTP',r.status_code,flush=True);r.raise_for_status()
-          token=r.json()['token'];headers={'Authorization':'Bearer 006.'+token}
-          r=requests.get(origin+'version.json',params={'installed':'1.8','core':'10.470','api':1},headers=headers,timeout=30)
-          print('OFFER_HTTP',r.status_code,flush=True);r.raise_for_status()
-          offer=r.json();print('OFFER',None if offer is None else offer['SignedManifest']['manifest']['petVersion'],flush=True)
-          r=requests.post(origin+'download',json={'installedVersion':'1.8','core':'10.470','api':1,'version':'1.9'},headers=headers,timeout=60)
-          print('DOWNLOAD_HTTP',r.status_code,'BYTES',len(r.content),'HASH_MATCH',hashlib.sha256(r.content).hexdigest()==m['sha256'],flush=True)
-          r.raise_for_status()
-          assert hashlib.sha256(r.content).hexdigest()==m['sha256']
-          print('PASS full authorized PET 006 1.8 to 1.9 download')
-          
+          r=s.get(base+'petProdHomologation/006',timeout=25);r.raise_for_status()
+          f=r.json()['fields'];m=f['envelope']['mapValue']['fields']['manifest']['mapValue']['fields']
+          print('CATALOG',m['petVersion']['stringValue'],'SUSPENDED',f['suspended']['booleanValue'])
+          token=None;count=0
+          while True:
+              params={'pageSize':100}
+              if token:params['pageToken']=token
+              r=s.get(base+'petProdHomologationReceipts/006/items',params=params,timeout=25);r.raise_for_status()
+              for doc in r.json().get('documents',[]):
+                  f=doc.get('fields',{})
+                  stamp=int(f.get('installedAt',{}).get('integerValue','0'))
+                  print('RECEIPT',json.dumps({'version':f.get('version',{}).get('stringValue'),'installedAtUTC':datetime.datetime.fromtimestamp(stamp/1000,datetime.timezone.utc).isoformat()}));count+=1
+              token=r.json().get('nextPageToken')
+              if not token:break
+          print('READ_ONLY_COMPLETE',count)
           PY
