@@ -20,8 +20,8 @@ jobs:
           GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
         run: |
           set -euo pipefail
-          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/f8d6c0bcfeb15c6696e94b215b07bbded672c40a" --jq .content | base64 -d > source.zip
-          echo '8083d1e652e5a52dd18f9b94a2fde34100b9a3d32ba6daaf7bf45d3662152ff6  source.zip' | sha256sum -c -
+          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/38cb811ee832fab07e8970140eaf19198325f0e7" --jq .content | base64 -d > source.zip
+          echo '4c8fda26db738557a4bb4d44236705d0a6c0c19b5ebd06224c75520f53f5c913  source.zip' | sha256sum -c -
           unzip -q source.zip
           node --test auth/core.test.mjs auth/mail-gateway.test.mjs auth/multiclient.test.mjs
       - name: Ampliar somente RPC de licenca preservando HTTP Hotmart
