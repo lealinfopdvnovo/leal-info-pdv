@@ -1,0 +1,39 @@
+name: APK auth - identificar serviço de email existente
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/mobile_auth_mail_source.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ler configuração e fonte ativa sem valores secretos
+        env:
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+        run: |
+          mkdir source
+          python - <<'PY'
+          import os,requests,email,hashlib,json
+          from email import policy
+          from pathlib import Path
+          base='https://api.cloudflare.com/client/v4/accounts/ae33c41dc4b2b697c601c2442ce0cdba/workers/scripts/leal-pdv-hotmart37'
+          h={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
+          r=requests.get(base,headers=h,timeout=30);r.raise_for_status()
+          msg=email.message_from_bytes(('Content-Type: '+r.headers['content-type']+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+r.content,policy=policy.default)
+          parts=list(msg.iter_parts()) if msg.is_multipart() else [msg]
+          for i,p in enumerate(parts):
+              name=p.get_filename() or ('worker.js' if len(parts)==1 else str(i)+'.js')
+              assert '/' not in name and name not in ('.','..')
+              data=p.get_payload(decode=True);Path('source',name).write_bytes(data)
+              print('MODULE',name,'SHA256',hashlib.sha256(data).hexdigest())
+          r=requests.get(base+'/settings',headers=h,timeout=30);r.raise_for_status()
+          settings=r.json()['result']
+          Path('source/settings.json').write_text(json.dumps(settings))
+          print('BINDINGS',[(x['name'],x['type']) for x in settings.get('bindings',[])])
+          r=requests.get(base+'/deployments',headers=h,timeout=30);r.raise_for_status()
+          Path('source/deployments.json').write_text(json.dumps(r.json()['result']))
+          print('SOURCE_READ_OK')
+          PY
+      - uses: actions/upload-artifact@v4
+        with: {name: apk-auth-mail-source, path: source/, retention-days: 2}
