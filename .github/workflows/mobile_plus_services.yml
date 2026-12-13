@@ -1,0 +1,67 @@
+name: Mobile Plus universal - publicar servicos verificados
+on:
+  push:
+    branches: [qa/mobile-plus-universal-20261213]
+    paths: ['.github/workflows/mobile_plus_services.yml']
+permissions: {contents: read}
+concurrency:
+  group: mobile-plus-services
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: pet-prod
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Recuperar fonte privada e repetir testes de licenca
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/f8d6c0bcfeb15c6696e94b215b07bbded672c40a" --jq .content | base64 -d > source.zip
+          echo '8083d1e652e5a52dd18f9b94a2fde34100b9a3d32ba6daaf7bf45d3662152ff6  source.zip' | sha256sum -c -
+          unzip -q source.zip
+          node --test auth/core.test.mjs auth/mail-gateway.test.mjs auth/multiclient.test.mjs
+      - name: Ampliar somente RPC de licenca preservando HTTP Hotmart
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+        run: python universal/deploy-mail.py
+      - name: Publicar autenticacao compativel e relay universal separado
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ae33c41dc4b2b697c601c2442ce0cdba
+        run: |
+          set -euo pipefail
+          jq '.vars.AUTH_ENABLED = "true"' auth/wrangler.json > auth/wrangler-active.json
+          npx --yes wrangler@4.50.0 deploy --config auth/wrangler-active.json
+          jq '.vars.MOBILE_ENABLED = "true"' universal/relay/wrangler.json > universal/relay/wrangler-active.json
+          npx --yes wrangler@4.50.0 deploy --config universal/relay/wrangler-active.json
+      - name: Verificar disponibilidade e rejeicao sem credenciais
+        run: |
+          python - <<'PY'
+          import requests,time
+          auth='https://leal-pdv-apk-auth-006.lealinfopdvnovo.workers.dev'
+          relay='https://leal-pdv-mobile.lealinfopdvnovo.workers.dev'
+          for n in range(12):
+              r=requests.get(auth+'/health',timeout=45)
+              if r.status_code==200 and r.json().get('ready') is True: break
+              time.sleep(5)
+          assert r.status_code==200 and r.json().get('ready') is True
+          assert requests.get(relay+'/health',timeout=30).json()=={'service':'leal-pdv-mobile','enabled':True}
+          for code in ('006','008','009'):
+              for headers in ({},{'Authorization':'Bearer '+code+'.'+'a'*64},{'X-Verified-006':'yes','X-Verified-Activation':'a'*64}):
+                  r=requests.post(relay+'/clients/'+code+'/rooms',headers=headers,timeout=30)
+                  assert r.status_code==403,(code,r.status_code)
+          assert requests.post(auth+'/auth/session',json={'email':'invalid@example.invalid','token':'0'*64},timeout=30).status_code==401
+          r=requests.get('https://leal-pdv-mobile-006-qa.lealinfopdvnovo.workers.dev/health',timeout=30)
+          assert r.status_code==200 and r.json().get('enabled') is True
+          print('UNIVERSAL_SERVICES_READY; UNAUTHORIZED_REQUESTS_DENIED; PILOT_RELAY_PRESERVED; NO_EMAIL_SENT')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-plus-service-receipt
+          path: mail-version.json
+          if-no-files-found: ignore
