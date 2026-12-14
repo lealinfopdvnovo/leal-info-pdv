@@ -1,0 +1,38 @@
+#define MyAppVersion "10.471"
+[Setup]
+AppId={{B3A457A9-AC6F-4B36-91F8-6D582B7DC471}
+AppName=LEAL INFO PDV 10.471 TESTE
+AppVersion={#MyAppVersion}
+AppPublisher=LEAL INFO CONECTADO
+DefaultDirName={autopf}\LEAL INFO PDV 10.471 TESTE
+DisableDirPage=yes
+DefaultGroupName=LEAL INFO PDV 10.471 TESTE
+UsePreviousAppDir=no
+OutputDir=SETUP_PRONTO
+OutputBaseFilename=Instalar_LEAL_INFO_PDV_10_471_TESTE
+SetupIconFile=Assets\lealinfo.ico
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+UninstallDisplayName=LEAL INFO PDV 10.471 TESTE
+UninstallDisplayIcon={app}\LealInfoPDV.exe
+CloseApplications=yes
+RestartApplications=no
+[Files]
+Source: "publish_setup\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[Icons]
+Name: "{group}\LEAL INFO PDV 10.471 TESTE"; Filename: "{app}\LealInfoPDV.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\LEAL INFO PDV 10.471 TESTE"; Filename: "{app}\LealInfoPDV.exe"; WorkingDir: "{app}"
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var Names: TArrayOfString; I: Integer;
+begin
+  if CurUninstallStep = usUninstall then
+    if RegGetValueNames(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names) then
+      for I := 0 to GetArrayLength(Names) - 1 do
+        if Pos('LealInfoPDV-10471-Sync-', Names[I]) = 1 then
+          RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', Names[I]);
+end;

@@ -84,16 +84,7 @@ jobs:
           if(Test-Path candidate/publish_setup/Extensions/PET/Pet.dll){throw 'Candidate must not bundle a PET'}
           dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
           if($LASTEXITCODE){throw 'Candidate contract tests failed'}
-          $iss='candidate/INSTALADOR_LEAL_INFO_PDV_V10_130.iss'
-          $s=Get-Content $iss -Raw -Encoding UTF8
-          $s=[regex]::Replace($s,'#define MyAppVersion[^\r\n]*','#define MyAppVersion "10.471"')
-          $s=[regex]::Replace($s,'OutputBaseFilename=[^\r\n]*','OutputBaseFilename=Instalar_LEAL_INFO_PDV_10_471_TESTE')
-          $s=[regex]::Replace($s,'(?m)^AppId=[^\r\n]*','AppId={{B3A457A9-AC6F-4B36-91F8-6D582B7DC471}')
-          $s=[regex]::Replace($s,'(?m)^DefaultDirName=[^\r\n]*','DefaultDirName={autopf}\LEAL INFO PDV 10.471 TESTE')
-          $s=[regex]::Replace($s,'(?m)^DefaultGroupName=[^\r\n]*','DefaultGroupName=LEAL INFO PDV 10.471 TESTE')
-          $s=$s.Replace('{commondesktop}\{#MyAppName}','{commondesktop}\LEAL INFO PDV 10.471 TESTE')
-          $s=$s.Replace('{autodesktop}\{#MyAppName}','{autodesktop}\LEAL INFO PDV 10.471 TESTE')
-          Set-Content $iss $s -Encoding UTF8
+          Copy-Item integration/qa/clean10471/installer.iss candidate/INSTALADOR_LEAL_INFO_PDV_V10_130.iss -Force
           choco install innosetup --yes --no-progress
           if($LASTEXITCODE){throw 'Inno Setup unavailable'}
           Push-Location candidate
