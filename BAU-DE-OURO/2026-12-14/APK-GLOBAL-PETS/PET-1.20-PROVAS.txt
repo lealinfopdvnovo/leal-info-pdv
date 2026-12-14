@@ -1,0 +1,12 @@
+2026-12-14T14:48:13.3412110Z RPC host-session HTTP 200
+2026-12-14T14:48:13.3412494Z PET session HTTP 200
+2026-12-14T14:48:13.3413409Z PET offer HTTP 200
+2026-12-14T14:48:13.3413749Z PASS oferta 009 PET 1.20
+2026-12-14T14:48:13.3414130Z PASS download real e SHA256 do pacote assinado
+2026-12-14T14:48:13.3414530Z PASS aposentado bloqueado 004
+2026-12-14T14:48:13.3415057Z PASS aposentado bloqueado 006
+2026-12-14T14:48:13.3415446Z PASS aposentado bloqueado 008
+2026-12-14T14:48:13.3415851Z PASS recusa cruzada 009 para 007
+2026-12-14T14:40:40.3639268Z PASS real original loader code=009 version=1.20; common DLL; cross-client refused; v1/v2 DPAPI; backup; intact APK
+2026-12-14T14:40:40.6156734Z PASS real original loader code=010 version=1.20; common DLL; cross-client refused; v1/v2 DPAPI; backup; intact APK
+2026-12-14T14:40:40.9737021Z PASS real original loader code=007 version=1.20; common DLL; cross-client refused; v1/v2 DPAPI; backup; intact APK
