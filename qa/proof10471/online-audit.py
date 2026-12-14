@@ -13,3 +13,5 @@ for p in m.iter_parts():
   if begin>=0 and end>begin:print(s[begin:end])
   print('HAS_FIXED_009',"'009'" in s or '"009"' in s)
   # No bindings or credentials are included in gateway source.
+
+r=requests.get(base+'/deployments',headers=h,timeout=30);r.raise_for_status();print('ACTIVE_VERSIONS',[(v['version_id'],v['percentage']) for v in r.json()['result']['deployments'][0]['versions']])
