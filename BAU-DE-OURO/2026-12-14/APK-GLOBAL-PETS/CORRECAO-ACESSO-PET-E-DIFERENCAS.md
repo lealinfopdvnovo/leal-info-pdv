@@ -41,3 +41,6 @@ Não são idênticos apenas com botão e código trocados:
 - Emissor: Firebase Hosting permite voltar à release anterior; registro de origem é preservado no histórico do Hosting. Não restaura licenças já assinadas automaticamente.
 - Oferta 009: suspender petProdHomologation/009 sem apagar pacote ou banco. Não apagar AppData do cliente.
 - PENDENTE: bandeirinha real, instalação Windows, QR local/Internet, celular 4G/5G, consulta com PDV fechado, reinício do Windows.
+
+## Atualização às 01:51 (Brasília)
+Proprietário desbloqueou emissão. Gerada e registrada nova revisão assinada para 009 pelo painel corrigido, preservando email, serial e plano Plus. Run 49214347433 tentativa 2 / job 151403488361 confirmou DistributionProfile universal-v1, assinatura válida, revisão consistente, sessão/oferta HTTP 200 e download real com SHA256 correto. Aposentados e acesso cruzado continuam recusados. Não foi instalado nada remotamente no Windows. Atualização da licença local e eventual recriação do enrollment protegido continuam dependentes da instalação existente; não afirmar bandeirinha visível sem evidência do PC.
