@@ -19,12 +19,13 @@ jobs:
     if: >-
       github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' &&
       (github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message == 'Assinar PET 007 v1.8 da entrada 48686728044' ||
       github.event.head_commit.message == 'sign(pet-prod): assinar rascunho 001 e 007 autorizado')
     environment: pet-prod
     runs-on: ubuntu-latest
     env:
       PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
-      SOURCE_TAG: ${{ inputs.source_tag || vars.PET_PROD_HOMOLOGATION_SOURCE_TAG }}
+      SOURCE_TAG: ${{ inputs.source_tag || (github.event.head_commit.message == 'Assinar PET 007 v1.8 da entrada 48686728044' && 'pet-homol-input-007-48686728044') || vars.PET_PROD_HOMOLOGATION_SOURCE_TAG }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
