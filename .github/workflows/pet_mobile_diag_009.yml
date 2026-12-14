@@ -65,9 +65,10 @@ jobs:
                       value=offer.json()
                       assert value and value.get('TargetClientCode')==code
                       manifest=value['SignedManifest']['manifest']
-                      assert manifest['petVersion']=='2.1'
+                      assert manifest['petVersion']=='1.20'
+                      assert manifest['sha256']=='3fa79bd0dc5405e7327122b204a542c412ce87bf80da7dac6a90cd53319932b2'
                       print('PASS oferta 009 PET',manifest['petVersion'])
-                      download=requests.post(petbase+'download',json={'installedVersion':'0.0','core':'10.470','api':1,'version':'2.1'},headers={'Authorization':'Bearer '+code+'.'+token},timeout=90)
+                      download=requests.post(petbase+'download',json={'installedVersion':'0.0','core':'10.470','api':1,'version':'1.20'},headers={'Authorization':'Bearer '+code+'.'+token},timeout=90)
                       assert download.status_code==200, 'Download PET recusado'
                       import hashlib
                       assert hashlib.sha256(download.content).hexdigest()==manifest['sha256']
