@@ -1,0 +1,26 @@
+name: Correct signed host identity without license reissue
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/gateway-fix/**','.github/workflows/gateway-fix10471.yml']
+permissions: {contents: read}
+concurrency: {group: hotmart37-host-identity, cancel-in-progress: false}
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/gateway-fix/fix.py
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with: {name: host-identity-fix-receipt, path: receipt.json, retention-days: 30}
