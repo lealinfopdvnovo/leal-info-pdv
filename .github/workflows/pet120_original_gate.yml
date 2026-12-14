@@ -1,0 +1,59 @@
+name: PET 1.20 - original binary gate
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['qa/pet120-proof/**', '.github/workflows/pet120_original_gate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: global-10.470-installer
+          run-id: 48671381782
+          github-token: ${{ github.token }}
+          path: original-installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: Reparo_PET_009_2.1
+          run-id: 49216076187
+          github-token: ${{ github.token }}
+          path: failed-repair
+      - name: Install original real PDV and reproduce failed package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=Join-Path $env:RUNNER_TEMP 'real-original-pdv'
+          $setup=(Get-ChildItem original-installer -Recurse -Filter '*.exe').FullName
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$target`"" -Wait -PassThru
+          if($p.ExitCode){throw 'Original installation failed'}
+          $core=Join-Path $target 'LealInfoPDV.dll'
+          if((Get-Item $core).VersionInfo.FileVersion -ne '10.470.0.0'){throw 'Wrong original'}
+          $before=(Get-FileHash $core).Hash
+          $exeBefore=(Get-FileHash "$target/LealInfoPDV.exe").Hash
+          $repair=(Get-ChildItem failed-repair -Recurse -Filter '*.exe').FullName
+          if((Get-FileHash $repair).Hash -ine 'fdd3e97d3431a5bb313285b4bab4c3101a0ab094a73097a55f3b341c03ea4ee6'){throw 'Wrong repair'}
+          $p=Start-Process $repair -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -Wait -PassThru
+          if($p.ExitCode){throw 'Repair installation failed'}
+          dotnet publish qa/pet120-proof/Probe.csproj -c Release -o probe
+          if($LASTEXITCODE){throw 'Probe build failed'}
+          foreach($name in @('PetOriginalProbe.dll','PetOriginalProbe.deps.json','PetOriginalProbe.runtimeconfig.json','Mono.Cecil.dll','Mono.Cecil.Mdb.dll','Mono.Cecil.Pdb.dll','Mono.Cecil.Rocks.dll')){
+            if(Test-Path "probe/$name"){Copy-Item "probe/$name" $target}
+          }
+          dotnet "$target/PetOriginalProbe.dll" "$target" '2.1'
+          if($LASTEXITCODE){throw '2.1 reproduction failed'}
+          dotnet "$target/PetOriginalProbe.dll" "$target" '1.20'
+          if($LASTEXITCODE){throw '1.20 loading failed'}
+          if((Get-FileHash $core).Hash -cne $before -or (Get-FileHash "$target/LealInfoPDV.exe").Hash -cne $exeBefore){throw 'GLOBAL changed'}
+          New-Item evidence -ItemType Directory | Out-Null
+          @{originalRun=48671381782;globalDllSha256=$before;globalExeSha256=$exeBefore;rejected='2.1';loaded='1.20';globalUnchanged=$true;physicalTests='PENDING';scope='Actual original loader and actual failed DLL; only manifest and DLL version metadata changed for positive control'} | ConvertTo-Json | Tee-Object evidence/proof.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pet120-original-proof, path: evidence/}
