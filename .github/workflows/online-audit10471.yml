@@ -1,0 +1,16 @@
+name: Read live online gateway only
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/proof10471/online-audit.py','.github/workflows/online-audit10471.yml']
+permissions: {contents: read}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install --quiet requests
+      - run: python qa/proof10471/online-audit.py
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
