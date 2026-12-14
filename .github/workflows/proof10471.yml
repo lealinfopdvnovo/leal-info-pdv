@@ -34,6 +34,7 @@ jobs:
           credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
       - run: pip install --quiet google-auth requests
       - run: python qa/proof10471/read-licenses.py
+      - run: python qa/proof10471/diagnose.py
       - name: Real activation and online authorization
         shell: pwsh
         run: |
