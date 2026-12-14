@@ -54,3 +54,5 @@ jobs:
         with:
           name: Reparo_PET_009_2.1
           path: qa/global-unificada/pet009-bootstrap/out/Reparo_PET_009_2.1.exe
+
+# Destination uses application directory; do not alias to Windows.
