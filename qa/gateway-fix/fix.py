@@ -7,7 +7,10 @@ EXPECTED_VERSION='a69195a6-2c14-4d03-a481-7663d49fc9c6'
 EXPECTED_HASH='d8f14f4251bc9f33503a6c917d542fdab4fdbaf54587805611fc9dcd5a54d44f'
 def api(path='',method='GET',**kw):
  r=requests.request(method,BASE+path,headers=HEAD,timeout=60,**kw)
- if not r.ok:raise RuntimeError('CF HTTP '+str(r.status_code))
+ if not r.ok:
+  try:print('CF_ERRORS',[(e.get('code'),str(e.get('message',''))[:350]) for e in r.json().get('errors',[])])
+  except ValueError:pass
+  raise RuntimeError('CF HTTP '+str(r.status_code))
  return r
 def active():
  a=api('/deployments').json()['result']['deployments'][0]['versions'];assert len(a)==1 and a[0]['percentage']==100;return a[0]['version_id']
