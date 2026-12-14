@@ -45,7 +45,7 @@ main=settings.get('main_module')
 if not main:
  candidates=[n for n,(data,_) in parts.items() if b'export class ApkMailGateway' in data];assert len(candidates)==1;main=candidates[0]
 metadata.update(main_module=main,keep_bindings=['secret_text','plain_text'],bindings=[b for b in settings['bindings'] if b['type'] not in ('secret_text','plain_text')],annotations={'workers/message':'Host session validates signed code + email/serial; duplicate-email clients isolated; retired denied'})
-files={'metadata':(None,json.dumps(metadata),'application/json')};files.update({n:(n,data,typ) for n,(data,typ) in parts.items()})
+files={'metadata':(None,json.dumps(metadata),'application/json')};files.update({n:(n,data,'application/javascript+module' if n==main or n.endswith('.mjs') else typ) for n,(data,typ) in parts.items()})
 assert active()==EXPECTED_VERSION
 candidate=api('/versions','POST',files=files).json()['result']['id'];assert active()==EXPECTED_VERSION
 print('CANDIDATE_VERSION',candidate,flush=True)
