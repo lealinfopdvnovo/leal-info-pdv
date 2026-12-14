@@ -35,9 +35,13 @@ jobs:
           for code in ('006','007'):
               print('CLIENTE',code)
               cl=doc('clients/'+code)
-              print('clients/007 existe:', cl is not None)
+              print('Registro existe:', cl is not None)
               if not cl: continue
-              print('campos clients/007:', sorted(cl.keys()))
+              print('Campos:', sorted(cl.keys()))
+              print('Plano do cadastro:', repr(cl.get('plan')), '| tipo:', type(cl.get('plan')).__name__)
+              query={'structuredQuery':{'from':[{'collectionId':'clients'}],'where':{'fieldFilter':{'field':{'fieldPath':'email'},'op':'EQUAL','value':{'stringValue':cl.get('email','').strip().lower()}}},'limit':3}}
+              qr=s.post(base.rstrip('/')+':runQuery',json=query,timeout=25)
+              print('Consulta email status:',qr.status_code,'| documentos:',sum('document' in row for row in qr.json()) if qr.ok else 'indisponivel')
               pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
               ak=doc('activationKeys/'+pid) if pid else None
               import hashlib
@@ -52,7 +56,7 @@ jobs:
                   print('campos activationKeys:', sorted(ak.keys()), '| enabled==True:', ak.get('enabled') is True)
                   try:
                       e=json.loads(ak['signedLicense']); t=json.loads(base64.b64decode(e['Payload']))
-                      print('ClientCode=007:', t.get('ClientCode')==code)
+                      print('ClientCode corresponde:', t.get('ClientCode')==code)
                       print('ServerSerial==EMAIL1-+pid:', t.get('ServerSerial')=='EMAIL1-'+pid)
                       print('ActivationBinding:', t.get('ActivationBinding'), '| DistributionProfile:', t.get('DistributionProfile'))
                       print('Active:', t.get('Active'), '| Plan:', t.get('Plan'), '| ExpiresUtc set:', t.get('ExpiresUtc') is not None)
@@ -66,3 +70,16 @@ jobs:
                       print('email==LicensedEmail:', cl.get('email')==t.get('LicensedEmail'), '| LicensedEmail minúsculo:', t.get('LicensedEmail')==str(t.get('LicensedEmail')).lower())
                   except Exception as x: print('signedLicense ilegível:', type(x).__name__)
           PY
+      - name: Extrair DLL do instalador entregue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq innoextract
+          gh api repos/lealinfopdvnovo/leal-info-pdv/actions/artifacts/16701569884/zip > setup.zip
+          echo 'ab6c631217745ffbbe16535af64e055f77f2222b527235675bf6127a00918f2c  setup.zip' | sha256sum -c -
+          mkdir extracted
+          unzip -q setup.zip -d extracted
+          innoextract -q -d installer extracted/Setup_LEAL_INFO_PDV_PLUS_UNIVERSAL_QA.exe
+          find installer -name 'LealInfoMobile.dll' -exec sha256sum {} +
