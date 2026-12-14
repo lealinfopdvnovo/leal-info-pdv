@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Preparar PET 007 v1.8 do artefato 16472679951')
     runs-on: ubuntu-latest
     environment: pet-prod
     env:
