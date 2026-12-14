@@ -1,0 +1,30 @@
+{
+  "reference_files": 508,
+  "uploaded_files": 508,
+  "only_reference": [],
+  "only_uploaded": [],
+  "changed": [
+    {
+      "path": "LealInfoPDV.dll",
+      "reference": {
+        "sha256": "d18f0518a87fee4b24b8ef61f894823c4721c1c0d84060a1ec8e00160dd8ebdb",
+        "size": 9889792
+      },
+      "uploaded": {
+        "sha256": "844cc9e7be78cd933ec529287bff0dfbf9dc7005501931a7eb502addfdb7e1d8",
+        "size": 9889792
+      }
+    },
+    {
+      "path": "LealInfoPDV.pdb",
+      "reference": {
+        "sha256": "ab79a76fe35fc10dcea7f1eccc09a6bb12bf8b38f3ae804c8308cb4b85cf3e1c",
+        "size": 433300
+      },
+      "uploaded": {
+        "sha256": "8ec6dc566510d9843a4f4dc148d853aab3dff862d71cbe96f36f8506f772dce0",
+        "size": 433204
+      }
+    }
+  ]
+}

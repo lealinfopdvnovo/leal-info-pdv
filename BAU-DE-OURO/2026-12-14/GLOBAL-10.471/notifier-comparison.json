@@ -1,0 +1,37 @@
+{
+  "changed_bytes": 4,
+  "timestamp_reference": 1796944935,
+  "timestamp_uploaded": 1796935863,
+  "sections": [
+    {
+      "name": ".text",
+      "equal": true
+    },
+    {
+      "name": ".rdata",
+      "equal": false
+    },
+    {
+      "name": ".data",
+      "equal": true
+    },
+    {
+      "name": ".pdata",
+      "equal": true
+    },
+    {
+      "name": ".fptable",
+      "equal": true
+    },
+    {
+      "name": ".reloc",
+      "equal": true
+    }
+  ],
+  "changed_offsets": [
+    256,
+    257,
+    312580,
+    312581
+  ]
+}
