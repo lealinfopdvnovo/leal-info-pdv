@@ -55,6 +55,7 @@ jobs:
               petbase='https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/clients/'+code+'/pet/'
               response=requests.post(petbase+'session/email',json=credentials,timeout=30)
               print('PET session HTTP',response.status_code)
+              assert response.status_code==200, 'Sessao PET recusada'
               if response.status_code==200:
                   value=response.json()
                   token=value.get('token',value.get('Token'))
@@ -62,7 +63,25 @@ jobs:
                   print('PET offer HTTP',offer.status_code)
                   if offer.ok:
                       value=offer.json()
-                      print('PET offer target',value.get('TargetClientCode'),'version',value.get('Version'))
+                      assert value and value.get('TargetClientCode')==code
+                      manifest=value['SignedManifest']['manifest']
+                      assert manifest['petVersion']=='2.1'
+                      print('PASS oferta 009 PET',manifest['petVersion'])
+                      download=requests.post(petbase+'download',json={'installedVersion':'0.0','core':'10.470','api':1,'version':'2.1'},headers={'Authorization':'Bearer '+code+'.'+token},timeout=90)
+                      assert download.status_code==200, 'Download PET recusado'
+                      import hashlib
+                      assert hashlib.sha256(download.content).hexdigest()==manifest['sha256']
+                      print('PASS download real e SHA256 do pacote assinado')
+                  else: raise RuntimeError('Oferta recusada')
+              for retired in ('004','006','008'):
+                  state=doc('clients/'+retired)
+                  assert state and state.get('active') is False and state.get('retirementStatus')=='aposentado'
+                  denied=requests.post(petbase.replace('/009/','/'+retired+'/')+'session/email',json=credentials,timeout=30)
+                  assert denied.status_code==403
+                  print('PASS aposentado bloqueado',retired)
+              crossed=requests.post(petbase.replace('/009/','/007/')+'session/email',json=credentials,timeout=30)
+              assert crossed.status_code==403
+              print('PASS recusa cruzada 009 para 007')
               pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
               ak=doc('activationKeys/'+pid) if pid else None
               import hashlib
