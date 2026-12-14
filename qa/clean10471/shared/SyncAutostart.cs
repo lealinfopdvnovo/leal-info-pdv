@@ -18,7 +18,7 @@ internal static class SyncAutostart
         bool installing=false,installed=false;
         async void Ensure()
         {
-            if(installed||installing||owner.IsDisposed||!MobileSession.HasAuthorizedPairing())return;
+            if(installed||installing||owner.IsDisposed)return;
             installing=true;
             try {
                 string root=AppContext.BaseDirectory;
