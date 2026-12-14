@@ -1,0 +1,61 @@
+name: Publish compatible PET 1.20 exclusively for 009
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['qa/pet120-release/**', '.github/workflows/pet009_120.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pet-prod-homologation-009
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    env:
+      PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          repository: lealinfopdvnovo/leal-info-apps-clientes
+          run-id: 49311564176
+          name: PET-1.20-common
+          github-token: ${{ github.token }}
+          path: built
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: python -m pip install --quiet google-auth requests
+      - name: Pin tested package and evidence
+        run: |
+          mkdir private
+          cp built/pet-009-1.20.zip private/pet-009.zip
+          echo '3fa79bd0dc5405e7327122b204a542c412ce87bf80da7dac6a90cd53319932b2  private/pet-009.zip' | sha256sum -c -
+          python -c "import json; r=json.load(open('built/evidence/results.json')); assert r['version']=='1.20' and r['realLoader'] and r['sameDll'] and r['globalUnchanged'] and r['apkUnchanged']"
+      - name: Archive old catalog and validate active 009
+        run: python qa/pet120-release/publish.py prepare
+      - name: Sign 009 package using unchanged production key
+        env:
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: node qa/pet120-release/sign.mjs private/pet-009.zip private/meta.json private/signed.json
+      - name: Publish private asset
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="pet-homol-009-v1.20-$GITHUB_RUN_ID"
+          gh api "repos/$PET_REPO" --jq .private | grep -qx true
+          gh release create "$tag" --repo "$PET_REPO" --prerelease --latest=false --title "PET 009 1.20 - original GLOBAL compatible" private/pet-009.zip
+          gh release view "$tag" --repo "$PET_REPO" --json assets > private/assets.json
+      - name: Update only 009 catalog with revision precondition
+        run: python qa/pet120-release/publish.py commit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pet009-120-catalog-rollback, path: rollback/}
+      - name: Clean temporary credentials
+        if: always()
+        run: rm -rf private
