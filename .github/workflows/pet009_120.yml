@@ -18,13 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - uses: actions/download-artifact@v4
-        with:
-          repository: lealinfopdvnovo/leal-info-apps-clientes
-          run-id: 49311564176
-          name: PET-1.20-common
-          github-token: ${{ github.token }}
-          path: built
+      - name: Retrieve exact tested private package
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          mkdir -p built/evidence
+          gh api "repos/$PET_REPO/git/blobs/86a6f5612b68e37680ffc244a8bad598b2c69f12" --jq .content | base64 -d > built/pet-009-1.20.zip
+          cp qa/pet120-release/test-results.json built/evidence/results.json
       - uses: google-github-actions/auth@v2
         with:
           project_id: novo-91da7436

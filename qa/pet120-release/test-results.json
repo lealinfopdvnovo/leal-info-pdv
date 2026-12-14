@@ -1,0 +1,19 @@
+{
+  "version": "1.20",
+  "originalProofRun": 49310599059,
+  "globalUnchanged": true,
+  "physicalTests": "PENDING",
+  "pairingFormats": [
+    "v1",
+    "v2"
+  ],
+  "realLoader": true,
+  "apkUnchanged": true,
+  "licensedInstallerOn009": "PENDING",
+  "codes": [
+    "009",
+    "010",
+    "007"
+  ],
+  "sameDll": true
+}
