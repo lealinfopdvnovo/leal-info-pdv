@@ -38,10 +38,11 @@ jobs:
           New-Item $target -ItemType Directory | Out-Null
           Add-Type -TypeDefinition 'using System.Reflection; [assembly:AssemblyFileVersion("10.470.0.0")] public class Fixture { public static void Main(){} }' -OutputAssembly "$target/LealInfoPDV.exe" -OutputType ConsoleApplication
           Set-Content "$target/banco-preservar.db" 'canary'
+          Write-Host ([Diagnostics.FileVersionInfo]::GetVersionInfo("$target/LealInfoPDV.exe").FileVersion)
           $before=(Get-FileHash "$target/banco-preservar.db").Hash
           $exe=(Resolve-Path qa/global-unificada/pet009-bootstrap/out/Reparo_PET_009_2.1.exe).Path
           $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -PassThru -Wait
-          if($p.ExitCode -ne 0){throw "Instalacao falhou $($p.ExitCode)"}
+          if($p.ExitCode -ne 0){Get-ChildItem $env:TEMP -Filter "Setup Log*.txt" | ForEach-Object {Get-Content $_.FullName -Tail 60}; throw "Instalacao falhou $($p.ExitCode)"}
           if(!(Test-Path "$target/Extensions/PET/manifest.json")){throw 'Manifesto ausente'}
           if((Get-FileHash "$target/Extensions/PET/Pet.dll").Hash.ToLower() -ne '337abdb68dfacd0dcf46bcf3f89439e2c4f77bb30a7870f6d94c1e800d995f23'){throw 'DLL mudou'}
           $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -PassThru -Wait
