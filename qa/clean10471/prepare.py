@@ -1,0 +1,57 @@
+"""Isolated universal desktop candidate. Run after the pinned d18 composition."""
+from pathlib import Path
+import shutil,xml.etree.ElementTree as ET
+HERE=Path(__file__).resolve().parent
+ROOT=Path('candidate')
+def patch(path,old,new):
+ p=ROOT/path;s=p.read_text(encoding='utf-8-sig')
+ if s.count(old)!=1:raise ValueError('Baseline mismatch '+path+': '+old[:100])
+ p.write_text(s.replace(old,new,1),encoding='utf-8')
+
+# New candidate installation and data folder; old installations are not modified.
+p=ROOT/'Database.cs';s=p.read_text(encoding='utf-8-sig')
+if '"LealInfoPDV"' not in s:raise ValueError('Original AppFolder not found')
+s=s.replace('"LealInfoPDV"','"LealInfoPDV-10471-Teste"')
+p.write_text(s,encoding='utf-8')
+patch('Program.cs','            if(!argv.Contains("--update-transaction") && !argv.Contains("--manutencao")) PetFirstProvisioning.EnsurePresent();','            // Clean common candidate: no PET provisioning.')
+patch('Program.cs','            PetRuntime.Initialize(Licensing.InstallationLicense.Current?.ClientCode ?? "");','            // Synchronization belongs to the common desktop; no customer PET is loaded.')
+patch('Program.cs','            PetFirstProvisioning.ReportReady();','            // No first-PET journal in this common candidate.')
+patch('MainForm.cs','        licenseTimer.Start();','        licenseTimer.Start();\n        Shown += (_, _) => new global::LealInfoPDV.Pets.Shared.SyncExtension().Customize(this);')
+patch('UpdateNotifierHost.cs','PetUpdatesEnabled=1','PetUpdatesEnabled=0')
+# The existing authorization algorithm is unchanged; only retired codes are excluded.
+patch('Licensing/InstallationLicense.cs','terms.Active && terms.ClientCode.Length > 0 && terms.Revision > 0',
+ 'terms.Active && terms.ClientCode.Length > 0 && terms.Revision > 0 && terms.ClientCode is not ("004" or "006" or "008")')
+patch('Network/NetworkLicense.cs','        return terms;',
+ '        if (terms.ClientCode is "004" or "006" or "008") throw new InvalidDataException("Licença aposentada.");\n        return terms;')
+patch('IndependentUpdater.cs','new(new Dictionary<string, bool> { ["004"] = false });',
+ 'new(new Dictionary<string, bool> { ["004"] = false, ["006"] = false, ["008"] = false });')
+patch('UpdateManager.cs','CurrentVersion="10.470"','CurrentVersion="10.471"')
+
+# Append an internal visual-only enable switch; action still checks the signed license.
+p=ROOT/'PetToolbar.cs';s=p.read_text();s+='''
+namespacePLACEHOLDER
+'''.replace('namespacePLACEHOLDER','''public sealed partial class MainForm
+{
+    internal void SetCommonSyncEnabled(string id, bool enabled)
+    {
+        if (petToolbarItems.TryGetValue(id, out var item)) item.Card.Enabled = enabled;
+    }
+}
+''');p.write_text(s,encoding='utf-8')
+
+out=ROOT/'CommonMobile';out.mkdir(exist_ok=True)
+for p in (HERE/'shared').glob('*.cs'):
+ if p.name in ('SyncTray.cs','BackgroundPolicy.cs'):continue
+ shutil.copyfile(p,out/p.name)
+shutil.copytree(HERE/'shared/vendor',out/'vendor',dirs_exist_ok=True)
+shutil.copyfile(HERE/'shared/background/host.zip',out/'host.zip')
+shutil.copyfile(HERE/'31.apk',out/'31.apk')
+project=ROOT/'LealInfoPDV.csproj';tree=ET.parse(project)
+for name,value in [('Version','10.471.0'),('AssemblyVersion','10.471.0.0'),('FileVersion','10.471.0.0')]:
+ elements=list(tree.iter(name));assert len(elements)==1;elements[0].text=value
+items=ET.SubElement(tree.getroot(),'ItemGroup')
+for file,logical in [('host.zip','LealInfoPDV.SyncHost.zip'),('31.apk','LealInfoPDV.MobileUpdate.apk')]:
+ ET.SubElement(items,'EmbeddedResource',Include='CommonMobile/'+file,LogicalName=logical)
+ET.SubElement(items,'AssemblyMetadata',Include='MobileApkSha256',Value='d783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c')
+tree.write(project,encoding='utf-8',xml_declaration=True)
+print('Clean common candidate prepared; original license contract and APK preserved.')

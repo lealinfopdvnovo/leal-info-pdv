@@ -1,0 +1,126 @@
+name: PDV 10.471 limpo - candidato sem publicacao
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/clean10471/**', '.github/workflows/clean10471.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48671381782
+          name: global-10.470-installer
+          github-token: ${{ github.token }}
+          path: original
+      - name: Compose original and independent background host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=(Get-ChildItem original -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          if((Get-FileHash $setup).Hash -ine 'c599a9a9b61728356a21312c8935f1852aea3c23f62c8a9c2a3c3deb19f131d1'){throw 'Original installer mismatch'}
+          $reference=Join-Path $env:RUNNER_TEMP 'original-10470'
+          $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$reference+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Reference extraction failed'}
+          $core=Join-Path $reference 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine 'd18f0518a87fee4b24b8ef61f894823c4721c1c0d84060a1ec8e00160dd8ebdb'){throw 'Wrong reference DLL'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $shared='integration/qa/clean10471/shared'
+          dotnet publish "$shared/background/SyncHost.csproj" -c Release -r win-x64 --self-contained true -o host "-p:PetCoreDll=$core"
+          if($LASTEXITCODE){throw 'Background host build failed'}
+          $parts=@('LealInfoSync.exe','LealInfoSync.dll','LealInfoSync.deps.json','LealInfoSync.runtimeconfig.json') | ForEach-Object {Join-Path host $_}
+          Compress-Archive $parts "$shared/background/host.zip"
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/clean10471/prepare.py
+          if($LASTEXITCODE){throw 'Clean integration failed'}
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
+          if($LASTEXITCODE){throw 'Original notifier build failed'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Common desktop build failed'}
+      - name: Verify license gates and create clean installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.0'){throw 'Version mismatch'}
+          $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.license','.protected','.leallicenca','.lealrede')}
+          if($forbidden){throw 'Customer data in installer'}
+          if(Test-Path candidate/publish_setup/Extensions/PET/Pet.dll){throw 'Candidate must not bundle a PET'}
+          dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
+          if($LASTEXITCODE){throw 'Candidate contract tests failed'}
+          $iss='candidate/INSTALADOR_LEAL_INFO_PDV_V10_130.iss'
+          $s=Get-Content $iss -Raw -Encoding UTF8
+          $s=[regex]::Replace($s,'#define MyAppVersion[^\r\n]*','#define MyAppVersion "10.471"')
+          $s=[regex]::Replace($s,'OutputBaseFilename=[^\r\n]*','OutputBaseFilename=Instalar_LEAL_INFO_PDV_10_471_TESTE')
+          $s=[regex]::Replace($s,'(?m)^AppId=[^\r\n]*','AppId={{B3A457A9-AC6F-4B36-91F8-6D582B7DC471}')
+          $s=[regex]::Replace($s,'(?m)^DefaultDirName=[^\r\n]*','DefaultDirName={autopf}\LEAL INFO PDV 10.471 TESTE')
+          $s=[regex]::Replace($s,'(?m)^DefaultGroupName=[^\r\n]*','DefaultGroupName=LEAL INFO PDV 10.471 TESTE')
+          $s=$s.Replace('{commondesktop}\{#MyAppName}','{commondesktop}\LEAL INFO PDV 10.471 TESTE')
+          $s=$s.Replace('{autodesktop}\{#MyAppName}','{autodesktop}\LEAL INFO PDV 10.471 TESTE')
+          Set-Content $iss $s -Encoding UTF8
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE){throw 'Inno Setup unavailable'}
+          Push-Location candidate
+          try { & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' 'INSTALADOR_LEAL_INFO_PDV_V10_130.iss'; if($LASTEXITCODE){throw 'Installer build failed'} } finally {Pop-Location}
+          New-Item delivery -ItemType Directory -Force | Out-Null
+          Copy-Item candidate/SETUP_PRONTO/Instalar_LEAL_INFO_PDV_10_471_TESTE.exe delivery/
+          Get-FileHash delivery/*.exe | Format-List | Out-File delivery/SHA256.txt
+          $setup=(Resolve-Path delivery/Instalar_LEAL_INFO_PDV_10_471_TESTE.exe).Path
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Candidate installation failed'}
+          if((Get-FileHash (Join-Path $target 'LealInfoPDV.dll')).Hash -ne (Get-FileHash $dll).Hash){throw 'Installed DLL mismatch'}
+          if(Test-Path (Join-Path $target 'Extensions/PET/Pet.dll')){throw 'Unexpected installed PET'}
+          'PASS setup limpo instalado, hash conferido; testes físicos 009 PENDENTES' | Set-Content delivery/RESULTADO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: global-10471-clean-candidate
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: clean-10471-failure-source
+          path: |
+            candidate/*.cs
+            candidate/*.csproj
+            candidate/INSTALADOR*.iss
+            candidate/Network/NetworkLicense.cs
+          retention-days: 3

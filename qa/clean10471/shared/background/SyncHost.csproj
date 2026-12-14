@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+  <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+  <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  <AssemblyName>LealInfoSync</AssemblyName><DefineConstants>$(DefineConstants);SYNC_BACKGROUND</DefineConstants>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+</PropertyGroup>
+<ItemGroup>
+  <Compile Include="Program.cs"/><Compile Include="../MobileConfiguration.cs"/><Compile Include="../MobileSession.cs"/>
+  <Compile Include="../PairingStore.cs"/><Compile Include="../RelayHost.cs"/>
+  <Compile Include="../FinancePeriod.cs"/><Compile Include="../SyncProcessLease.cs"/>
+  <Compile Include="../BackgroundPolicy.cs"/>
+  <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.12"/>
+  <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
+  <Reference Include="LealInfoPDV"><HintPath>$(PetCoreDll)</HintPath><Private>false</Private></Reference>
+</ItemGroup>
+</Project>
+
