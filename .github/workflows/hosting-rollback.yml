@@ -1,0 +1,19 @@
+name: Restore historical license panel only
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/hosting-rollback/**', '.github/workflows/hosting-rollback.yml']
+permissions: {contents: read}
+concurrency: {group: leal-license-stage1-publication, cancel-in-progress: false}
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/hosting-rollback/rollback.py
