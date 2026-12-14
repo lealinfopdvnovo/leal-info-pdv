@@ -80,3 +80,11 @@ Continuidade do transbordo Loja, planejamento Apps Clientes e homologação iFoo
 - [Consolidação por projeto, evidências e pendências](./2026-12-07_a_2026-12-13/2026-12-07/CONSOLIDACAO-PROJETOS.md)
 
 Inclui universal R3, Hotmart/Cloudflare com emissão ainda bloqueada, Agenda da Fabiana e continuidade dos demais projetos. Publicação técnica não equivale à liberação comercial.
+
+## Organização de 14/12/2026
+
+- [Semana 14 a 20/12/2026](./2026-12-14_a_2026-12-20/README.md)
+- [Consolidação dos projetos](./2026-12-14_a_2026-12-20/CONSOLIDACAO-PROJETOS.md)
+- [Complemento de 07 a 13/12/2026](./2026-12-14_a_2026-12-20/CONTINUIDADE-07-A-13-DEZEMBRO.md)
+
+Inclui a correção de acesso PET por licença, o teste de download do 009, o reparo do manifesto em fixture Windows e o estado da homologação móvel.
