@@ -39,3 +39,5 @@ class Program {
  Console.WriteLine("Physical UI activation, pairing and 4G queries PENDING. No license/catalog/feed/deployment modified.");
  }
 }
+
+// Re-run unchanged shipped installer after host identity fix 8a333f07-8598-494f-a387-dfbd3156c246.
