@@ -1,0 +1,58 @@
+name: PET - autorização automática por licença
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_license_access.yml']
+permissions:
+  contents: read
+concurrency:
+  group: leal-pdv-pet-prod-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Testar autorização e compilar só canal PET
+        run: |
+          set -euo pipefail
+          folder=qa/global-unificada/worker
+          mkdir -p "$folder/reuse" deploy-access
+          cp reference/qa/hotmart-phase2b/{firebase-token,github-assets,qa-diagnostics}.mjs "$folder/reuse/"
+          cp reference/qa/hotmart-automation/cloudflare/firestore-rest.mjs "$folder/reuse/"
+          cp reference/qa/hotmart-automation/original-seller-public.pem "$folder/reuse/"
+          node "$folder/legacy-sessions.test.mjs"
+          node "$folder/access.test.mjs"
+          npx --yes esbuild@0.25.12 "$folder/entry.mjs" --bundle --platform=node --format=esm --loader:.pem=text --outfile=deploy-access/entry.js
+          python3 - <<'PY'
+          import json
+          json.dump(dict(name='leal-pdv-pet-prod',main='entry.js',compatibility_date='2026-01-15',compatibility_flags=['nodejs_compat'],workers_dev=True,keep_vars=True,observability={'enabled':True,'logs':{'enabled':True,'invocation_logs':True}}),open('deploy-access/wrangler.json','w'))
+          PY
+      - name: Preservar versão de rollback e implantar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/leal-pdv-pet-prod/deployments'
+          r=json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})))
+          assert r['success']
+          json.dump(r['result'],open('deploy-access/before-deployments.json','w'))
+          print('Versões anteriores preservadas para rollback.')
+          PY
+          npx --yes wrangler@4.50.0 deploy --no-bundle --config deploy-access/wrangler.json
+          sha256sum deploy-access/entry.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pet-license-access-rollback
+          path: deploy-access/
+          if-no-files-found: error

@@ -124,6 +124,8 @@ function createWorker(db, env) {
     approvedDevice: (code, fp) => get(devicePath(code, fp)),
     verifyLicense: async raw => {
       const t = await readLicense(raw, Date.now());
+      const customer = t ? await get('clients/' + t.ClientCode) : null;
+      if (!customer || customer.active !== true || customer.retirementStatus === 'aposentado' || customer.lastRevision !== t.Revision) return null;
       return t && { code:t.ClientCode, active:t.Active, serial:t.ServerSerial, activationBinding:t.ActivationBinding,
         revision:t.Revision, expiresAt:t.ExpiresUtc ? Date.parse(t.ExpiresUtc) : null };
     },
@@ -143,8 +145,8 @@ function createWorker(db, env) {
     const t = activation?.enabled === true ? await readLicense(activation.signedLicense,Date.now()) : null;
     const checks = { activation:!!activation, enabled:activation?.enabled === true, license:!!t,
       code:t?.ClientCode === code, serial:t?.ServerSerial === 'EMAIL1-' + id,
-      binding:t?.ActivationBinding === 'email-serial-v1', profile:t?.DistributionProfile === 'universal-v1',
-      customer:!!customer, active:customer?.active === true, published:customer?.publishedActivationId === id,
+      binding:t?.ActivationBinding === 'email-serial-v1',
+      customer:!!customer, active:customer?.active === true, notRetired:customer?.retirementStatus !== 'aposentado', plan:customer?.plan === t?.Plan, published:customer?.publishedActivationId === id,
       revision:customer?.lastRevision === t?.Revision, email:customer?.email === t?.LicensedEmail };
     const failed = Object.keys(checks).filter(k => !checks[k]);
     if (failed.length) { console.log('pet_email_license_rejected', code, failed.join(',')); return null; }
@@ -195,8 +197,6 @@ function createWorker(db, env) {
     const match = /^\/clients\/([0-9]{3,9})\/pet\/(version\.json|download|report|session\/email|session\/challenge|session\/complete)$/.exec(url.pathname);
     if (!match) return fail(404);
     const [,code,action] = match;
-    if (env.PET_PROD_MODE === 'homologation' && !env.PET_PROD_HOMOLOGATION_CLIENTS?.split(',').includes(code))
-      return fail(404);
     if (request.method !== (action === 'version.json' ? 'GET' : 'POST')) return fail(405);
     if (action === 'session/email') return emailSession(code,await readBody(request));
     if (action.startsWith('session/')) return handleLegacySession(request,legacy);
