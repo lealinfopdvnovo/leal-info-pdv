@@ -115,3 +115,17 @@ jobs:
             candidate/INSTALADOR*.iss
             candidate/Network/NetworkLicense.cs
           retention-days: 3
+  relay-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests cryptography
+      - run: python qa/clean10471/relay-check.py

@@ -26,6 +26,10 @@ Source: "publish_setup\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{group}\LEAL INFO PDV 10.471 TESTE"; Filename: "{app}\LealInfoPDV.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\LEAL INFO PDV 10.471 TESTE"; Filename: "{app}\LealInfoPDV.exe"; WorkingDir: "{app}"
+[Run]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LEAL INFO 10.471 TESTE APK"" dir=in action=allow protocol=TCP localport=47826 remoteip=localsubnet profile=private"; Flags: runhidden
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LEAL INFO 10.471 TESTE APK"""; Flags: runhidden
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var Names: TArrayOfString; I: Integer;
