@@ -1,0 +1,24 @@
+name: Seller-confirmed downgrade preserving activation
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/downgrade-panel/**','.github/workflows/downgrade-panel.yml']
+permissions: {contents: read}
+concurrency: {group: leal-license-stage1-publication, cancel-in-progress: false}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --check qa/downgrade-panel/public/app.js
+      - run: node qa/downgrade-panel/test.mjs
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/downgrade-panel/publish.py
+        env: {PROJECT_ID: novo-91da7436}
