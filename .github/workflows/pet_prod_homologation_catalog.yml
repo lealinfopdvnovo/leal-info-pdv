@@ -16,12 +16,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   catalog:
-    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publicar PET 007 v1.8 assinado no catálogo de homologação')
     runs-on: ubuntu-latest
     environment: pet-prod
     env:
       PET_REPO: lealinfopdvnovo/leal-info-pdv-pets
-      DRAFT_TAG: ${{ inputs.draft_tag }}
+      DRAFT_TAG: ${{ inputs.draft_tag || 'pet-homol-draft-49186358088' }}
       CODE: '007'
     steps:
       - uses: google-github-actions/auth@v2
