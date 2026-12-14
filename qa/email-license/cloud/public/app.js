@@ -443,7 +443,7 @@ $("issue-license").addEventListener("click", async () => {
     });
     const terms = {
       ServerSerial: activationId ? "EMAIL1-" + activationId : data.serial,
-      ...(activationId ? { ActivationBinding: bindingMode, LicensedEmail: data.email } : {}),
+      ...(activationId ? { ActivationBinding: bindingMode, LicensedEmail: data.email, DistributionProfile: "universal-v1" } : {}),
       ComputerLimit: 2 + data.additionalTerminals,
       BillingMode: data.billingMode,
       ExpiresUtc: data.billingMode === "mensal" ? utcExpiry(data.expiresLocalDate) : null,

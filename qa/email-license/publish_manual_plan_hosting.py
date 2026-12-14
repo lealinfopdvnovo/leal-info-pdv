@@ -11,7 +11,7 @@ from google.auth.transport.requests import AuthorizedSession
 import requests
 
 PROJECT = "novo-91da7436"
-BASELINE = "4136cb3106670b59f9b44224c4a25b6b0f2f377d"
+BASELINE = "5d549cdb01a7888199ee3eec70f22e9c3adaa34e"
 API = "https://firebasehosting.googleapis.com/v1beta1/"
 RULES = f"https://firebaserules.googleapis.com/v1/projects/{PROJECT}/releases/cloud.firestore"
 SITE = f"https://{PROJECT}.web.app"
@@ -60,12 +60,12 @@ old = latest()
 configuration = api("GET", API + old).get("config", {})
 rules_before = api("GET", RULES)["rulesetName"]
 mapping = files_for(old)
-for name in ("index.html", "app.js"):
+for name in FILENAMES:
     expected = subprocess.check_output(["git", "show", f"{BASELINE}:{PUBLIC.as_posix()}/{name}"])
     live = fetch_public("/licencas/" + name, {"review": os.environ["GITHUB_SHA"]})
     if live != expected:
         raise RuntimeError("O painel publicado divergiu da base revisada: " + name)
-assert "/licencas/email-serial-plan-change.mjs" not in mapping, "O módulo de destino já existe no Hosting."
+assert "/licencas/email-serial-plan-change.mjs" in mapping
 
 changed = {"/licencas/" + name: (PUBLIC / name).read_bytes() for name in FILENAMES}
 compressed = {}
@@ -74,7 +74,7 @@ for path, raw in changed.items():
     digest = hashlib.sha256(artifact).hexdigest()
     compressed[digest] = artifact
     mapping[path] = digest
-assert b'app.js?v=email-serial-plan-v2' in changed["/licencas/index.html"]
+assert b'app.js?v=pet-profile-v1' in changed["/licencas/index.html"]
 assert b'Salve o cadastro e atualize a lista antes de gerar a licen' in changed["/licencas/app.js"]
 
 candidate = api("POST", API + f"sites/{PROJECT}/versions", body={"config": configuration})["name"]
@@ -92,14 +92,14 @@ assert latest() == old, "Hosting alterado durante a preparação."
 
 published = False
 try:
-    release(candidate, "Painel de licenças: mudança manual de plano E-mail + serial")
+    release(candidate, "Perfil PET automático na emissão e-mail + serial")
     published = True
     for attempt in range(10):
         try:
             landing = fetch_public("/licencas", {"verify": os.environ["GITHUB_SHA"], "attempt": attempt})
-            app = fetch_public("/licencas/app.js", {"v":"email-serial-plan-v2"})
+            app = fetch_public("/licencas/app.js", {"v":"pet-profile-v1"})
             module = fetch_public("/licencas/email-serial-plan-change.mjs")
-            if (b"app.js?v=email-serial-plan-v2" in landing and app == changed["/licencas/app.js"]
+            if (b"app.js?v=pet-profile-v1" in landing and app == changed["/licencas/app.js"]
                     and module == changed["/licencas/email-serial-plan-change.mjs"]):
                 break
         except requests.RequestException:
@@ -111,7 +111,7 @@ try:
     assert api("GET", RULES)["rulesetName"] == rules_before, "O ruleset mudou durante a verificação."
     print(f"Hosting ativo: {candidate}")
     print(f"Ruleset preservado: {rules_before}")
-    print("PASS https://novo-91da7436.web.app/licencas/app.js?v=email-serial-plan-v2 confere byte a byte.")
+    print("PASS https://novo-91da7436.web.app/licencas/app.js?v=pet-profile-v1 confere byte a byte.")
 except Exception:
     if published and latest() == candidate:
         release(old, "Rollback da publicação exclusiva do painel de licenças")

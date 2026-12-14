@@ -57,7 +57,7 @@ export async function changeEmailSerialPlan({
       throw new Error('Licença atual incompatível com a mudança de plano.');
 
     const revision = Math.max(now(), client.lastRevision + 1);
-    const nextTerms = { ...terms, Plan: plan, Revision: revision };
+    const nextTerms = { ...terms, Plan: plan, Revision: revision, DistributionProfile: 'universal-v1' };
     const bytes = new TextEncoder().encode(JSON.stringify(nextTerms));
     const signedLicense = JSON.stringify({ Payload: toBase64(bytes), Signature: toBase64(await sign(bytes)) });
     tx.set(path + '/licenses/' + revision, {
