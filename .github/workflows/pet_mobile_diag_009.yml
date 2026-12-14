@@ -1,0 +1,78 @@
+name: Mobile universal - diagnóstico 009 somente leitura
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet_mobile_diag_009.yml']
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Conferir campos que o Worker exige (sem expor valores)
+        run: |
+          pip install --quiet google-auth requests cryptography
+          python3 - <<'PY'
+          import base64, json, google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          c,_=google.auth.default(scopes=['https://www.googleapis.com/auth/datastore']); s=AuthorizedSession(c)
+          base='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/'
+          def val(v):
+              k=next(iter(v)); x=v[k]
+              if k=='integerValue': return int(x)
+              if k=='mapValue': return {a:val(b) for a,b in x.get('fields',{}).items()}
+              if k=='nullValue': return None
+              return x
+          def doc(p):
+              r=s.get(base+p,timeout=20)
+              return None if r.status_code==404 else {a:val(b) for a,b in r.json().get('fields',{}).items()}
+          for code in ('009',):
+              print('CLIENTE',code)
+              cl=doc('clients/'+code)
+              print('Registro existe:', cl is not None)
+              if not cl: continue
+              print('Campos:', sorted(cl.keys()))
+              print('Plano do cadastro:', repr(cl.get('plan')), '| tipo:', type(cl.get('plan')).__name__)
+              query={'structuredQuery':{'from':[{'collectionId':'clients'}],'where':{'fieldFilter':{'field':{'fieldPath':'email'},'op':'EQUAL','value':{'stringValue':cl.get('email','').strip().lower()}}},'limit':3}}
+              qr=s.post(base.rstrip('/')+':runQuery',json=query,timeout=25)
+              print('Consulta email status:',qr.status_code,'| documentos:',sum('document' in row for row in qr.json()) if qr.ok else 'indisponivel')
+              if qr.ok:
+                  for row in qr.json():
+                      item=row.get('document')
+                      if not item: continue
+                      fields={a:val(b) for a,b in item.get('fields',{}).items()}
+                      print('Correspondencia',item['name'].split('/')[-1], '| active', fields.get('active'), '| plan',repr(fields.get('plan')), '| binding',fields.get('activationBinding'), '| activationId hex64',bool(__import__('re').fullmatch('[a-f0-9]{64}',str(fields.get('publishedActivationId','')))))
+              pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
+              ak=doc('activationKeys/'+pid) if pid else None
+              import hashlib
+              for f in ('activationSerial','serial'):
+                  v=cl.get(f)
+                  if isinstance(v,str):
+                      h=hashlib.sha256(('LEAL-EMAIL-SERIAL-V1\n'+cl.get('email','').strip().lower()+'\n'+v.strip().upper()).encode()).hexdigest()
+                      import re
+                      print(f'hash(email,{f})==publishedActivationId:', h==pid, '| formato LEAL-:', bool(re.fullmatch(r'LEAL-(?:[0-9A-F]{8}-){3}[0-9A-F]{8}', v.strip().upper())), '| tamanho', len(v))
+              print('activationKeys/<pid> existe:', ak is not None)
+              if ak:
+                  print('campos activationKeys:', sorted(ak.keys()), '| enabled==True:', ak.get('enabled') is True)
+                  try:
+                      e=json.loads(ak['signedLicense']); t=json.loads(base64.b64decode(e['Payload']))
+                      print('ClientCode corresponde:', t.get('ClientCode')==code)
+                      print('ServerSerial==EMAIL1-+pid:', t.get('ServerSerial')=='EMAIL1-'+pid)
+                      print('ActivationBinding:', t.get('ActivationBinding'), '| DistributionProfile:', t.get('DistributionProfile'))
+                      print('Active:', t.get('Active'), '| Plan:', t.get('Plan'), '| ExpiresUtc set:', t.get('ExpiresUtc') is not None)
+                      print('lastRevision==Revision:', cl.get('lastRevision')==t.get('Revision'), '| tipos:', type(cl.get('lastRevision')).__name__, type(t.get('Revision')).__name__)
+                      from cryptography.hazmat.primitives import hashes, serialization
+                      from cryptography.hazmat.primitives.asymmetric import padding
+                      pub=serialization.load_pem_public_key(open('reference/qa/hotmart-automation/original-seller-public.pem','rb').read())
+                      try:
+                          pub.verify(base64.b64decode(e['Signature']), base64.b64decode(e['Payload']), padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256()); print('assinatura confere com a chave do Worker: True')
+                      except Exception as x: print('assinatura confere com a chave do Worker: False', type(x).__name__)
+                      print('email==LicensedEmail:', cl.get('email')==t.get('LicensedEmail'), '| LicensedEmail minúsculo:', t.get('LicensedEmail')==str(t.get('LicensedEmail')).lower())
+                  except Exception as x: print('signedLicense ilegível:', type(x).__name__)
+          PY
