@@ -1,0 +1,147 @@
+{
+  "referencePetCommit": "aedfc1565e67fa511da4f31546784ee54fd9fa58",
+  "referenceApkCommit": "5823303b6a3d26c2313b796894382867e1805580",
+  "candidateCommit": "cd04830dfa3e32f8192c44f604b47204aa742e32",
+  "files": [
+    {
+      "path": ".github/workflows/pets-shared-006.yml",
+      "sha256": "a2ebf0e0a7a2ea3781d2b2184a927b4450b5bc165cd71f2a7782ebdeaf2a5dc0"
+    },
+    {
+      "path": "PETs/006/apk.json",
+      "sha256": "892116f31636c70eaf350a96319b181e8f2293d51c886a9fde7301622449adf4"
+    },
+    {
+      "path": "PETs/Shared/BackgroundPolicy.cs",
+      "sha256": "5dd0b2165a8f45b6654b96f9da2e7494399981bb80c4fad1d448d571992d1906"
+    },
+    {
+      "path": "PETs/Shared/FinancePeriod.cs",
+      "sha256": "4f02c265726dd18cd13756db58ee4797268af916dc231cf739cb5f8ac4be49ff"
+    },
+    {
+      "path": "PETs/Shared/MobileConfiguration.cs",
+      "sha256": "40be4b859e04eb6afaf78a5531973a8abee1a5281966cc0d498e2311962f8d20"
+    },
+    {
+      "path": "PETs/Shared/MobileSession.cs",
+      "sha256": "253be80c16aad62f2bbee3ac3135fd273c0a81279f47b5135127ed37e2e70eab"
+    },
+    {
+      "path": "PETs/Shared/PairingQr.cs",
+      "sha256": "573b1bf36c483b5d1a223fb1a0d2d55db92a722f5fd87b5964709d76494927b7"
+    },
+    {
+      "path": "PETs/Shared/PairingQrImage.cs",
+      "sha256": "b9d05e05f4c253d2785396d4de3c96cabbc56048cff1cec490e737e210000680"
+    },
+    {
+      "path": "PETs/Shared/PairingStore.cs",
+      "sha256": "77f6b94ac0dbd45033d27671b6f28bef27146bc0f40b0a41ca56f063b6fa2275"
+    },
+    {
+      "path": "PETs/Shared/Pet.csproj",
+      "sha256": "1b167853c4af347a1604be10debb0996c2b09ef5c977b32d28cc3f75f1110128"
+    },
+    {
+      "path": "PETs/Shared/RelayHost.cs",
+      "sha256": "b2ae30fa2cd00b0461a76fd4a55ee868424f32664c7aa59ad0ded74a6733fef8"
+    },
+    {
+      "path": "PETs/Shared/SyncAutostart.cs",
+      "sha256": "db0e338d93e581f715b6d31587d7a49a0e20256c6209d63e6b4b827ae83ef919"
+    },
+    {
+      "path": "PETs/Shared/SyncExtension.cs",
+      "sha256": "4e045df0ef51197cf09d23217046279de71dee793d9932d0530df58d395be62b"
+    },
+    {
+      "path": "PETs/Shared/SyncProcessLease.cs",
+      "sha256": "b8fcb2a37ee782c48e8a4f85fd4ff5231060815dea16c886b8c26519e82bf46e"
+    },
+    {
+      "path": "PETs/Shared/SyncTray.cs",
+      "sha256": "acdc8f4b12cecc5e694aa1209f25c3f871dcc8f95d7ea15a9393806813fca1cc"
+    },
+    {
+      "path": "PETs/Shared/background/Program.cs",
+      "sha256": "2384c8936e39ca5f47c4754c8dbb47439ae12290ea10775840a93ca9b2aaaae6"
+    },
+    {
+      "path": "PETs/Shared/background/SyncHost.csproj",
+      "sha256": "64661f26c6b2ac14f2c4f1c75aa5fcb9088fa85d37595da07cfd9e993fe44dc0"
+    },
+    {
+      "path": "PETs/Shared/package.py",
+      "sha256": "6c4d4171b180adfdbbd7e4d1c5253ae699c095797fad27006c362b7e96df07d6"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/BitArrayExtensions.cs",
+      "sha256": "3d251ed5e8bc219282ef2c1a28c00ebd3eb546e82846c63725da6ffedd643107"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/DataTooLongException.cs",
+      "sha256": "0fcf3dec7d307265bdaf92886bc1beeb9abd207db362c95c1b9306643b574c66"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/Graphics.cs",
+      "sha256": "bd56d04babe5f014ca26616a3ae7ae1040f4f9563dc491e1c5a6eda05b03dc93"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/LICENSE",
+      "sha256": "0b779e4665125a151b77b93a636bfec5ceb2c9ce656408f46a4f312e80745c35"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/Objects.cs",
+      "sha256": "10762d33f8238270f45e075e6d834d73d8f1e0e86d93fe74e8e5c1c1db3cf479"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/QrCode.cs",
+      "sha256": "e77e2546a36ee69f96333995fd3342c5082e96a4bd2b741f11cd6ad003680539"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/QrSegment.cs",
+      "sha256": "cf6517e00ba75dde2b1e04b370eb4f301871ff2c90def08e7d8b3069b1fa29f0"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/QrSegmentAdvanced.cs",
+      "sha256": "15a2bf6b59fe1ae1a5e3a658edb8172fcb6743804527381978026546b60a42ec"
+    },
+    {
+      "path": "PETs/Shared/vendor/qrcode/ReedSolomonGenerator.cs",
+      "sha256": "79ac2576b8794816c9dee19362570dd44008bdeef8c657d2ac443554cc7a5ede"
+    },
+    {
+      "path": "PETs/tests/background/BackgroundTests.csproj",
+      "sha256": "90843cec4d5a500273a9b4d7ab08076e1ab9a24e9126aa341bcb4b3c343ea31d"
+    },
+    {
+      "path": "PETs/tests/background/Program.cs",
+      "sha256": "5a7d081c2c8749218a2fb24206b0986de911aa8534fff2bd18b5e3bc634c6b9d"
+    },
+    {
+      "path": "PETs/tests/contract/ContractTests.csproj",
+      "sha256": "2083cb4b568e35ec11252651ac90b50755e9570fe906a9414dc29b975d0b5edf"
+    },
+    {
+      "path": "PETs/tests/contract/Program.cs",
+      "sha256": "4d460f55c76d5f9359ecc1e8bc2bf3777fb3bdfcc16eec67a3d797881bf75153"
+    },
+    {
+      "path": "PETs/tests/migration/MigrationTests.csproj",
+      "sha256": "b907690aee788aaa5a9c566f8c34366e11fd3ee28bd7d5d5981a01d28acef85d"
+    },
+    {
+      "path": "PETs/tests/migration/Program.cs",
+      "sha256": "eeb9fe20c47e28168499433d7cb05528a62cf87f3b157af46afb2f91b723df9e"
+    },
+    {
+      "path": "PETs/tests/startup/Program.cs",
+      "sha256": "7fc49074c5721c59f90af3db361c2709d708f13a27be7941f5f1bd066fd7bdfb"
+    },
+    {
+      "path": "PETs/tests/startup/StartupTests.csproj",
+      "sha256": "ad9c553da3d2f5fe5196b5fd74aa8f0f6c1dad3465c3c302bf9b690c751ef65a"
+    }
+  ]
+}
