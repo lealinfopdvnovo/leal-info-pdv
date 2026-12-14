@@ -32,6 +32,19 @@ p=ROOT/'PetToolbar.cs';s=p.read_text();s+='''
 namespacePLACEHOLDER
 '''.replace('namespacePLACEHOLDER','''public sealed partial class MainForm
 {
+    internal void OpenCommonSync()
+    {
+        var license = Licensing.InstallationLicense.Current;
+        if (license is not { Active: true }) return;
+        if (license.Plan == "standard")
+        {
+            ShowPlusUpgradeDialog();
+            return;
+        }
+        if (license.Plan is "plus" or "pro")
+            global::LealInfoPDV.Pets.Shared.MobileSession.Open(this);
+    }
+
     internal void SetCommonSyncEnabled(string id, bool enabled)
     {
         if (petToolbarItems.TryGetValue(id, out var item)) item.Card.Enabled = enabled;
@@ -47,7 +60,7 @@ shutil.copytree(HERE/'shared/vendor',out/'vendor',dirs_exist_ok=True)
 shutil.copyfile(HERE/'shared/background/host.zip',out/'host.zip')
 shutil.copyfile(HERE/'31.apk',out/'31.apk')
 project=ROOT/'LealInfoPDV.csproj';tree=ET.parse(project)
-for name,value in [('Version','10.471.0'),('AssemblyVersion','10.471.0.0'),('FileVersion','10.471.0.0')]:
+for name,value in [('Version','10.471.0'),('AssemblyVersion','10.471.0.0'),('FileVersion','10.471.0.1')]:
  elements=list(tree.iter(name));assert len(elements)==1;elements[0].text=value
 items=ET.SubElement(tree.getroot(),'ItemGroup')
 for file,logical in [('host.zip','LealInfoPDV.SyncHost.zip'),('31.apk','LealInfoPDV.MobileUpdate.apk')]:

@@ -14,14 +14,14 @@ public sealed class SyncExtension : IPetExtension
 
         if (!toolbar.AddPetToolbarButton("pet."+MobileConfiguration.Current.ClientCode+".sync.apk",
             new("SINCRONIZAR COM APK", CreatePhoneIcon, Before: "LOGOUT"),
-            () => MobileSession.Open(form)))
+            () => ((MainForm)form).OpenCommonSync()))
         {
             throw new InvalidOperationException("Atalho Sincronizar com APK indisponível.");
         }
         toolbar.UpdatePetToolbarButton("pet." + MobileConfiguration.Current.ClientCode + ".sync.apk",
             new(Top: Color.FromArgb(255, 225, 55), Bottom: Color.FromArgb(170, 104, 0)));
         var allowed = LealInfoPDV.Licensing.InstallationLicense.Current is { Active: true, Plan: "plus" or "pro" };
-        ((MainForm)form).SetCommonSyncEnabled("pet." + MobileConfiguration.Current.ClientCode + ".sync.apk", allowed);
+        ((MainForm)form).SetCommonSyncEnabled("pet." + MobileConfiguration.Current.ClientCode + ".sync.apk", LealInfoPDV.Licensing.InstallationLicense.Current is { Active: true });
         if (!allowed) return;
         SyncAutostart.Attach(form);
         MobileSession.ResumeWhenReady(form);
