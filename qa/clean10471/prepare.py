@@ -26,6 +26,12 @@ patch('Network/NetworkLicense.cs','        return terms;',
 patch('IndependentUpdater.cs','new(new Dictionary<string, bool> { ["004"] = false });',
  'new(new Dictionary<string, bool> { ["004"] = false, ["006"] = false, ["008"] = false });')
 patch('UpdateManager.cs','CurrentVersion="10.470"','CurrentVersion="10.471"')
+# The owner's LIA video is not a Plus/Pro entitlement in the common installer.
+patch('Program.cs',
+ 'else { using var entry = new SplashForm(); loginResult = entry.ShowDialog(); }',
+ 'else { using var entry = new LoginForm(); loginResult = entry.ShowDialog(); }')
+assert 'new SplashForm(' not in (ROOT/'Program.cs').read_text(encoding='utf-8')
+
 
 # Append an internal visual-only enable switch; action still checks the signed license.
 p=ROOT/'PetToolbar.cs';s=p.read_text();s+='''
@@ -60,7 +66,7 @@ shutil.copytree(HERE/'shared/vendor',out/'vendor',dirs_exist_ok=True)
 shutil.copyfile(HERE/'shared/background/host.zip',out/'host.zip')
 shutil.copyfile(HERE/'31.apk',out/'31.apk')
 project=ROOT/'LealInfoPDV.csproj';tree=ET.parse(project)
-for name,value in [('Version','10.471.0'),('AssemblyVersion','10.471.0.0'),('FileVersion','10.471.0.1')]:
+for name,value in [('Version','10.471.0'),('AssemblyVersion','10.471.0.0'),('FileVersion','10.471.0.2')]:
  elements=list(tree.iter(name));assert len(elements)==1;elements[0].text=value
 items=ET.SubElement(tree.getroot(),'ItemGroup')
 for file,logical in [('host.zip','LealInfoPDV.SyncHost.zip'),('31.apk','LealInfoPDV.MobileUpdate.apk')]:
