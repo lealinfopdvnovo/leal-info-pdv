@@ -1,0 +1,45 @@
+name: Existing installer - two real licenses read-only proof
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/proof10471/**', '.github/workflows/proof10471.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  proof:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: global-10471-clean-candidate
+          run-id: 49367702297
+          github-token: ${{ github.token }}
+          path: package
+      - name: Install exact delivered executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=(Resolve-Path package/Instalar_LEAL_INFO_PDV_10_471_TESTE.exe).Path
+          if((Get-FileHash $setup).Hash -ine '60531ba572f7c6846dd4a7396768aca77ac0074fbba416ce364ae61ac56f8782'){throw 'Wrong installer'}
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode){throw 'Installation failed'}
+          Write-Output 'PASS exact delivered installer SHA256, clean Windows install.'
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/proof10471/read-licenses.py
+      - name: Real activation and online authorization
+        shell: pwsh
+        run: |
+          dotnet run --project qa/proof10471/Proof.csproj -- "$env:ProgramFiles/LEAL INFO PDV 10.471 TESTE" "$env:RUNNER_TEMP/real-licenses.json"
+          if($LASTEXITCODE){throw 'Real-license proof failed'}
+      - name: Remove temporary credentials
+        if: always()
+        shell: pwsh
+        run: Remove-Item "$env:RUNNER_TEMP/real-licenses.json" -Force -ErrorAction SilentlyContinue
