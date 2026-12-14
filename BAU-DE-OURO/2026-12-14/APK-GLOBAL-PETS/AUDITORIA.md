@@ -8,7 +8,7 @@ A GLOBAL 10.47x não pode ser alterada nesta tarefa: nenhum arquivo de execuçã
 O proprietário homologou o 006. Isso não prova o fluxo posterior universal. O piloto usa PetProductionSession / X-Host-Key e relay leal-pdv-mobile-006-qa com PET_VERIFY; a expansão posterior usa /host-session e outro relay. Não usar essa expansão como base sem aprovação.
 Fonte candidata localizada em leal-info-apps-clientes, branch qa/mobile-persistent-link-20261213, pet006/. A correspondência com o binário será conferida antes de mover código.
 Pacote 006 1.15 recuperado: SHA256 c576f97649676d82694a0b8cf2dc8e91da05b5f0503134e203217ca0209cdf3c. Manifesto declara Pet.dll SHA256 f7e6bd6abbc91a12af8d40d3ec6c20407d3932157bcdd7a4f600ad7dadf72a29. A conferência independente e a origem do workflow são parte da Fase 2.
-APK instalado: usuário informou atualização para 0.2.20. Hash do arquivo instalado fisicamente ainda não lido. Não confundir APK embarcado antigo com atualização independente.
+Referência confirmada expressamente pelo proprietário nesta sessão: PET 006 1.15 + APK 0.2.20. O APK 0.2.19 NÃO é a referência homologada aprovada. Foi recuperada a fonte exata do APK 0.2.20 pelo workflow 49177009755, commit 5823303b6a3d26c2313b796894382867e1805580. A preservação do caminho legado do 006 nessa versão não autoriza reutilizar /host-session nem o relay posterior. Hash do arquivo instalado fisicamente ainda não lido; hash do artefato de distribuição conferido. Não confundir APK embarcado antigo com atualização independente.
 
 ## Inventário do modelo de referência
 Caminhos relativos à árvore móvel; versões exatas ainda devem ser fixadas por commit na Fase 2. Lista de componentes identificados, não declaração de inventário completo de produção.
