@@ -1,0 +1,18 @@
+name: Read license distribution profiles and authorization reason
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/license-audit/**','.github/workflows/license-audit10471.yml']
+permissions: {contents: read}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/license-audit/read.py
