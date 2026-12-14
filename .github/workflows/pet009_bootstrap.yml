@@ -1,0 +1,55 @@
+name: PET 009 - instalador de reparo inicial
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/pet009_bootstrap.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    environment: pet-prod
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Recuperar exatamente o PET publicado
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $blob=gh api repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/8229dcd9117c0de11db4d033aa184be30b099ae3 | ConvertFrom-Json
+          [IO.File]::WriteAllBytes('pet.zip',[Convert]::FromBase64String($blob.content))
+          if((Get-FileHash pet.zip -Algorithm SHA256).Hash.ToLower() -ne 'da69fe5422932edcd7cda48beb138bddef22927c23dd6e0e42340076fb1b0a35'){throw 'Pacote divergente'}
+          Expand-Archive pet.zip qa/global-unificada/pet009-bootstrap/payload
+          $m=Get-Content qa/global-unificada/pet009-bootstrap/payload/Extensions/PET/manifest.json | ConvertFrom-Json
+          if($m.Identity -ne '009' -or $m.Version -ne '2.1'){throw 'Identidade divergente'}
+          if((Get-FileHash qa/global-unificada/pet009-bootstrap/payload/Extensions/PET/Pet.dll).Hash.ToLower() -ne $m.Sha256){throw 'DLL divergente'}
+      - name: Compilar instalador
+        shell: pwsh
+        run: |
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' qa/global-unificada/pet009-bootstrap/repair.iss
+          if($LASTEXITCODE -ne 0){throw 'Falha no instalador'}
+      - name: Testar instalação inicial e recusa de sobrescrita
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=Join-Path $env:RUNNER_TEMP 'pdv-bootstrap-fixture'
+          New-Item $target -ItemType Directory | Out-Null
+          Add-Type -TypeDefinition 'using System.Reflection; [assembly:AssemblyFileVersion("10.470.0.0")] public class Fixture { public static void Main(){} }' -OutputAssembly "$target/LealInfoPDV.exe" -OutputType ConsoleApplication
+          Set-Content "$target/banco-preservar.db" 'canary'
+          $before=(Get-FileHash "$target/banco-preservar.db").Hash
+          $exe=(Resolve-Path qa/global-unificada/pet009-bootstrap/out/Reparo_PET_009_2.1.exe).Path
+          $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -PassThru -Wait
+          if($p.ExitCode -ne 0){throw "Instalacao falhou $($p.ExitCode)"}
+          if(!(Test-Path "$target/Extensions/PET/manifest.json")){throw 'Manifesto ausente'}
+          if((Get-FileHash "$target/Extensions/PET/Pet.dll").Hash.ToLower() -ne '337abdb68dfacd0dcf46bcf3f89439e2c4f77bb30a7870f6d94c1e800d995f23'){throw 'DLL mudou'}
+          $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -PassThru -Wait
+          if($p.ExitCode -eq 0){throw 'Sobrescrita indevida'}
+          if((Get-FileHash "$target/banco-preservar.db").Hash -ne $before){throw 'Canary alterado'}
+          Write-Host 'PASS instalacao inicial, DLL/manifesto, banco preservado e sobrescrita recusada (fixture Windows).'
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reparo_PET_009_2.1
+          path: qa/global-unificada/pet009-bootstrap/out/Reparo_PET_009_2.1.exe
