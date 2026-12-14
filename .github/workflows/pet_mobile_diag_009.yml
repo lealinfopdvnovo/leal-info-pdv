@@ -48,6 +48,21 @@ jobs:
                       if not item: continue
                       fields={a:val(b) for a,b in item.get('fields',{}).items()}
                       print('Correspondencia',item['name'].split('/')[-1], '| active', fields.get('active'), '| plan',repr(fields.get('plan')), '| binding',fields.get('activationBinding'), '| activationId hex64',bool(__import__('re').fullmatch('[a-f0-9]{64}',str(fields.get('publishedActivationId','')))))
+              import requests
+              credentials={'email':cl.get('email'),'serial':cl.get('activationSerial'),'clientCode':code}
+              mobile=requests.post('https://leal-pdv-mobile.lealinfopdvnovo.workers.dev/host-session',json=credentials,timeout=30)
+              print('RPC host-session HTTP',mobile.status_code)
+              petbase='https://leal-pdv-pet-prod.lealinfopdvnovo.workers.dev/clients/'+code+'/pet/'
+              response=requests.post(petbase+'session/email',json=credentials,timeout=30)
+              print('PET session HTTP',response.status_code)
+              if response.status_code==200:
+                  value=response.json()
+                  token=value.get('token',value.get('Token'))
+                  offer=requests.get(petbase+'version.json',params={'installed':'0.0','core':'10.470','api':1},headers={'Authorization':'Bearer '+code+'.'+token},timeout=30)
+                  print('PET offer HTTP',offer.status_code)
+                  if offer.ok:
+                      value=offer.json()
+                      print('PET offer target',value.get('TargetClientCode'),'version',value.get('Version'))
               pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
               ak=doc('activationKeys/'+pid) if pid else None
               import hashlib
