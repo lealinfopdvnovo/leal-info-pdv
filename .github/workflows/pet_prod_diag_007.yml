@@ -42,6 +42,12 @@ jobs:
               query={'structuredQuery':{'from':[{'collectionId':'clients'}],'where':{'fieldFilter':{'field':{'fieldPath':'email'},'op':'EQUAL','value':{'stringValue':cl.get('email','').strip().lower()}}},'limit':3}}
               qr=s.post(base.rstrip('/')+':runQuery',json=query,timeout=25)
               print('Consulta email status:',qr.status_code,'| documentos:',sum('document' in row for row in qr.json()) if qr.ok else 'indisponivel')
+              if qr.ok:
+                  for row in qr.json():
+                      item=row.get('document')
+                      if not item: continue
+                      fields={a:val(b) for a,b in item.get('fields',{}).items()}
+                      print('Correspondencia',item['name'].split('/')[-1], '| active', fields.get('active'), '| plan',repr(fields.get('plan')), '| binding',fields.get('activationBinding'), '| activationId hex64',bool(__import__('re').fullmatch('[a-f0-9]{64}',str(fields.get('publishedActivationId','')))))
               pid=cl.get('publishedActivationId'); print('active==True:', cl.get('active') is True, '| publishedActivationId hex64:', isinstance(pid,str) and len(pid)==64)
               ak=doc('activationKeys/'+pid) if pid else None
               import hashlib
@@ -70,16 +76,3 @@ jobs:
                       print('email==LicensedEmail:', cl.get('email')==t.get('LicensedEmail'), '| LicensedEmail minúsculo:', t.get('LicensedEmail')==str(t.get('LicensedEmail')).lower())
                   except Exception as x: print('signedLicense ilegível:', type(x).__name__)
           PY
-      - name: Extrair DLL do instalador entregue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq innoextract
-          gh api repos/lealinfopdvnovo/leal-info-pdv/actions/artifacts/16701569884/zip > setup.zip
-          echo 'ab6c631217745ffbbe16535af64e055f77f2222b527235675bf6127a00918f2c  setup.zip' | sha256sum -c -
-          mkdir extracted
-          unzip -q setup.zip -d extracted
-          innoextract -q -d installer extracted/Setup_LEAL_INFO_PDV_PLUS_UNIVERSAL_QA.exe
-          find installer -name 'LealInfoMobile.dll' -exec sha256sum {} +
