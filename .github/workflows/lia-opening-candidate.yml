@@ -1,0 +1,116 @@
+name: Abertura comum 10.471.1 - DLL QA sem publicacao
+on:
+  push:
+    branches: [qa/lia-abertura-comum-20261215]
+    paths: ['qa/lia-opening/**', '.github/workflows/lia-opening-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48671381782
+          name: global-10.470-installer
+          github-token: ${{ github.token }}
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49548390219
+          name: global-10471-clean-candidate
+          github-token: ${{ github.token }}
+          path: r4-original
+      - name: Reproduce R4 source and prepare one DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=(Get-ChildItem original -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          if((Get-FileHash $setup).Hash -ine 'c599a9a9b61728356a21312c8935f1852aea3c23f62c8a9c2a3c3deb19f131d1'){throw 'Original installer mismatch'}
+          $reference=Join-Path $env:RUNNER_TEMP 'original-10470'
+          $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$reference+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Reference extraction failed'}
+          $core=Join-Path $reference 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine 'd18f0518a87fee4b24b8ef61f894823c4721c1c0d84060a1ec8e00160dd8ebdb'){throw 'Wrong reference DLL'}
+          $r4=(Get-ChildItem r4-original -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          if((Get-FileHash $r4).Hash -ine '7fc203ff63aee1d8082b87863b53423ebb2ab61d06a18015827e145c4f7e6bc8'){throw 'R4 installer mismatch'}
+          $r4dir=Join-Path $env:RUNNER_TEMP 'r4-reference'
+          $p=Start-Process $r4 -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$r4dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 extraction failed'}
+          $r4dll=Join-Path $r4dir 'LealInfoPDV.dll'
+          if((Get-FileHash $r4dll).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'R4 DLL mismatch'}
+          dotnet new console -f net10.0 -o resource-probe
+          if($LASTEXITCODE){throw 'Resource probe setup failed'}
+          Copy-Item integration/qa/lia-opening/Resources.cs resource-probe/Program.cs -Force
+          dotnet run --project resource-probe -- "$r4dll" "${{ github.workspace }}/r4-resources"
+          if($LASTEXITCODE){throw 'R4 resource extraction failed'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $shared='integration/qa/clean10471/shared'
+          Copy-Item r4-resources/LealInfoPDV.SyncHost.zip "$shared/background/host.zip" -Force
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/clean10471/prepare.py
+          if($LASTEXITCODE){throw 'R4 composition failed'}
+          python integration/qa/lia-opening/prepare.py
+          if($LASTEXITCODE){throw 'Opening patch failed'}
+          $exactNotifier=Get-ChildItem r4-resources -Filter '*Notifier.exe' | Select-Object -First 1
+          if($exactNotifier){Copy-Item $exactNotifier.FullName candidate/current-embedded/Notifier.exe -Force}
+          else {
+            $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+            $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+            cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
+            if($LASTEXITCODE){throw 'Notifier build failed'}
+          }
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Desktop build failed'}
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.1.0'){throw 'Version mismatch'}
+          dotnet run --project resource-probe -- "$dll" "${{ github.workspace }}/new-resources" check
+          if($LASTEXITCODE){throw 'Compiled opening check failed'}
+          if((Get-Content r4-resources/resource-hashes.json -Raw) -cne (Get-Content new-resources/resource-hashes.json -Raw)){throw 'Embedded resources changed'}
+          'PASS embedded resources identical incl background host and APK'
+          dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
+          if($LASTEXITCODE){throw 'License and synchronization regression checks failed'}
+          New-Item delivery/candidate,delivery/rollback -ItemType Directory -Force | Out-Null
+          Copy-Item $dll delivery/candidate/LealInfoPDV.dll
+          Copy-Item $r4dll delivery/rollback/LealInfoPDV.dll
+          Get-FileHash delivery/candidate/LealInfoPDV.dll,delivery/rollback/LealInfoPDV.dll | Format-List | Tee-Object -FilePath delivery/SHA256.txt
+          Copy-Item r4-resources/resource-hashes.json delivery/
+          'QA only. No installer or channel publication. Physical startup Standard/Plus/Pro PENDING. Rollback restores the original verified R4 DLL only.' | Set-Content delivery/RESULTADO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lia-opening-104711-qa
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 30
