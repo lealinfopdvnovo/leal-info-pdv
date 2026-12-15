@@ -1,0 +1,16 @@
+name: Archive exact homologated R4 and inspect Hotmart delivery
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/official-r4/archive.py', '.github/workflows/official-r4.yml']
+permissions: {contents: write, actions: read}
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python qa/official-r4/archive.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
