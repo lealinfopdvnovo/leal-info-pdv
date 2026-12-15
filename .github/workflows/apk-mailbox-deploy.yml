@@ -1,0 +1,24 @@
+name: Authorized APK mailbox gateway compatibility update
+on:
+  push:
+    branches: [qa/apk-mailbox-deploy-20261215]
+    paths: ['qa/apk-mailbox-deploy/**', '.github/workflows/apk-mailbox-deploy.yml']
+permissions: {contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: pip install --quiet requests
+      - run: python qa/apk-mailbox-deploy/deploy.py
+        env:
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apk-mailbox-gateway-rollback-and-receipt
+          path: delivery/
+          retention-days: 30
