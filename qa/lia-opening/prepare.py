@@ -15,9 +15,9 @@ assert "new SplashForm()" not in s
 p.write_text(s,encoding="utf-8")
 p=root/"UpdateManager.cs"; s=p.read_text(encoding="utf-8-sig")
 assert s.count('CurrentVersion="10.471"')==1
-p.write_text(s.replace('CurrentVersion="10.471"','CurrentVersion="10.471.1"'),encoding="utf-8")
+p.write_text(s.replace('CurrentVersion="10.471"','CurrentVersion="10.473"'),encoding="utf-8")
 p=root/"LealInfoPDV.csproj";tree=ET.parse(p)
-for name,old,new in [("Version","10.471.0","10.471.1"),("FileVersion","10.471.0.3","10.471.1.0")]:
+for name,old,new in [("Version","10.471.0","10.473"),("FileVersion","10.471.0.3","10.473.0.0")]:
  items=list(tree.iter(name)); assert len(items)==1 and items[0].text==old;items[0].text=new
 # Retain every embedded payload byte from verified official R4 DLL.
 # These are unchanged production assets, not newly generated resources.

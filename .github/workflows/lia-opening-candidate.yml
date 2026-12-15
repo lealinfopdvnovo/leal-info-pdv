@@ -1,4 +1,4 @@
-name: Abertura comum 10.471.1 - DLL QA sem publicacao
+name: Abertura comum 10.473 - DLL QA sem publicacao
 on:
   push:
     branches: [qa/lia-abertura-comum-20261215]
@@ -86,7 +86,7 @@ jobs:
           dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
           if($LASTEXITCODE){throw 'Desktop build failed'}
           $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
-          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.1.0'){throw 'Version mismatch'}
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0'){throw 'Version mismatch'}
           dotnet run --project resource-probe -- "$dll" "${{ github.workspace }}/new-resources" check
           if($LASTEXITCODE){throw 'Compiled opening check failed'}
           if((Get-Content r4-resources/resource-hashes.json -Raw) -cne (Get-Content new-resources/resource-hashes.json -Raw)){Get-Content r4-resources/resource-hashes.json; Get-Content new-resources/resource-hashes.json; throw 'Embedded resources changed'}
@@ -98,10 +98,51 @@ jobs:
           Copy-Item $r4dll delivery/rollback/LealInfoPDV.dll
           Get-FileHash delivery/candidate/LealInfoPDV.dll,delivery/rollback/LealInfoPDV.dll | Format-List | Tee-Object -FilePath delivery/SHA256.txt
           Copy-Item r4-resources/resource-hashes.json delivery/
-          'QA only. No installer or channel publication. Physical startup Standard/Plus/Pro PENDING. Rollback restores the original verified R4 DLL only.' | Set-Content delivery/RESULTADO.txt
+          # The R4 transactional updater accepts exactly these three entries.
+          # Reuse the ORIGINAL launcher and dependencies, only DLL replaced.
+          $originalHashes=@{'LealInfoPDV.exe'='2b3a1bc9f14d5f0340c3d0e0e848968eb87a9f4d406930c2a9780b528b773f34';'LealInfoPDV.deps.json'='02231b540836eba582ee88787bc0cd3b2bc340fc5fea010a942e8c93bcdf5517';'LealInfoPDV.dll'='5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'}
+          New-Item payload -ItemType Directory -Force | Out-Null
+          foreach($name in $originalHashes.Keys){
+            $f=Join-Path $r4dir $name
+            if((Get-FileHash $f).Hash -ine $originalHashes[$name]){throw "R4 exact payload mismatch: $name"}
+            Copy-Item $f delivery/rollback/
+            if($name -ne 'LealInfoPDV.dll'){Copy-Item $f payload/}
+          }
+          Copy-Item $dll payload/LealInfoPDV.dll
+          Compress-Archive -Path payload/* -DestinationPath delivery/LEAL_INFO_PDV_V10_473_UPDATE.zip
+          $zip=(Resolve-Path delivery/LEAL_INFO_PDV_V10_473_UPDATE.zip).Path
+          $zipHash=(Get-FileHash $zip).Hash
+          "ZIP SHA256: $zipHash" | Tee-Object -FilePath delivery/PACKAGE-SHA256.txt
+          # Reuse the exact embedded transaction worker from R4, not a rewritten updater.
+          $n='TransactionalUpdateWorker'
+          $nh=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($n)))
+          $worker=Join-Path $env:RUNNER_TEMP 'exact-r4-transaction.ps1'
+          Copy-Item "r4-resources/$nh.bin" $worker
+          $testdir=Join-Path $env:RUNNER_TEMP 'r4-update-proof'
+          New-Item $testdir -ItemType Directory -Force | Out-Null
+          foreach($name in $originalHashes.Keys){Copy-Item (Join-Path $r4dir $name) $testdir}
+          New-Item (Join-Path $testdir 'QA-ISOLATED') -ItemType File -Force | Out-Null
+          $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $testdir -Package $zip -Sha256 $zipHash -Version '10.473' -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Original R4 worker refused package'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $testdir -Channel GLOBAL -Fault 'copy-LealInfoPDV.dll'
+          if($LASTEXITCODE -ne 73){throw "Expected interrupted installation exit 73, got $LASTEXITCODE"}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Recover -App $testdir -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Rollback failed'}
+          foreach($name in $originalHashes.Keys){if((Get-FileHash (Join-Path $testdir $name)).Hash -ine $originalHashes[$name]){throw "Rollback hash mismatch: $name"}}
+          'PASS R4 updater accepted version and package; intentional interruption recovered all original files byte for byte'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $testdir -Package $zip -Sha256 $zipHash -Version '10.473' -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Second package preparation failed'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $testdir -Channel GLOBAL
+          if($LASTEXITCODE){throw 'R4 exact transaction apply failed'}
+          if((Get-FileHash (Join-Path $testdir 'LealInfoPDV.dll')).Hash -ne (Get-FileHash $dll).Hash){throw 'Updated DLL wrong'}
+          foreach($name in @('LealInfoPDV.exe','LealInfoPDV.deps.json')){if((Get-FileHash (Join-Path $testdir $name)).Hash -ine $originalHashes[$name]){throw "Launcher/dependencies changed: $name"}}
+          'PASS R4 transaction installs new DLL; existing launcher and dependencies untouched'
+
+          'QA only. No installer or channel publication. Physical startup Standard/Plus/Pro PENDING. Rollback restores the three verified R4 files; only DLL has changed.' | Set-Content delivery/RESULTADO.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: lia-opening-104711-qa
+          name: lia-opening-10473-qa
           path: delivery/
           if-no-files-found: error
           retention-days: 30
