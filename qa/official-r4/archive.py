@@ -42,3 +42,10 @@ for p in m.iter_parts():
  lines=t.splitlines()
  for i,l in enumerate(lines):
   if re.search('download|installer|setup|releases/|BAIXAR PROGRAMA',l,re.I):print('DELIVERY_SOURCE',n,i+1,l[:1300])
+
+ if n=='worker.js':
+  for start,end in [(945,990),(1075,1105)]:
+   print('DELIVERY_CONTEXT',start,'\n'.join(lines[start:end]))
+  for i,l in enumerate(lines):
+   if re.search('MAIL_CONFIG|mailConfig|emailConfig|releaseValidated|downloadUrl|config2 =|config2\)',l):print('CONFIG_USE',i+1,l[:1200])
+h,b=cf('/deployments');print('ACTIVE',json.loads(b)['result']['deployments'][0]['versions'])
