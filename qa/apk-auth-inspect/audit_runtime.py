@@ -13,6 +13,7 @@ for worker in ['leal-pdv-apk-auth-006','leal-pdv-hotmart37']:
   name=p.get_filename() or p.get_param('name',header='content-disposition');data=p.get_payload(decode=True)
   if name and name.endswith(('.mjs','.js')):
    print('MODULE',name,'SHA256',hashlib.sha256(data).hexdigest(),'BYTES',len(data))
+   if name=='apk-mail-gateway.mjs':print('GATEWAY_SOURCE_BEGIN\n'+data.decode()+'\nGATEWAY_SOURCE_END')
    if worker=='leal-pdv-hotmart37' and b'export class ApkMailGateway' in data:
-    s=data.decode();print('GATEWAY_EXPORT_METHODS',re.findall(r'async\s+(\w+)\s*\(',s[s.index('export class ApkMailGateway'):]))
+    s=data.decode();print('GATEWAY_ENTRYPOINT_SOURCE',s[s.index('export class ApkMailGateway'):])
 print('READ_ONLY_NO_WRITES')
