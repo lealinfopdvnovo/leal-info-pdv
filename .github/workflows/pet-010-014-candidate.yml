@@ -1,0 +1,171 @@
+name: PET opcional 010 e 014 - QA sem publicacao
+on:
+  push:
+    branches: [qa/pet-010-014-universal-20261215]
+    paths: ['qa/pet-010-014/**', '.github/workflows/pet-010-014-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48671381782
+          name: global-10.470-installer
+          github-token: ${{ github.token }}
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49548390219
+          name: global-10471-clean-candidate
+          github-token: ${{ github.token }}
+          path: r4-original
+      - name: Reproduce R4 source and prepare one DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=(Get-ChildItem original -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          if((Get-FileHash $setup).Hash -ine 'c599a9a9b61728356a21312c8935f1852aea3c23f62c8a9c2a3c3deb19f131d1'){throw 'Original installer mismatch'}
+          $reference=Join-Path $env:RUNNER_TEMP 'original-10470'
+          $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$reference+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Reference extraction failed'}
+          $core=Join-Path $reference 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine 'd18f0518a87fee4b24b8ef61f894823c4721c1c0d84060a1ec8e00160dd8ebdb'){throw 'Wrong reference DLL'}
+          $r4=(Get-ChildItem r4-original -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          if((Get-FileHash $r4).Hash -ine '7fc203ff63aee1d8082b87863b53423ebb2ab61d06a18015827e145c4f7e6bc8'){throw 'R4 installer mismatch'}
+          $r4dir=Join-Path $env:RUNNER_TEMP 'r4-reference'
+          $p=Start-Process $r4 -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$r4dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 extraction failed'}
+          $r4dll=Join-Path $r4dir 'LealInfoPDV.dll'
+          if((Get-FileHash $r4dll).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'R4 DLL mismatch'}
+          dotnet new console -f net10.0 -o resource-probe
+          if($LASTEXITCODE){throw 'Resource probe setup failed'}
+          Copy-Item integration/qa/lia-opening/Resources.cs resource-probe/Program.cs -Force
+          dotnet run --project resource-probe -- "$r4dll" "${{ github.workspace }}/r4-resources"
+          if($LASTEXITCODE){throw 'R4 resource extraction failed'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $shared='integration/qa/clean10471/shared'
+          Copy-Item r4-resources/LealInfoPDV.SyncHost.zip "$shared/background/host.zip" -Force
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/clean10471/prepare.py
+          if($LASTEXITCODE){throw 'R4 composition failed'}
+          python integration/qa/lia-opening/prepare.py
+          if($LASTEXITCODE){throw 'Opening patch failed'}
+          python integration/qa/pet-010-014/enable.py
+          if($LASTEXITCODE){throw 'PET lifecycle patch failed'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Desktop build failed'}
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0'){throw 'Version mismatch'}
+          dotnet run --project resource-probe -- "$dll" "${{ github.workspace }}/new-resources" check
+          if($LASTEXITCODE){throw 'Compiled opening check failed'}
+          if((Get-Content r4-resources/resource-hashes.json -Raw) -cne (Get-Content new-resources/resource-hashes.json -Raw)){Get-Content r4-resources/resource-hashes.json; Get-Content new-resources/resource-hashes.json; throw 'Embedded resources changed'}
+          'PASS embedded resources identical incl background host and APK'
+          dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
+          if($LASTEXITCODE){throw 'License and synchronization regression checks failed'}
+          New-Item delivery/candidate,delivery/rollback -ItemType Directory -Force | Out-Null
+          Copy-Item $dll delivery/candidate/LealInfoPDV.dll
+          Copy-Item $r4dll delivery/rollback/LealInfoPDV.dll
+          Get-FileHash delivery/candidate/LealInfoPDV.dll,delivery/rollback/LealInfoPDV.dll | Format-List | Tee-Object -FilePath delivery/SHA256.txt
+          Copy-Item r4-resources/resource-hashes.json delivery/
+          # The R4 transactional updater accepts exactly these three entries.
+          # Reuse the ORIGINAL launcher and dependencies, only DLL replaced.
+          $originalHashes=@{'LealInfoPDV.exe'='2b3a1bc9f14d5f0340c3d0e0e848968eb87a9f4d406930c2a9780b528b773f34';'LealInfoPDV.deps.json'='02231b540836eba582ee88787bc0cd3b2bc340fc5fea010a942e8c93bcdf5517';'LealInfoPDV.dll'='5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'}
+          New-Item payload -ItemType Directory -Force | Out-Null
+          foreach($name in $originalHashes.Keys){
+            $f=Join-Path $r4dir $name
+            if((Get-FileHash $f).Hash -ine $originalHashes[$name]){throw "R4 exact payload mismatch: $name"}
+            Copy-Item $f delivery/rollback/
+            if($name -ne 'LealInfoPDV.dll'){Copy-Item $f payload/}
+          }
+          Copy-Item $dll payload/LealInfoPDV.dll
+          Compress-Archive -Path payload/* -DestinationPath delivery/LEAL_INFO_PDV_V10_473_UPDATE.zip
+          $zip=(Resolve-Path delivery/LEAL_INFO_PDV_V10_473_UPDATE.zip).Path
+          $zipHash=(Get-FileHash $zip).Hash
+          "ZIP SHA256: $zipHash" | Tee-Object -FilePath delivery/PACKAGE-SHA256.txt
+          # Reuse the exact embedded transaction worker from R4, not a rewritten updater.
+          $n='TransactionalUpdateWorker'
+          $nh=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($n)))
+          $worker=Join-Path $env:RUNNER_TEMP 'exact-r4-transaction.ps1'
+          Copy-Item "r4-resources/$nh.bin" $worker
+          $testdir=Join-Path $env:RUNNER_TEMP 'r4-update-proof'
+          New-Item $testdir -ItemType Directory -Force | Out-Null
+          foreach($name in $originalHashes.Keys){Copy-Item (Join-Path $r4dir $name) $testdir}
+          New-Item (Join-Path $testdir 'QA-ISOLATED') -ItemType File -Force | Out-Null
+          $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $testdir -Package $zip -Sha256 $zipHash -Version '10.473' -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Original R4 worker refused package'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $testdir -Channel GLOBAL -Fault 'copy-LealInfoPDV.dll'
+          if($LASTEXITCODE -ne 73){throw "Expected interrupted installation exit 73, got $LASTEXITCODE"}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Recover -App $testdir -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Rollback failed'}
+          foreach($name in $originalHashes.Keys){if((Get-FileHash (Join-Path $testdir $name)).Hash -ine $originalHashes[$name]){throw "Rollback hash mismatch: $name"}}
+          'PASS R4 updater accepted version and package; intentional interruption recovered all original files byte for byte'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $testdir -Package $zip -Sha256 $zipHash -Version '10.473' -Channel GLOBAL
+          if($LASTEXITCODE){throw 'Second package preparation failed'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $testdir -Channel GLOBAL
+          if($LASTEXITCODE){throw 'R4 exact transaction apply failed'}
+          if((Get-FileHash (Join-Path $testdir 'LealInfoPDV.dll')).Hash -ne (Get-FileHash $dll).Hash){throw 'Updated DLL wrong'}
+          foreach($name in @('LealInfoPDV.exe','LealInfoPDV.deps.json')){if((Get-FileHash (Join-Path $testdir $name)).Hash -ine $originalHashes[$name]){throw "Launcher/dependencies changed: $name"}}
+          'PASS R4 transaction installs new DLL; existing launcher and dependencies untouched'
+          foreach($code in @('010','014')){
+            $project='integration/qa/pet-010-014/profile/Pet.csproj'
+            $out=Join-Path $env:RUNNER_TEMP ('pet-build-'+$code)
+            $obj=(Join-Path $env:RUNNER_TEMP ('pet-obj-'+$code))+'/'
+            dotnet build $project -c Release -o $out "-p:CoreDll=$dll" "-p:PetIdentity=$code" "-p:BaseIntermediateOutputPath=$obj"
+            if($LASTEXITCODE){throw "PET $code build failed"}
+            python integration/qa/pet-010-014/package.py $code (Join-Path $out 'LealInfoPDV.Pet.Profile.dll')
+            if($LASTEXITCODE){throw "PET $code packaging failed"}
+          }
+          $probe='integration/qa/pet-010-014/probe/Probe.csproj'
+          foreach($code in @('010','014')){
+            dotnet run --project $probe -- "$dll" "delivery/pet-$code/Extensions/PET" $code load
+            if($LASTEXITCODE){throw "PET $code loader failed"}
+            $other=if($code -eq '010'){'014'}else{'010'}
+            dotnet run --project $probe -- "$dll" "delivery/pet-$code/Extensions/PET" $other reject
+            if($LASTEXITCODE){throw "PET cross-identity check failed"}
+          }
+          dotnet run --project $probe -- "$dll" "delivery/no-pet" '015' empty
+          if($LASTEXITCODE){throw 'No PET must remain valid'}
+          'PASS optional PET identity isolation, 010 and 014 loaded, 015 without PET accepted'
+
+
+          'QA only. PET 010 and 014 starter modules; no catalogue or licence mutation. Physical startup PENDING. Rollback restores the three verified R4 files; only DLL has changed.' | Set-Content delivery/RESULTADO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-010-014-10473-qa
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 30
