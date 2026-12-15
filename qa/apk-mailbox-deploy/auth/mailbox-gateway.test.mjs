@@ -13,7 +13,7 @@ async function fixture(codes=['003','007','010'],plan='pro'){
   const payload=Buffer.from(JSON.stringify(terms));
   docs['activationKeys/'+binding]={enabled:true,signedLicense:JSON.stringify({Payload:payload.toString('base64'),Signature:sign('sha256',payload,{key:privateKey,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64')})};
  }
- const gateway=createGateway({read:async p=>docs[p],findClients:async value=>value===email?codes:[],write:async(p,v)=>{docs[p]=v;},publicKey:pem,send:async m=>sent.push(m)});
+ const gateway=createGateway({read:async p=>docs[p],findClients:async value=>value===email?codes:[],write:async(p,v)=>{docs[p]=v;},publicKey:pem,send:async(m,options)=>{assert.match(options.idempotencyKey,/^leal-license-[a-f0-9]{64}$/);sent.push(m);}});
  return {docs,sent,email,serials,gateway};
 }
 test('shared email can receive code without selecting any of its companies',async()=>{

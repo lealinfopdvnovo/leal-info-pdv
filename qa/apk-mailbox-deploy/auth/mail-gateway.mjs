@@ -44,7 +44,7 @@ export function createGateway({read,findClients,findMailboxClients=findClients,w
  }
  async function sendMailboxCode(email,code,id){
   if(!/^\d{4}$/.test(code)||!idOk(id)||!await mailbox(email))throw Error('unauthorized_mail');
-  await send({to:email,subject:'Seu código de acesso ao aplicativo Leal Info PDV',text:'Seu código é '+code+'.\n\nUse em até 5 minutos. Se você não solicitou, ignore esta mensagem.',html:'<p>Seu código de acesso ao aplicativo Leal Info PDV:</p><p style="font-size:32px;letter-spacing:8px"><strong>'+code+'</strong></p><p>Use em até 5 minutos. Não compartilhe este código.</p>'},{idempotencyKey:'leal-mailbox-'+id});
+  await send({to:email,subject:'Seu código de acesso ao aplicativo Leal Info PDV',text:'Seu código é '+code+'.\n\nUse em até 5 minutos. Se você não solicitou, ignore esta mensagem.',html:'<p>Seu código de acesso ao aplicativo Leal Info PDV:</p><p style="font-size:32px;letter-spacing:8px"><strong>'+code+'</strong></p><p>Use em até 5 minutos. Não compartilhe este código.</p>'},{idempotencyKey:'leal-license-'+id});
   return {ok:true};
  }
  async function hostSession(email,serial,clientCode){

@@ -2,7 +2,7 @@ import os,json,email,hashlib,subprocess,pathlib,requests
 from email import policy
 BASE='https://api.cloudflare.com/client/v4/accounts/ae33c41dc4b2b697c601c2442ce0cdba/workers/scripts/leal-pdv-hotmart37'
 HEAD={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
-EXPECTED='751cb1c9-02ec-463b-b97d-3f222e4019f5'
+EXPECTED='df53c6d8-18af-4f81-9f1b-9cb1694dfc70'
 root=pathlib.Path('qa/apk-mailbox-deploy');out=pathlib.Path('delivery');out.mkdir(exist_ok=True)
 def api(path='',method='GET',**kw):
  r=requests.request(method,BASE+path,headers=HEAD,timeout=60,**kw)
