@@ -1,0 +1,20 @@
+name: Read-only APK email duplicate diagnosis
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/apk-mail-audit/**', '.github/workflows/apk-mail-audit.yml']
+permissions: {contents: read}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests
+      - run: python qa/apk-mail-audit/audit.py
+        env:
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
