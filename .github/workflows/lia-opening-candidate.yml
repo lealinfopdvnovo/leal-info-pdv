@@ -83,22 +83,13 @@ jobs:
           if($LASTEXITCODE){throw 'R4 composition failed'}
           python integration/qa/lia-opening/prepare.py
           if($LASTEXITCODE){throw 'Opening patch failed'}
-          $exactNotifier=Get-ChildItem r4-resources -Filter '*Notifier.exe' | Select-Object -First 1
-          if($exactNotifier){Copy-Item $exactNotifier.FullName candidate/current-embedded/Notifier.exe -Force}
-          else {
-            $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-            $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-            $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
-            cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
-            if($LASTEXITCODE){throw 'Notifier build failed'}
-          }
           dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
           if($LASTEXITCODE){throw 'Desktop build failed'}
           $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
           if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.1.0'){throw 'Version mismatch'}
           dotnet run --project resource-probe -- "$dll" "${{ github.workspace }}/new-resources" check
           if($LASTEXITCODE){throw 'Compiled opening check failed'}
-          if((Get-Content r4-resources/resource-hashes.json -Raw) -cne (Get-Content new-resources/resource-hashes.json -Raw)){throw 'Embedded resources changed'}
+          if((Get-Content r4-resources/resource-hashes.json -Raw) -cne (Get-Content new-resources/resource-hashes.json -Raw)){Get-Content r4-resources/resource-hashes.json; Get-Content new-resources/resource-hashes.json; throw 'Embedded resources changed'}
           'PASS embedded resources identical incl background host and APK'
           dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
           if($LASTEXITCODE){throw 'License and synchronization regression checks failed'}

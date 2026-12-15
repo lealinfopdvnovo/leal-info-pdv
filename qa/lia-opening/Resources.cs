@@ -14,6 +14,7 @@ foreach(var h in md.ManifestResources) {
  var br=data.GetReader((int)r.Offset,data.Length-(int)r.Offset);
  var bytes=br.ReadBytes(br.ReadInt32());
  hashes.Add(n,Convert.ToHexString(SHA256.HashData(bytes)));
+ File.WriteAllBytes(Path.Combine(args[1],Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(n)))+".bin"),bytes);
  if(n=="LealInfoPDV.SyncHost.zip" || n=="LealInfoPDV.MobileUpdate.apk" || n.EndsWith("Notifier.exe",StringComparison.OrdinalIgnoreCase))
    File.WriteAllBytes(Path.Combine(args[1],n),bytes);
 }
