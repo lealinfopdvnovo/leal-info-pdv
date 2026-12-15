@@ -205,7 +205,7 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
                 using var client=await listener.AcceptTcpClientAsync(lifetime.Token);
                 if(!Local(((IPEndPoint)client.Client.RemoteEndPoint!).Address)) continue;
                 using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-                timeout.CancelAfter(internet?90000:6000);
+                timeout.CancelAfter(90000);
                 var ct=timeout.Token;
                 try {
                     using var stream=client.GetStream();
