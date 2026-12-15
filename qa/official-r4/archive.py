@@ -1,5 +1,11 @@
 import os,json,urllib.request,urllib.error,hashlib,zipfile,io,pathlib,email,re
 from email import policy
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  r=super().redirect_request(req,fp,code,msg,headers,newurl)
+  if urllib.parse.urlparse(req.full_url).netloc != urllib.parse.urlparse(newurl).netloc:r.remove_header('Authorization')
+  return r
+urllib.request.install_opener(urllib.request.build_opener(SafeRedirect()))
 REPO='lealinfopdvnovo/leal-info-pdv'; SHA='7fc203ff63aee1d8082b87863b53423ebb2ab61d06a18015827e145c4f7e6bc8'; TAG='pdv-10.471-r4-homologado-20261215'
 def gh(path,data=None,method=None,raw=False):
  req=urllib.request.Request('https://api.github.com/repos/'+REPO+path,data=json.dumps(data).encode() if data is not None else None,method=method,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
