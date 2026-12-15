@@ -1,0 +1,13 @@
+{
+  "originalR4SHA256": "7fc203ff63aee1d8082b87863b53423ebb2ab61d06a18015827e145c4f7e6bc8",
+  "allInstalledFilesIdentical": true,
+  "internalTestLabelsPreserved": true,
+  "changes": [
+    "Installer filename",
+    "Installer icon"
+  ],
+  "installerSHA256": "bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf",
+  "name": "LEAL INFO PDV STANDART.EXE",
+  "payloadFiles": 508,
+  "physicalPhoneRetest": "NOT RUN - application bytes unchanged"
+}
