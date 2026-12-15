@@ -1,0 +1,16 @@
+name: Inspect active APK authentication modules (read only)
+on:
+  push:
+    branches: [qa/apk-auth-inspect-20261215]
+    paths: ['qa/apk-auth-inspect/**', '.github/workflows/apk-auth-inspect.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install --quiet requests
+      - run: python qa/apk-auth-inspect/inspect.py
+        env:
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
