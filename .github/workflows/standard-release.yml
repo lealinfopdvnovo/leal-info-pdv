@@ -1,0 +1,43 @@
+name: Package approved R4 with gold icon and replace Hotmart download only
+on:
+  push:
+    branches: [qa/clean-common-10471]
+    paths: ['qa/standard-release/**', '.github/workflows/standard-release.yml']
+permissions: {contents: write, actions: read}
+concurrency: {group: hotmart-r4-delivery-only, cancel-in-progress: false}
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          ref: 29a65f1ee399438dfdfd1e93a565839a93e93885
+          path: recipe
+          persist-credentials: false
+      - run: choco install innosetup --yes --no-progress
+      - shell: pwsh
+        run: ./qa/standard-release/package.ps1
+      - run: pip install pefile
+      - run: python qa/standard-release/check-icon.py
+      - uses: actions/upload-artifact@v4
+        with: {name: standard-gold-verified, path: delivery, retention-days: 90}
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: standard-gold-verified, path: delivery}
+      - run: pip install requests
+      - run: python qa/standard-release/publish.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: standard-hotmart-distribution-receipt, path: delivery/receipt.json, retention-days: 90}
