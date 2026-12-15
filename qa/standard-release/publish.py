@@ -1,8 +1,32 @@
-import os,json,pathlib,hashlib,email,urllib.parse,re,requests,subprocess
+import os,json,pathlib,hashlib,email,urllib.parse,re,requests,subprocess,tempfile,base64
 from email import policy
 REPO='lealinfopdvnovo/leal-info-pdv';TAG='pdv-10.471-r4-standart-gold-20261215';NAME='LEAL INFO PDV STANDART.EXE'
 OLD='https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/hotmart-universal-r5/Leal_Info_PDV_Setup_Universal_R5.zip'
-NEW='https://github.com/'+REPO+'/releases/download/'+TAG+'/'+urllib.parse.quote(NAME,safe='')
+# Preserve literal spaces in the downloaded filename using a permanent Git tree.
+# GitHub release assets normalize spaces to dots; application bytes remain exact.
+binary=pathlib.Path('delivery',NAME).read_bytes()
+expected=json.loads(pathlib.Path('delivery/verification.json').read_text(encoding='utf-8-sig'))['installerSHA256']
+assert hashlib.sha256(binary).hexdigest()==expected
+branch='distribution/standart-r4-gold-20261215'
+api='https://api.github.com/repos/'+REPO
+headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}
+r=requests.get(api+'/git/ref/heads/'+branch,headers=headers,timeout=60)
+if r.status_code==404:
+ with tempfile.TemporaryDirectory() as tmp:
+  root=pathlib.Path(tmp);(root/NAME).write_bytes(binary)
+  for name in ['SHA256.txt','verification.json','installed-payload-sha256.json']:(root/name).write_bytes(pathlib.Path('delivery',name).read_bytes())
+  for args in [['init'],['config','user.name','LEAL INFO Release'],['config','user.email','release@users.noreply.github.com'],['add','.'],['commit','-m','Exact approved R4 payload, gold-black installer, requested filename']]:
+   subprocess.run(['git','-C',tmp]+args,check=True,stdout=subprocess.DEVNULL)
+  env=os.environ.copy();env.update(GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+os.environ['GH_TOKEN']).encode()).decode())
+  subprocess.run(['git','-C',tmp,'push','https://github.com/'+REPO+'.git','HEAD:refs/heads/'+branch],env=env,check=True)
+  commit=subprocess.check_output(['git','-C',tmp,'rev-parse','HEAD'],text=True).strip()
+else:
+ r.raise_for_status();commit=r.json()['object']['sha']
+r=requests.get(api+'/git/trees/'+commit,headers=headers,timeout=60);r.raise_for_status()
+entry=next(x for x in r.json()['tree'] if x['path']==NAME)
+assert entry['sha']==hashlib.sha1(('blob '+str(len(binary))+'\0').encode()+binary).hexdigest()
+NEW='https://github.com/'+REPO+'/raw/'+commit+'/'+urllib.parse.quote(NAME,safe='')
+
 PREVIOUS='8a333f07-8598-494f-a387-dfbd3156c246'
 BASE='https://api.cloudflare.com/client/v4/accounts/ae33c41dc4b2b697c601c2442ce0cdba/workers/scripts/leal-pdv-hotmart37'
 HEAD={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
@@ -36,7 +60,7 @@ if r.status_code==404:
  r=gh('/releases','POST',json={'tag_name':TAG,'target_commitish':os.environ['GITHUB_SHA'],'name':'LEAL INFO PDV STANDART — R4 homologado, ícone dourado e preto','body':'Mesmo conteúdo instalado do R4 homologado, conferido arquivo a arquivo no Windows. Alterações autorizadas: nome externo e ícone do instalador. Nenhuma recompilação do PDV. Nomes/pastas internos TESTE preservados. SHA256: '+sha+'\nBase homologada: 29a65f1ee399438dfdfd1e93a565839a93e93885.\nNão atualiza clientes antigos automaticamente. APK intacto.','draft':False,'prerelease':False,'make_latest':'false'})
 r.raise_for_status();rel=r.json()
 for p in [pathlib.Path('delivery',NAME),pathlib.Path('delivery/SHA256.txt'),pathlib.Path('delivery/verification.json'),pathlib.Path('delivery/installed-payload-sha256.json'),pathlib.Path('qa/standard-release/lealinfo-gold-black.ico')]:
- data=p.read_bytes();existing=next((a for a in rel['assets'] if a['name']==p.name),None)
+ data=p.read_bytes();existing=next((a for a in rel['assets'] if a['name']==p.name or a['name']==p.name.replace(' ','.')),None)
  if existing:
   assert existing.get('digest')=='sha256:'+hashlib.sha256(data).hexdigest(),'Existing archive differs; refusing overwrite'
  else:

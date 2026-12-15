@@ -6,33 +6,18 @@ on:
 permissions: {contents: write, actions: read}
 concurrency: {group: hotmart-r4-delivery-only, cancel-in-progress: false}
 jobs:
-  package:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/checkout@v4
-        with:
-          ref: 29a65f1ee399438dfdfd1e93a565839a93e93885
-          path: recipe
-          persist-credentials: false
-      - run: choco install innosetup --yes --no-progress
-      - shell: pwsh
-        run: ./qa/standard-release/package.ps1
-      - run: pip install pefile
-      - run: python qa/standard-release/check-icon.py
-      - uses: actions/upload-artifact@v4
-        with: {name: standard-gold-verified, path: delivery, retention-days: 90}
   publish:
-    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: standard-gold-verified, path: delivery}
+        with:
+          name: standard-gold-verified
+          path: delivery
+          run-id: 49560299326
+          github-token: ${{ github.token }}
       - run: pip install requests
       - run: python qa/standard-release/publish.py
         env:
