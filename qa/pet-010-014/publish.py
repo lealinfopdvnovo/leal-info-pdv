@@ -1,0 +1,73 @@
+import json,os,re,hashlib,zipfile,subprocess,base64
+from pathlib import Path
+import google.auth
+from google.auth.transport.requests import AuthorizedSession
+folder=Path("qa-input")
+codes=("010","014")
+expected={"010":"lealinfoconectado@gmail.com","014":"lealinfopdvnovo2@gmail.com"}
+creds,_=google.auth.default(scopes=["https://www.googleapis.com/auth/datastore"])
+s=AuthorizedSession(creds)
+root="https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/"
+def get(path,missing=False):
+ r=s.get(root+path,timeout=25)
+ if missing and r.status_code==404:return None
+ r.raise_for_status()
+ return r.json()
+def val(f,k,typ): return f.get(k,{}).get(typ)
+# Nothing is written until both legitimate active identities and missing catalog entries pass.
+for code in codes:
+ d=get("clients/"+code);f=d["fields"]
+ assert val(f,"active","booleanValue") is True, "Client not active: "+code
+ assert (val(f,"email","stringValue") or "").strip().lower()==expected[code], "Client email mismatch: "+code
+ activation=val(f,"publishedActivationId","stringValue")
+ assert activation and re.fullmatch("[a-f0-9]{64}",activation), "Missing activation: "+code
+ key=get("activationKeys/"+activation)["fields"]
+ assert val(key,"enabled","booleanValue") is True,"Activation disabled: "+code
+ signed=json.loads(val(key,"signedLicense","stringValue"))
+ payload=json.loads(base64.b64decode(signed["Payload"]))
+ assert str(payload["ClientCode"])==code and payload["Active"] is True
+ assert payload["LicensedEmail"].strip().lower()==expected[code]
+ assert payload["ServerSerial"]=="EMAIL1-"+activation
+ assert get("petProdHomologation/"+code,missing=True) is None,"Existing catalog; no overwrite: "+code
+ package=folder/f"pet-{code}.zip"
+ with zipfile.ZipFile(package) as z:
+  assert sorted(z.namelist())==["Extensions/PET/Pet.dll","Extensions/PET/manifest.json"]
+  m=json.loads(z.read("Extensions/PET/manifest.json"))
+  assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.0","10.473","10.474",1,"Pet.dll")
+  assert hashlib.sha256(z.read("Extensions/PET/Pet.dll")).hexdigest()==m["Sha256"]
+ meta={"clientCode":code,"activationId":activation,"version":"1.0","coreVersion":"10.473","sha256":hashlib.sha256(package.read_bytes()).hexdigest()}
+ (folder/f"pet-{code}-meta.json").write_text(json.dumps(meta))
+ print("PASS active licence and unused catalog entry:",code)
+# Sign exclusively those two packages; key is only in protected environment.
+for code in codes:
+ subprocess.run(["node","qa/global-unificada/homologation/sign-010-014.mjs",str(folder/f"pet-{code}.zip"),str(folder/f"pet-{code}-meta.json"),str(folder/f"pet-{code}-signed.json")],check=True)
+# Publish immutable private package assets, only after both license checks passed.
+repo="lealinfopdvnovo/leal-info-pdv-pets"
+def gh(*a):
+ return subprocess.check_output(["gh",*a],text=True).strip()
+assert json.loads(gh("api","repos/"+repo))["private"] is True
+tag="pet-homol-010-014-v1.0-"+os.environ["GITHUB_RUN_ID"]
+gh("release","create",tag,"--repo",repo,"--prerelease","--latest=false","--title","PET 010 e 014 - 1.0",*[str(folder/f"pet-{code}.zip") for code in codes])
+release=json.loads(gh("release","view",tag,"--repo",repo,"--json","assets,isDraft,isPrerelease"))
+assert release["isPrerelease"] and not release["isDraft"]
+assets={a["name"]:a["apiUrl"].split("/")[-1] for a in release["assets"]}
+def field(v):
+ if isinstance(v,bool):return {"booleanValue":v}
+ if isinstance(v,int):return {"integerValue":str(v)}
+ if isinstance(v,str):return {"stringValue":v}
+ if isinstance(v,dict):return {"mapValue":{"fields":{k:field(x) for k,x in v.items()}}}
+ raise TypeError(type(v))
+writes=[]
+for code in codes:
+ env=json.loads((folder/f"pet-{code}-signed.json").read_text())
+ asset=assets[f"pet-{code}.zip"];assert re.fullmatch("[1-9][0-9]*",asset)
+ doc={"suspended":False,"envelope":env,"assetId":asset}
+ writes.append({"update":{"name":"projects/novo-91da7436/databases/(default)/documents/petProdHomologation/"+code,"fields":{k:field(v) for k,v in doc.items()}},"currentDocument":{"exists":False}})
+# Atomic commit: either both new catalog docs are created, or neither.
+r=s.post(root.rstrip("/")+":commit",json={"writes":writes},timeout=25)
+r.raise_for_status()
+assert len(r.json()["writeResults"])==2
+for code in codes:
+ f=get("petProdHomologation/"+code)["fields"]
+ assert val(f,"suspended","booleanValue") is False and val(f,"assetId","stringValue")==assets[f"pet-{code}.zip"]
+ print("PASS catalog active:",code,"PET 1.0; core 10.473")
