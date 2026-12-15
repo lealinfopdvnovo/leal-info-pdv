@@ -1,7 +1,7 @@
-name: PDV 10.471 limpo - candidato sem publicacao
+name: PDV 10.472 - APK email e aparelhos - candidato sem publicacao
 on:
   push:
-    branches: [qa/clean-common-10471]
+    branches: [qa/apk-phones-pdv-20261215]
     paths: ['qa/clean10471/**', '.github/workflows/clean10471.yml']
 permissions:
   contents: read
@@ -78,7 +78,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
-          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.3'){throw 'Version mismatch'}
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.472.0.0'){throw 'Version mismatch'}
           $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.license','.protected','.leallicenca','.lealrede')}
           if($forbidden){throw 'Customer data in installer'}
           if(Test-Path candidate/publish_setup/Extensions/PET/Pet.dll){throw 'Candidate must not bundle a PET'}
@@ -90,9 +90,9 @@ jobs:
           Push-Location candidate
           try { & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' 'INSTALADOR_LEAL_INFO_PDV_V10_130.iss'; if($LASTEXITCODE){throw 'Installer build failed'} } finally {Pop-Location}
           New-Item delivery -ItemType Directory -Force | Out-Null
-          Copy-Item candidate/SETUP_PRONTO/Instalar_LEAL_INFO_PDV_10_471_TESTE.exe delivery/
+          Copy-Item candidate/SETUP_PRONTO/Instalar_LEAL_INFO_PDV_10_472_APK_TESTE.exe delivery/
           Get-FileHash delivery/*.exe | Format-List | Out-File delivery/SHA256.txt
-          $setup=(Resolve-Path delivery/Instalar_LEAL_INFO_PDV_10_471_TESTE.exe).Path
+          $setup=(Resolve-Path delivery/Instalar_LEAL_INFO_PDV_10_472_APK_TESTE.exe).Path
           $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
           $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
           if($p.ExitCode -ne 0){throw 'Candidate installation failed'}
@@ -101,7 +101,7 @@ jobs:
           'PASS setup limpo instalado, hash conferido; testes físicos 009 PENDENTES' | Set-Content delivery/RESULTADO.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: global-10471-clean-candidate
+          name: pdv-10472-apk-candidate
           path: delivery/
           if-no-files-found: error
           retention-days: 30

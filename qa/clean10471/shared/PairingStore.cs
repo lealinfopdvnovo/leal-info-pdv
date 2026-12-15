@@ -6,7 +6,8 @@ using LealInfoPDV;
 
 namespace LealInfoPDV.Pets.Shared;
 
-internal sealed record SavedPairing(string Activation, string Address, byte[] Key, string Token, string? Pair, string? Host);
+internal sealed record SavedPhone(string DeviceId, byte[] Key, string Token);
+internal sealed record SavedPairing(string Activation, string Address, byte[] Key, string Token, string? Pair, string? Host, string? DeviceId=null, SavedPhone[]? Additional=null);
 
 internal static class PairingStore
 {
@@ -33,6 +34,10 @@ internal static class PairingStore
     }
     static void Validate(SavedPairing value)
     {
+        if(value.DeviceId!=null&&!Regex.IsMatch(value.DeviceId,@"\A[a-f0-9]{32}\z"))throw new InvalidDataException();
+        if(value.Additional is {Length:>1})throw new InvalidDataException();
+        foreach(var phone in value.Additional??Array.Empty<SavedPhone>())
+            if(!Regex.IsMatch(phone.DeviceId,@"\A[a-f0-9]{32}\z")||phone.DeviceId==value.DeviceId||phone.Key.Length!=32||!Regex.IsMatch(phone.Token,@"\A[A-Fa-f0-9]{64}\z"))throw new InvalidDataException();
         if(string.IsNullOrWhiteSpace(value.Activation)||value.Key.Length!=32||
            !Regex.IsMatch(value.Token,"\\A[A-Fa-f0-9]{64}\\z")||
            !System.Net.IPAddress.TryParse(value.Address,out _)||
@@ -50,6 +55,7 @@ internal static class PairingStore
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough)){
                 file.Write(encrypted);file.Flush(true);
             }
+            if(File.Exists(FileName)&&!File.Exists(FileName+".before-two-phones"))File.Copy(FileName,FileName+".before-two-phones",false);
             File.Move(temp,FileName,true);
         } finally {CryptographicOperations.ZeroMemory(plain);if(File.Exists(temp))File.Delete(temp);}
     }

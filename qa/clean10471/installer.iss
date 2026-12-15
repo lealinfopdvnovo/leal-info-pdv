@@ -1,4 +1,4 @@
-#define MyAppVersion "10.471"
+#define MyAppVersion "10.472"
 [Setup]
 AppId={{B3A457A9-AC6F-4B36-91F8-6D582B7DC471}
 AppName=LEAL INFO PDV 10.471 TESTE
@@ -9,7 +9,7 @@ DisableDirPage=yes
 DefaultGroupName=LEAL INFO PDV 10.471 TESTE
 UsePreviousAppDir=no
 OutputDir=SETUP_PRONTO
-OutputBaseFilename=Instalar_LEAL_INFO_PDV_10_471_TESTE
+OutputBaseFilename=Instalar_LEAL_INFO_PDV_10_472_APK_TESTE
 SetupIconFile=Assets\lealinfo.ico
 Compression=lzma2
 SolidCompression=yes

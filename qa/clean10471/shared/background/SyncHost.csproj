@@ -7,7 +7,7 @@
 </PropertyGroup>
 <ItemGroup>
   <Compile Include="Program.cs"/><Compile Include="../MobileConfiguration.cs"/><Compile Include="../MobileSession.cs"/>
-  <Compile Include="../PairingStore.cs"/><Compile Include="../RelayHost.cs"/>
+  <Compile Include="../PairingStore.cs"/><Compile Include="../PhoneAccess.cs"/><Compile Include="../RelayHost.cs"/>
   <Compile Include="../FinancePeriod.cs"/><Compile Include="../SyncProcessLease.cs"/>
   <Compile Include="../BackgroundPolicy.cs"/>
   <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.12"/>

@@ -6,8 +6,20 @@ namespace LealInfoPDV.Pets.Shared;
 
 internal sealed record MobileConfiguration(string ClientCode)
 {
+    internal static bool IsMainComputer
+    {
+        get {
+            try {
+                var t=typeof(IPetToolbarHost).Assembly.GetType("LealInfoPDV.Network.NetworkConfiguration",true)!;
+                t.GetMethod("Load",BindingFlags.Public|BindingFlags.Static)!.Invoke(null,null);
+                var current=t.GetProperty("Current",BindingFlags.Public|BindingFlags.Static)!.GetValue(null);
+                var mode=current?.GetType().GetProperty("Mode")?.GetValue(current) as string;
+                return mode is "local" or "server";
+            }catch{return false;}
+        }
+    }
     internal const string BaseOrigin = "https://leal-pdv-mobile.lealinfopdvnovo.workers.dev";
-    internal string PetVersion => "10.471";
+    internal string PetVersion => "10.472-candidate";
     internal string QrVersion => "2";
     internal string RelayOrigin => BaseOrigin + "/clients/" + ClientCode;
     internal string PairingFile => $"mobile-{ClientCode}-pairing.bin";

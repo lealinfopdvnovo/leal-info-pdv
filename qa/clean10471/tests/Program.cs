@@ -11,6 +11,19 @@ class Program {
   var net=a.GetType("LealInfoPDV.Network.NetworkLicense",true)!;
   var config=a.GetType("LealInfoPDV.Pets.Shared.MobileConfiguration",true)!;
   var qr=a.GetType("LealInfoPDV.Pets.Shared.PairingQr",true)!;
+  var network=a.GetType("LealInfoPDV.Network.NetworkConfiguration",true)!;
+  var networkPath=(string)network.GetProperty("PathName",S)!.GetValue(null)!;
+  var originalConfig=File.Exists(networkPath)?File.ReadAllBytes(networkPath):null;
+  try {
+   Directory.CreateDirectory(Path.GetDirectoryName(networkPath)!);
+   foreach(var mode in new[]{"local","server","terminal","invalid"}){
+    var value=Activator.CreateInstance(network)!;network.GetProperty("Mode")!.SetValue(value,mode);
+    network.GetMethod("Save",S)!.Invoke(null,new[]{value});
+    var main=(bool)config.GetProperty("IsMainComputer",S)!.GetValue(null)!;
+    if(main!=(mode is "local" or "server"))throw new Exception("Terminal role gate failed");
+   }
+   Console.WriteLine("PASS disk-backed network role: local/server allowed; terminal/invalid refused");
+  } finally {if(originalConfig==null)File.Delete(networkPath);else File.WriteAllBytes(networkPath,originalConfig);network.GetMethod("Load",S)!.Invoke(null,null);}
   using var rsa=RSA.Create(2048);
   var serial="EMAIL1-"+new string('a',64);
   foreach(var code in new[]{"009","010","014","987654321","004","006","008"})foreach(var plan in new[]{"standard","plus","pro"}){

@@ -11,7 +11,7 @@ internal static class SyncAutostart
     static string RunName=>MobileConfiguration.Current.AutostartName;
     internal static void Attach(Form owner)
     {
-        if(!Auth.IsAdmin)return;
+        if(!Auth.IsAdmin||!MobileConfiguration.IsMainComputer)return;
         var desktop=SyncProcessLease.Acquire("desktop");
         if(desktop==null)return;
         var timer=new System.Windows.Forms.Timer{Interval=5000};

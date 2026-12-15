@@ -15,6 +15,7 @@ internal static class MobileSession
     static Type Core(string name) => typeof(IPetToolbarHost).Assembly.GetType("LealInfoPDV."+name,true)!;
     static string? Identity()
     {
+        if(!MobileConfiguration.IsMainComputer)return null;
 #if SYNC_BACKGROUND
         try { BackgroundPolicy.RefreshLicense(); } catch { return null; }
 #else
@@ -106,22 +107,24 @@ internal static class MobileSession
             void ClearQr(){PairingQrImage.Clear(qr);manualDetails=null;manual.Enabled=false;}
             dialog.Controls.AddRange(new Control[]{new Label{Left=24,Top=18,Width=460,Text="Endereço deste computador na rede local"},address,internet,info,qr,manual,start,stop});
             var cancel=new CancellationTokenSource();
-            bool closing=false, revoke=false;
+            bool closing=false, revoke=false, running=false;
+            Action? rotateQr=null;
             void Revoke(){PairingStore.Delete();revoke=true;closing=true;dialog.Close();}
             stop.Click+=(_,_)=>{try{Revoke();}catch{MessageBox.Show(dialog,"Não foi possível remover o vínculo salvo. Tente novamente.");}};
-            dialog.FormClosing+=(_,e)=>{if(!closing && e.CloseReason==CloseReason.UserClosing && !start.Enabled){e.Cancel=true;dialog.Hide();}};
+            dialog.FormClosing+=(_,e)=>{if(!closing && e.CloseReason==CloseReason.UserClosing && running){e.Cancel=true;dialog.Hide();}};
             owner.FormClosed+=(_,_)=>{closing=true;cancel.Cancel();if(!dialog.IsDisposed)dialog.Close();};
             dialog.FormClosed+=(_,_)=>{cancel.Cancel();ClearQr();};
             async Task Run(){
-                start.Enabled=address.Enabled=internet.Enabled=false;
-                try { saved=PairingStore.Load(id);await Serve((IPAddress)address.SelectedItem!,id,email,info,internet.Checked,(route,pin)=>{ClearQr();qr.Image=PairingQrImage.Render(route,pin,internet.Checked);manualDetails="IP ou acesso: "+route+"\nCódigo de vínculo: "+pin;manual.Enabled=true;},ClearQr,cancel.Token,saved,()=>revoke); }
+                running=true;start.Enabled=address.Enabled=internet.Enabled=false;
+                try { saved=PairingStore.Load(id);await Serve((IPAddress)address.SelectedItem!,id,email,info,internet.Checked,(route,pin)=>{ClearQr();qr.Image=PairingQrImage.Render(route,pin,internet.Checked);manualDetails="IP ou acesso: "+route+"\nCódigo de vínculo: "+pin;manual.Enabled=true;},ClearQr,cancel.Token,saved,()=>revoke, action=>{rotateQr=action;start.Enabled=true;start.Text="Gerar QR Code";}); }
                 catch(Exception) { if(!cancel.IsCancellationRequested) info.Text=internet.Checked?"Conexão indisponível. Confira a internet e a licença do PDV. A rede local continua disponível.":"Não foi possível iniciar a conexão. Confira o IP e a porta 47826."; }
                 finally {
+                    running=false;rotateQr=null;
                     if(automatic && !dialog.IsDisposed){closing=true;dialog.Close();}
                     else if(!cancel.IsCancellationRequested){start.Enabled=true;address.Enabled=internet.Enabled=!PairingStore.Exists;}
                 }
             }
-            start.Click+=async (_,_)=>await Run();
+            start.Click+=async (_,_)=>{if(rotateQr!=null)rotateQr();else await Run();};
             dialog.FormClosed+=(_,_)=>{if(ReferenceEquals(current,dialog))current=null;};
             current=dialog;
             if(saved!=null && saved.Pair==null){
@@ -161,12 +164,12 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
         if(token==null||!System.Text.RegularExpressions.Regex.IsMatch(token,@"\A"+code+@"\.[a-f0-9]{64}\z")||expires<=DateTimeOffset.UtcNow||expires>DateTimeOffset.UtcNow.AddMinutes(6))return null;
         cachedBearer=token;cachedIdentity=id;bearerExpires=expires;return token;
     }
-    static async Task Serve(IPAddress ip,string id,string email,Label info,bool internet,Action<string,string> showQr,Action clearQr,CancellationToken stop,SavedPairing? saved,Func<bool> revoke)
+    static async Task Serve(IPAddress ip,string id,string email,Label info,bool internet,Action<string,string> showQr,Action clearQr,CancellationToken stop,SavedPairing? saved,Func<bool> revoke,Action<Action> setRotate)
     {
         using var processLease=SyncProcessLease.Acquire("listener")??throw new IOException("Outro processo atende o celular.");
         using var listener=new TcpListener(ip,47826);
         listener.Start(4);
-        string code=RandomNumberGenerator.GetInt32(100000000).ToString("D8",System.Globalization.CultureInfo.InvariantCulture);
+        string code="";DateTimeOffset qrUntil=DateTimeOffset.MinValue;bool qrShown=false;
         byte[]? linkKey=saved?.Key;
         int failures=0;
         info.Text="Preparando QR Code…";
@@ -175,7 +178,8 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
         if(saved==null)lifetime.CancelAfter(TimeSpan.FromMinutes(5));
         using var authorizationTimer=new System.Windows.Forms.Timer{Interval=2000};
         authorizationTimer.Tick+=(_,_)=>{
-            try { if(Identity()!=id || saved!=null && !PairingStore.Exists)lifetime.Cancel(); }
+            try { if(Identity()!=id || saved!=null && !PairingStore.Exists)lifetime.Cancel();
+                if(qrShown&&DateTimeOffset.UtcNow>=qrUntil){clearQr();qrShown=false;} }
             catch { lifetime.Cancel(); }
         };
         authorizationTimer.Start();
@@ -186,14 +190,17 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
                 relay=await RelayHost.StartAsync(ip,()=>RelayBearer(id),()=>{PairingStore.Delete();lifetime.Cancel();},lifetime.Token,saved?.Pair,saved?.Host);
 
             }
-            if(saved!=null){
-                if(relay!=null)await relay.PairedAsync();
-                BackgroundStatus="LEAL INFO • Sincronização APK";
-                info.Text="Vínculo restaurado • aguardando consultas do celular.\nFechar ou atualizar o PDV preserva a autorização.";
-            } else {
-            showQr(relay?.PairCode??ip.ToString(),code);
-            info.Text="No celular, toque em Ler QR Code do PC e aponte a câmera para o código ao lado.\n\n"+(internet?"Internet • Wi-Fi / 4G / 5G":"Rede local • mesmo Wi-Fi do PC")+"\n\nUse em até 5 minutos. Depois confira a referência nos dois aparelhos.";
+            if(saved!=null&&relay!=null)await relay.PairedAsync();
+            void Rotate(){
+                code=RandomNumberGenerator.GetInt32(100000000).ToString("D8",System.Globalization.CultureInfo.InvariantCulture);
+                qrUntil=DateTimeOffset.UtcNow.AddMinutes(5);qrShown=true;
+                lifetime.CancelAfter(saved==null?TimeSpan.FromMinutes(5):Timeout.InfiniteTimeSpan);
+                showQr(relay?.PairCode??ip.ToString(),code);
+                info.Text="Leia o QR no aplicativo com o e-mail desta licença.\n\nVálido por 5 minutos. Até dois celulares autorizados, um em uso por vez.";
             }
+            setRotate(Rotate);
+            if(saved==null)Rotate();
+            else {BackgroundStatus="LEAL INFO • Sincronização APK";info.Text="Vínculo restaurado. Para adicionar outro celular, gere um QR Code.";}
             while(!lifetime.IsCancellationRequested) {
                 using var client=await listener.AcceptTcpClientAsync(lifetime.Token);
                 if(!Local(((IPEndPoint)client.Client.RemoteEndPoint!).Address)) continue;
@@ -208,7 +215,14 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
                     await stream.ReadExactlyAsync(salt,ct);
                     challenge=SHA256.HashData(challenge.Concat(salt).ToArray())[..24];
                     byte[] secret;
-                    bool pairing=linkKey==null;
+                    string incomingDevice=Convert.ToHexString(salt.AsSpan(0,16)).ToLowerInvariant();
+                    SavedPhone? selected=null;
+                    if(saved!=null){
+                        if(saved.DeviceId==incomingDevice||saved.DeviceId==null)selected=new SavedPhone(saved.DeviceId??incomingDevice,saved.Key,saved.Token);
+                        else selected=saved.Additional?.FirstOrDefault(x=>x.DeviceId==incomingDevice);
+                    }
+                    bool pairing=selected==null;
+                    if(pairing&&DateTimeOffset.UtcNow>=qrUntil){await stream.WriteAsync(new byte[]{2},ct);continue;}
                     await stream.WriteAsync(new byte[]{pairing?(byte)1:(byte)0},ct);
                     if(pairing) {
                         using var local=ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -220,7 +234,7 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
                         peer.ImportSubjectPublicKeyInfo(peerBytes,out int used);
                         if(used!=91 || peer.KeySize!=256) continue;
                         secret=local.DeriveKeyFromHash(peer.PublicKey,HashAlgorithmName.SHA256,challenge,Encoding.ASCII.GetBytes(code));
-                    } else secret=linkKey!;
+                    } else secret=selected!.Key;
                     using var cipher=new AesGcm(secret,16);
                     var header=new byte[2];
                     await stream.ReadExactlyAsync(header,ct);
@@ -242,36 +256,66 @@ System.Diagnostics.Trace.WriteLine(e.ToString());
                     } else if(MobileConfiguration.Current.QrVersion!="1") continue;
                     object reply=new {error="Vínculo inválido ou expirado."};
                     bool end=false;
-                    if(token==null && action=="pair") {
-                        if(string.Equals(email,req.GetProperty("email").GetString()?.Trim(),StringComparison.OrdinalIgnoreCase)){
+                    string device=req.TryGetProperty("deviceId",out var deviceValue)?deviceValue.GetString()??"":"";
+                    if(device!=incomingDevice||!System.Text.RegularExpressions.Regex.IsMatch(device,@"\A[a-f0-9]{32}\z"))continue;
+                    if(pairing&&action=="pair"){
+                        var enrollment=await PhoneAccess.Call(req.TryGetProperty("phoneCode",out var otp)&&!string.IsNullOrEmpty(otp.GetString())?"verify":"enroll",req,id,()=>RelayBearer(id),ct);
+                        if(enrollment.TryGetProperty("error",out _)||enrollment.TryGetProperty("codeRequired",out _))reply=enrollment;
+                        else {
                             var fingerprint=Convert.ToHexString(SHA256.HashData(secret))[..6];
                             timeout.CancelAfter(60000);
-                            if(MessageBox.Show(info.FindForm(),"Confirme apenas se o celular exibir a mesma referência:\n\n"+fingerprint,
-                               "Autorizar celular • "+MobileConfiguration.Current.ClientCode,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes ||
-                               ct.IsCancellationRequested || Identity()!=id) break;
-                            clearQr();
-                            linkKey=secret;
-                            token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                            try {
-                                PairingStore.Save(new SavedPairing(id,ip.ToString(),linkKey,token,relay?.PairCode,relay?.HostKey));
+                            if(MessageBox.Show(info.FindForm(),"Confirme apenas se o celular exibir a mesma referência:\n\n"+fingerprint,"Autorizar celular",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes||ct.IsCancellationRequested||Identity()!=id)continue;
+                            if(enrollment.TryGetProperty("grant",out var grant)){
+                                var committed=await PhoneAccess.Call("commit",PhoneAccess.With(req,"phoneGrant",grant.GetString()!),id,()=>RelayBearer(id),ct);
+                                if(committed.TryGetProperty("error",out _)){reply=committed;}
+                                else reply=new {ok=true};
+                            } else reply=new {ok=true};
+                            if(JsonSerializer.SerializeToElement(reply).TryGetProperty("ok",out _)){
+                                string phoneToken=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                                var phone=new SavedPhone(device,secret,phoneToken);
+                                if(saved==null)saved=new SavedPairing(id,ip.ToString(),secret,phoneToken,relay?.PairCode,relay?.HostKey,device);
+                                else {
+                                    if((saved.Additional?.Length??0)>=1)throw new InvalidOperationException("Limite de celulares.");
+                                    saved=saved with {Additional=new[]{phone}};
+                                }
+                                PairingStore.Save(saved);linkKey=saved.Key;token=saved.Token;
                                 if(relay!=null)await relay.PairedAsync();
-                            } catch {PairingStore.Delete();lifetime.Cancel();throw new IOException();}
-                            reply=new {token};
-                            lifetime.CancelAfter(Timeout.InfiniteTimeSpan);
-                            info.Text="Celular vinculado • "+MobileConfiguration.Current.ClientCode+"\n"+(internet?"Wi-Fi / 4G / 5G\n":"Rede local\n")+"O X oculta a janela. Reiniciar preserva o vínculo.\nUse Desvincular para remover a autorização.";
-                        } else reply=new {error="E-mail diferente da licença do PDV."};
-                    } else if(token!=null && req.GetProperty("token").GetString()==token) {
-                        reply=new {error="Consulta não reconhecida pelo PET."};
-                        if(action=="unlink"){PairingStore.Delete();reply=new {ok=true};end=true;if(relay!=null)await relay.RevokeAsync();}
-                        if(action is "sales" or "period" or "cash" or "moves" or "report" or "release"){
-                            try {
-                                int page=req.GetProperty("page").GetInt32();
-                                reply=action=="release"?Release(page):Finance(action,page,req.GetProperty("query").GetString()??"");
-                            }catch {reply=new {error="Consulta indisponível. Confira o período e o PDV."};}
+                                clearQr();qrShown=false;qrUntil=DateTimeOffset.MinValue;
+                                lifetime.CancelAfter(Timeout.InfiniteTimeSpan);
+                                reply=new {token=phoneToken,clientCode=MobileConfiguration.Current.ClientCode,activationId=id};
+                                info.Text="Celular autorizado. A sessão de uso é exclusiva; os vínculos permanecem salvos.";
+                            }
                         }
-                        if(action=="products") {
-                            try {reply=ReadProducts(req.GetProperty("page").GetInt32(),req.GetProperty("query").GetString()??"");}
-                            catch {reply=new {error="Não foi possível ler os produtos."};}
+                    }else if(selected!=null&&req.TryGetProperty("token",out var supplied)&&supplied.GetString()==selected.Token){
+                        if(saved!.DeviceId==null){
+                            var enrollment=await PhoneAccess.Call("enroll",req,id,()=>RelayBearer(id),ct);
+                            if(enrollment.TryGetProperty("error",out _)||enrollment.TryGetProperty("codeRequired",out _))reply=enrollment;
+                            else {
+                                if(enrollment.TryGetProperty("grant",out var grant))enrollment=await PhoneAccess.Call("commit",PhoneAccess.With(req,"phoneGrant",grant.GetString()!),id,()=>RelayBearer(id),ct);
+                                if(enrollment.TryGetProperty("error",out _))reply=enrollment;
+                                else {saved=saved with{DeviceId=device};PairingStore.Save(saved);}
+                            }
+                        }
+                        if(saved.DeviceId!=null){
+                            var policyAction=action=="phone-claim"?"claim":action=="phone-release"?"release":action=="unlink"?"forget":"authorize";
+                            var access=await PhoneAccess.Call(policyAction,req,id,()=>RelayBearer(id),ct);
+                            reply=access;
+                            if(access.TryGetProperty("ok",out var accessOk)&&accessOk.ValueKind==JsonValueKind.True&&action!="phone-release"){
+                                if(action=="unlink"){
+                                    if(saved.DeviceId==device){
+                                        var other=saved.Additional?.SingleOrDefault();
+                                        if(other==null){PairingStore.Delete();end=true;if(relay!=null)await relay.RevokeAsync();}
+                                        else {saved=saved with{DeviceId=other.DeviceId,Key=other.Key,Token=other.Token,Additional=null};PairingStore.Save(saved);}
+                                    }else{saved=saved with{Additional=null};PairingStore.Save(saved);}
+                                    reply=new {ok=true};
+                                }else if(action is "sales" or "period" or "cash" or "moves" or "report" or "release"){
+                                    try{int page=req.GetProperty("page").GetInt32();reply=action=="release"?Release(page):Finance(action,page,req.GetProperty("query").GetString()??"");}
+                                    catch{reply=new{error="Consulta indisponível. Confira o período e o PDV."};}
+                                }else if(action=="products"){
+                                    try{reply=ReadProducts(req.GetProperty("page").GetInt32(),req.GetProperty("query").GetString()??"");}
+                                    catch{reply=new{error="Não foi possível ler os produtos."};}
+                                }
+                            }
                         }
                     }
                     var bytes=JsonSerializer.SerializeToUtf8Bytes(reply);
