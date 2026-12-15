@@ -1,0 +1,25 @@
+    // Explicit administrator-requested replacement. Existing renewal entry points retain their cross-client rejection.
+    internal void ReplaceEmailActivation(string signed, string email, string shortSerial, string expectedIdentity)
+    {
+        lock (gate)
+        {
+            var normalized = Licensing.EmailSerialActivation.NormalizeEmail(email);
+            var fingerprint = Licensing.EmailSerialActivation.Fingerprint(normalized, shortSerial);
+            var terms = Licensing.EmailSerialActivation.Validate(signed, normalized, fingerprint, publicKey);
+            var current = TermsUnsafe();
+            if (current.ServerSerial != expectedIdentity)
+                throw new InvalidDataException("A licença local mudou. Feche esta janela e tente novamente.");
+            if (terms.ClientCode == current.ClientCode && terms.ServerSerial == current.ServerSerial)
+            {
+                ActivateEmail(signed, email, shortSerial);
+                return;
+            }
+            if (terms.ExpiresUtc <= EffectiveNow()) throw new InvalidDataException("Licença vencida.");
+            var previous = state; var previousSerial = serial;
+            state = new LicenseState { SignedLicense = signed, ActivationEmail = normalized,
+                ActivationFingerprint = fingerprint, LastSeenUtc = previous.LastSeenUtc };
+            serial = terms.ServerSerial;
+            try { Save(); } catch { state = previous; serial = previousSerial; throw; }
+        }
+    }
+

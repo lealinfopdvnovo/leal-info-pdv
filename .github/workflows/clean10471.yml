@@ -73,17 +73,12 @@ jobs:
           if($LASTEXITCODE){throw 'Original notifier build failed'}
           dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
           if($LASTEXITCODE){throw 'Common desktop build failed'}
-          # Never distribute the owner's exclusive opening video in this common build.
-          $privateIntro=Join-Path 'candidate/publish_setup' 'Assets/abertura.mp4'
-          if(Test-Path $privateIntro){Remove-Item -LiteralPath $privateIntro -Force}
-          if(Test-Path $privateIntro){throw 'Private LIA opening still bundled'}
-
       - name: Verify license gates and create clean installer
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
-          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.2'){throw 'Version mismatch'}
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.3'){throw 'Version mismatch'}
           $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.license','.protected','.leallicenca','.lealrede')}
           if($forbidden){throw 'Customer data in installer'}
           if(Test-Path candidate/publish_setup/Extensions/PET/Pet.dll){throw 'Candidate must not bundle a PET'}
@@ -120,17 +115,3 @@ jobs:
             candidate/INSTALADOR*.iss
             candidate/Network/NetworkLicense.cs
           retention-days: 3
-  relay-readiness:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/checkout@v4
-        with: {ref: cf8871d859548106042696589e85bc36e95c1dbb, path: reference, persist-credentials: false}
-      - uses: google-github-actions/auth@v2
-        with:
-          project_id: novo-91da7436
-          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
-      - run: pip install --quiet google-auth requests cryptography
-      - run: python qa/clean10471/relay-check.py

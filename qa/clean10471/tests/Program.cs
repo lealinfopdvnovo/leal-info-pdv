@@ -31,6 +31,37 @@ class Program {
    }
    try {net.GetMethod("Decode",S)!.Invoke(null,new object[]{envelope,"EMAIL1-"+new string('c',64),rsa.ExportSubjectPublicKeyInfoPem()});throw new Exception("Cross serial accepted");}catch(TargetInvocationException e) when(e.InnerException is InvalidDataException){}
   }
+  // Exercise the actual replacement method against an isolated Windows protected store.
+  var tmp=Path.Combine(Path.GetTempPath(),"pdv-activation-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmp);
+  try {
+   var file=Path.Combine(tmp,"network.license");
+   var store=Activator.CreateInstance(net,new object?[]{file,"UNACTIVATED",rsa.ExportSubjectPublicKeyInfoPem()})!;
+   var activation=a.GetType("LealInfoPDV.Licensing.EmailSerialActivation",true)!;
+   const string email="same@example.invalid";
+   const string oldSerial="LEAL-11111111-11111111-11111111-11111111";
+   const string newSerial="LEAL-22222222-22222222-22222222-22222222";
+   string Finger(string value)=>(string)activation.GetMethod("Fingerprint",S)!.Invoke(null,new object[]{email,value})!;
+   string Signed(string code,string key,string plan,long revision,bool active=true){
+    var bytes=JsonSerializer.SerializeToUtf8Bytes(new{ServerSerial="EMAIL1-"+Finger(key),ComputerLimit=2,BillingMode="unico",ExpiresUtc=(string?)null,SellerContact="test",Revision=revision,LicenseId="fixture",Plan=plan,ClientCode=code,Active=active,AdditionalTerminals=0,ActivationBinding="email-serial-v1",LicensedEmail=email,DistributionProfile="universal-v1"});
+    return JsonSerializer.Serialize(new{Payload=Convert.ToBase64String(bytes),Signature=Convert.ToBase64String(rsa.SignData(bytes,HashAlgorithmName.SHA256,RSASignaturePadding.Pss))});
+   }
+   const BindingFlags I=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+   net.GetMethod("ActivateEmail",I)!.Invoke(store,new object[]{Signed("009",oldSerial,"standard",100),email,oldSerial});
+   var original=File.ReadAllBytes(file);string identity="EMAIL1-"+Finger(oldSerial);
+   var replace=net.GetMethod("ReplaceEmailActivation",I)!;
+   foreach(var bad in new[]{(Signed("010",newSerial,"pro",1),"other@example.invalid",newSerial,identity),(Signed("010",newSerial,"pro",1),email,oldSerial,identity),(Signed("010",newSerial,"pro",1,false),email,newSerial,identity),(Signed("006",newSerial,"pro",1),email,newSerial,identity),(Signed("010",newSerial,"pro",1),email,newSerial,"EMAIL1-"+new string('f',64))}){
+    bool rejected=false;try{replace.Invoke(store,new object[]{bad.Item1,bad.Item2,bad.Item3,bad.Item4});}catch(TargetInvocationException e) when(e.InnerException is InvalidDataException){rejected=true;}
+    if(!rejected || !original.SequenceEqual(File.ReadAllBytes(file)))throw new Exception("Invalid switch changed original activation");
+   }
+   replace.Invoke(store,new object[]{Signed("010",newSerial,"pro",1),email,newSerial,identity});
+   var reopened=Activator.CreateInstance(net,new object?[]{file,"EMAIL1-"+Finger(newSerial),rsa.ExportSubjectPublicKeyInfoPem()})!;
+   var terms=net.GetProperty("Terms")!.GetValue(reopened)!;
+   if((string)terms.GetType().GetProperty("ClientCode")!.GetValue(terms)! != "010" || (string)terms.GetType().GetProperty("Plan")!.GetValue(terms)! != "pro")throw new Exception("Replacement did not survive reload");
+   var before=File.ReadAllBytes(file);bool refused=false;
+   try{net.GetMethod("ActivateEmail",I)!.Invoke(reopened,new object[]{Signed("009",oldSerial,"standard",101),email,oldSerial});}catch(TargetInvocationException e) when(e.InnerException is InvalidDataException){refused=true;}
+   if(!refused || !before.SequenceEqual(File.ReadAllBytes(file)))throw new Exception("Ordinary renewal cross-client protection weakened");
+   Console.WriteLine("PASS actual Windows protected store: explicit 009 Standard -> 010 Pro, same email distinct serial, restart reload; wrong email/serial, inactive, retired and stale identity rejected unchanged; normal renewal still rejects other clients. Synthetic fixtures only.");
+  } finally {Directory.Delete(tmp,true);}
   using var apk=a.GetManifestResourceStream("LealInfoPDV.MobileUpdate.apk")??throw new Exception("APK missing");
   if(Convert.ToHexString(SHA256.HashData(apk)).ToLowerInvariant()!="d783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c")throw new Exception("APK changed");
   if(a.GetType("LealInfoPDV.Pets.Shared.SyncTray")!=null)throw new Exception("Old hide-window tray must not run");

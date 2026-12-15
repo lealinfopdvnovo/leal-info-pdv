@@ -1,0 +1,46 @@
+    // Local-only transaction: no HTTP requests and no changes to any customer record.
+    internal static async Task<string> CommitEmailActivationAsync(string signed, string email, string shortSerial,
+        string expectedIdentity)
+    {
+        email = EmailSerialActivation.NormalizeEmail(email);
+        shortSerial = EmailSerialActivation.NormalizeSerial(shortSerial);
+        var fingerprint = EmailSerialActivation.Fingerprint(email, shortSerial);
+        var terms = EmailSerialActivation.Validate(signed, email, fingerprint);
+        await Gate.WaitAsync();
+        try
+        {
+            var licensePath = Path.Combine(Database.AppFolder, "network.license");
+            var identity = EmailSerialActivation.ResolveLocalIdentity(licensePath);
+            if (identity != expectedIdentity) throw new InvalidDataException("A ativação local mudou. Tente novamente.");
+            var store = new NetworkLicense(licensePath, identity);
+            var backup = Path.Combine(Database.AppFolder, "activation-backups", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(backup);
+            var oldLicense = File.Exists(licensePath) ? File.ReadAllBytes(licensePath) : null;
+            var oldQueue = File.Exists(QueuePath) ? File.ReadAllBytes(QueuePath) : null;
+            if (oldLicense != null) File.WriteAllBytes(Path.Combine(backup, "network.license"), oldLicense);
+            if (oldQueue != null) File.WriteAllBytes(Path.Combine(backup, "phase2a-company-sync.protected"), oldQueue);
+            try
+            {
+                store.ReplaceEmailActivation(signed, email, shortSerial, expectedIdentity);
+                var past = Read();
+                if (past?.ClientCode != terms.ClientCode || past.Email != email || past.Serial != shortSerial)
+                    ProtectedFile.Write(QueuePath, new Pending(terms.ClientCode, email, shortSerial, null, null, null));
+            }
+            catch
+            {
+                RestoreBytes(licensePath, oldLicense);
+                RestoreBytes(QueuePath, oldQueue);
+                throw;
+            }
+            return backup;
+        }
+        finally { Gate.Release(); }
+    }
+    private static void RestoreBytes(string path, byte[]? bytes)
+    {
+        if (bytes == null) { if (File.Exists(path)) File.Delete(path); return; }
+        var temporary = path + ".restore-" + Guid.NewGuid().ToString("N");
+        File.WriteAllBytes(temporary, bytes);
+        File.Move(temporary, path, true);
+    }
+
