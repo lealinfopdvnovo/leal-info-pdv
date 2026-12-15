@@ -1,0 +1,83 @@
+name: PET 010 e 014 - entrega pontual e catalogo protegido
+on:
+  push:
+    branches: [qa/pet-010-014-universal-20261215]
+    paths: ['.github/workflows/pet-010-014-activate.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pet-prod-010-014-activation
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.401'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: qa-input
+      - name: Prepare R4 verified incremental update
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path qa-input/rollback/LealInfoPDV.dll).Path
+          if((Get-FileHash $dll).Hash -ne '5B0BA516D8CB4FC963121D081824F022E4F9A139439589A7D4C26424556D5DE1'){throw 'Wrong R4'}
+          if((Get-FileHash qa-input/LEAL_INFO_PDV_V10_473_UPDATE.zip).Hash -ne 'B7780603B8C6718699EF2F36798B6E5CEB2FE2C3225D7DD539B673A34C2F90DF'){throw 'Wrong tested ZIP'}
+          dotnet new console -f net10.0 -o resource-probe
+          Copy-Item qa/lia-opening/Resources.cs resource-probe/Program.cs -Force
+          dotnet run --project resource-probe -- "$dll" "${{ github.workspace }}/r4-resources"
+          if($LASTEXITCODE){throw 'Resource extraction failed'}
+          $nh=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('TransactionalUpdateWorker')))
+          New-Item delivery -ItemType Directory -Force | Out-Null
+          Copy-Item "r4-resources/$nh.bin" delivery/worker.ps1
+          Copy-Item qa-input/LEAL_INFO_PDV_V10_473_UPDATE.zip delivery/
+          Copy-Item qa/pet-010-014/Atualizar_PET.cmd delivery/
+          $script=(Get-Content qa/pet-010-014/Atualizar_PET.ps1 -Raw).Replace('__WORKER_SHA__',(Get-FileHash delivery/worker.ps1).Hash)
+          $script | Set-Content delivery/Atualizar_PET.ps1 -Encoding UTF8
+          [void][ScriptBlock]::Create((Get-Content delivery/Atualizar_PET.ps1 -Raw))
+          [void][ScriptBlock]::Create((Get-Content delivery/worker.ps1 -Raw))
+          'PASS validated R4 worker, ZIP integrity and PowerShell syntax. Physical installation PENDING.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atualizacao_PET_010_014
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 30
+  catalog:
+    needs: package
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: qa-input
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Validate source and publish exactly 010 and 014
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          echo 'b7780603b8c6718699ef2f36798b6e5ceb2fe2c3225d7dd539b673a34c2f90df  qa-input/LEAL_INFO_PDV_V10_473_UPDATE.zip' | sha256sum -c -
+          python qa/pet-010-014/publish.py
+      - name: Remove protected binding files
+        if: always()
+        run: rm -rf qa-input
