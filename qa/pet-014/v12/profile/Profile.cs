@@ -58,6 +58,8 @@ internal sealed class Bridge : IDisposable
                 throw new InvalidOperationException("Unsupported splash state");
             curtain.Bounds = new Rectangle(-32000, -32000, 1, 1);
             curtain.Show();
+            EnableWindow(curtain.Handle, false);
+            if(IsWindowEnabled(curtain.Handle)) throw new InvalidOperationException("Visual bridge must not accept input");
             var b = splash.Bounds;
             if (!SetWindowPos(curtain.Handle, splash.Handle, b.X, b.Y, b.Width, b.Height, 0x0010))
                 throw new InvalidOperationException("Could not position the visual bridge");
@@ -97,6 +99,8 @@ internal sealed class Bridge : IDisposable
         timer.Dispose();
         curtain.Dispose();
     }
+    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hwnd, bool enable);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError=true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
     private sealed class Curtain : Form
