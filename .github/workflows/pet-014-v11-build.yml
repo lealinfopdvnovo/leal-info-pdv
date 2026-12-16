@@ -1,0 +1,81 @@
+name: PET 014 - QA 1.1 sem publicacao
+on:
+  push:
+    branches: [qa/pet-014-homologacao-20261216]
+    paths: ['.github/workflows/pet-014-v11-build.yml','qa/pet-014/v11/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Compile only PET 014 and run loader and rollback probes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path previous/candidate/LealInfoPDV.dll).Path
+          if ((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0') { throw 'Wrong reference core' }
+          if ((Get-FileHash previous/LEAL_INFO_PDV_V10_473_UPDATE.zip).Hash -ine 'b7780603b8c6718699ef2f36798b6e5ceb2fe2c3225d7dd539b673a34c2f90df') { throw 'Wrong reference package' }
+          $out=Join-Path $env:RUNNER_TEMP 'pet014-v11'
+          dotnet build qa/pet-014/v11/profile/Pet.csproj -c Release -o $out "-p:CoreDll=$dll" "-p:PetIdentity=014"
+          if($LASTEXITCODE){throw 'Build failed'}
+          python qa/pet-014/v11/package.py 014 (Join-Path $out 'LealInfoPDV.Pet.Profile.dll')
+          if($LASTEXITCODE){throw 'Packaging failed'}
+          $p='qa/pet-014/v11/probe/Probe.csproj'
+          $fixture=Join-Path $env:RUNNER_TEMP '014-pet-update-test'
+          $new=(Resolve-Path delivery/pet-014.zip).Path
+          $hash=(Get-FileHash $new).Hash.ToLowerInvariant()
+          Expand-Archive previous/pet-014.zip $fixture
+          New-Item -ItemType File ($fixture+'/QA-ISOLATED') | Out-Null
+          Set-Content ($fixture+'/data-sentinel.txt') 'isolated test data'
+          $old=(Get-FileHash ($fixture+'/Extensions/PET/Pet.dll')).Hash
+          $oldm=(Get-FileHash ($fixture+'/Extensions/PET/manifest.json')).Hash
+          $sentinel=(Get-FileHash ($fixture+'/data-sentinel.txt')).Hash
+          dotnet run --project $p -- "$dll" "$fixture/Extensions/PET" 014 load 1.0
+          if($LASTEXITCODE){throw 'Previous PET invalid'}
+          dotnet run --project $p -- "$dll" "delivery/pet-014/Extensions/PET" 014 load 1.1
+          if($LASTEXITCODE){throw 'New PET invalid'}
+          dotnet run --project $p -- "$dll" "delivery/pet-014/Extensions/PET" 010 reject
+          if($LASTEXITCODE){throw 'Isolation failed'}
+          dotnet run --project $p -- "$dll" "delivery/pet-014/Extensions/PET" 003 reject
+          if($LASTEXITCODE){throw 'Isolation failed'}
+          dotnet run --project $p -- "$dll" "$fixture/absent" 014 empty
+          if($LASTEXITCODE){throw 'Optional PET failed'}
+          $worker=Join-Path $env:RUNNER_TEMP 'worker014.ps1'
+          dotnet run --project $p -- "$dll" "$worker" 014 extract
+          if($LASTEXITCODE){throw 'Worker extract failed'}
+          $ps=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $fixture -Package $new -Sha256 $hash -Version 1.1 -GlobalVersion 10.473 -Identity 014
+          if($LASTEXITCODE){throw 'Prepare failed'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $fixture -Identity 014 -Fault copy-Pet.dll
+          if($LASTEXITCODE -ne 73){throw 'Expected injected fault missing'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Recover -App $fixture -Identity 014
+          if($LASTEXITCODE -or (Get-FileHash ($fixture+'/Extensions/PET/Pet.dll')).Hash -ne $old -or (Get-FileHash ($fixture+'/Extensions/PET/manifest.json')).Hash -ne $oldm){throw 'Rollback failed'}
+          Write-Host 'PASS rollback restored both original files'
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Prepare -App $fixture -Package $new -Sha256 $hash -Version 1.1 -GlobalVersion 10.473 -Identity 014
+          if($LASTEXITCODE){throw 'Retry prepare failed'}
+          & $ps -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Apply -App $fixture -Identity 014
+          if($LASTEXITCODE){throw 'Apply failed'}
+          dotnet run --project $p -- "$dll" "$fixture/Extensions/PET" 014 load 1.1
+          if($LASTEXITCODE -or (Get-FileHash ($fixture+'/data-sentinel.txt')).Hash -ne $sentinel){throw 'Apply or data preservation failed'}
+          Write-Host 'PASS isolated worker replacement and sentinel preservation; no real PDV launch'
+          Write-Host "PET 014 ZIP SHA256 $hash"
+          Set-Content delivery/SHA256.txt $hash -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-014-v11-only
+          path: |
+            delivery/pet-014.zip
+            delivery/SHA256.txt
+          if-no-files-found: error
