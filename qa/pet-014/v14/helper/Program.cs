@@ -192,6 +192,11 @@ internal static class Program
         try
         {
             if(args.Length==3&&args[0]=="--qa")return await Qa(args[1],args[2]);
+            if(args.Length==1&&args[0]=="--startup")
+            {
+                var config=Path.Combine(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","..")),"agent.ini");
+                await Run(ReadIni(config,"Application"),config);return 0;
+            }
             if(args.Length!=2)return 2;
             await Run(args[0],args[1]);return 0;
         }
