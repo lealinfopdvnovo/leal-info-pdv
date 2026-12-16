@@ -112,6 +112,17 @@ class Test
                 Console.WriteLine("PASS timeout removes visual bridge even if login absent");
                 // Actual reference login, with a synthetic active 014 licence, no credentials submitted.
                 Set("014","plus");
+                // Disposable GitHub Windows runner only: initialize new synthetic local user database.
+                Assert(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true","Not isolated GitHub QA");
+                var db=a.GetType("LealInfoPDV.Database",true)!;
+                var dbFile=(string)db.GetProperty("DbPath",S)!.GetValue(null)!;
+                Assert(!File.Exists(dbFile),"Refusing existing database");
+                Environment.SetEnvironmentVariable("PATH",root+";"+Environment.GetEnvironmentVariable("PATH"));
+                db.GetMethod("Initialize",S)!.Invoke(null,null);
+                var auth=a.GetType("LealInfoPDV.Auth",true)!;
+                var create=auth.GetMethods(S).Single(m=>m.Name=="CreateUser"&&m.GetParameters().Length==7);
+                create.Invoke(null,new object[]{"QA Fixture","qa-fixture",Guid.NewGuid().ToString("N"),"ADMINISTRADOR","fixture@example.invalid","",false});
+                Assert((int)auth.GetMethod("UserCount",S)!.Invoke(null,null)! == 1,"Fixture user missing");
                 var loginType=a.GetType("LealInfoPDV.LoginForm",true)!;
                 using(var actual=(Form)Activator.CreateInstance(loginType,true)!)
                 {
