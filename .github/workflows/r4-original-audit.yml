@@ -1,0 +1,72 @@
+name: R4 original - auditoria Windows isolada e sem publicacao
+on:
+  push:
+    branches: [qa/r4-bandeirinha-auditoria-20261215]
+    paths: ['.github/workflows/r4-original-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify and install only original commercial bytes in ephemeral runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $original=Join-Path $env:RUNNER_TEMP 'R4-original.exe'
+          Invoke-WebRequest 'https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/pdv-10.471-r4-standart-gold-20261215/LEAL.INFO.PDV.STANDART.EXE' -OutFile $original
+          $sha=(Get-FileHash $original).Hash.ToLowerInvariant()
+          if($sha -ne 'bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf'){throw 'R4 hash mismatch'}
+          $app=Join-Path $env:RUNNER_TEMP 'R4-original-audit'
+          $p=Start-Process $original -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$app+'"')) -Wait -PassThru
+          if($p.ExitCode){throw 'Original installation failed'}
+          if(Test-Path (Join-Path $app 'Extensions/PET/manifest.json')){throw 'Unexpected PET manifest'}
+          if(Test-Path (Join-Path $app 'Extensions/PET/Pet.dll')){throw 'Unexpected PET DLL'}
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          $dll=Join-Path $app 'LealInfoPDV.dll'
+          $exe=Join-Path $app 'LealInfoPDV.exe'
+          $a=[Reflection.Assembly]::LoadFile($dll)
+          $resources=$a.GetManifestResourceNames()
+          $resources | Set-Content evidence/resources.txt
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.UpdateNotifier.Native')
+          if(!$stream){throw 'Embedded notifier absent'}
+          $mem=[IO.MemoryStream]::new()
+          try{$stream.CopyTo($mem);$bytes=$mem.ToArray()}finally{$stream.Dispose();$mem.Dispose()}
+          $native=Join-Path $env:RUNNER_TEMP 'R4-notifier-original.exe'
+          [IO.File]::WriteAllBytes($native,$bytes)
+          $versions=@{installerSha=$sha;dllSha=(Get-FileHash $dll).Hash;exeSha=(Get-FileHash $exe).Hash;dllVersion=(Get-Item $dll).VersionInfo.FileVersion;exeVersion=(Get-Item $exe).VersionInfo.FileVersion;embeddedNotifierSha=(Get-FileHash $native).Hash;noPet=$true;realLicenseUsed=$false;PDVStarted=$false;publication=$false}
+          $versions | ConvertTo-Json | Tee-Object evidence/binary.json
+          $ascii=[Text.Encoding]::ASCII.GetString($bytes)
+          $unicode=[Text.Encoding]::Unicode.GetString($bytes)
+          $unicodeOdd=[Text.Encoding]::Unicode.GetString($bytes,1,$bytes.Length-1)
+          foreach($s in @($ascii,$unicode,$unicodeOdd)){[regex]::Matches($s,'[ -~]{5,}') | ForEach-Object Value | Where-Object {$_ -match 'Update|Install|version\.json|PetUpdatesEnabled|ShellExecute|CreateProcess|central-atualiza|notifier|https://|download'} } | Sort-Object -Unique | Set-Content evidence/notifier-strings.txt
+          Get-Content evidence/notifier-strings.txt
+      - name: Decompile actual managed paths only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          dotnet tool install ilspycmd --tool-path "$env:RUNNER_TEMP/ilspy" --version 9.1.0.7988
+          if($LASTEXITCODE){throw 'ILSpy installation failed'}
+          $tool=Join-Path $env:RUNNER_TEMP 'ilspy/ilspycmd.exe'
+          $dll=Join-Path $env:RUNNER_TEMP 'R4-original-audit/LealInfoPDV.dll'
+          & $tool -l c $dll | Set-Content evidence/types.txt
+          if($LASTEXITCODE){throw 'List types failed'}
+          foreach($t in @('Program','ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','PetRuntime','PetFirstProvisioning','InitialMigrationCoordinator','Licensing.HotmartBrandSplashForm','Licensing.BrandSplashForm')){
+            $type='LealInfoPDV.'+$t
+            & $tool -t $type $dll | Set-Content ("evidence/"+$t+'.cs')
+            if($LASTEXITCODE){throw ('Decompile failed '+$type)}
+          }
+          foreach($n in @('ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','Program','PetFirstProvisioning','Licensing.HotmartBrandSplashForm')){
+            Write-Output "=== $n ==="
+            Select-String -Path ("evidence/"+$n+'.cs') -Pattern 'manifest.json|CurrentVersion|CheckForUpdatesAsync|ShowAsync|BeginAsync|PetUpdatesEnabled|EnsurePresent|Initialize\(|ReportReady|--central-atualizacoes|--update-transaction|--maintenance|--manutencao|HotmartBrandSplash|BrandSplash|Plan|LIA|NotifierRoute|HandleCommand|PetRuntime|PetFirstProvisioning|DownloadAndApply' -Context 1,1 | ForEach-Object { $_.ToString() }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-original-readonly-audit
+          path: evidence/
+          retention-days: 7
