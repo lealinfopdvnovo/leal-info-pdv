@@ -1,0 +1,30 @@
+name: APK auth live modules read-only
+on:
+  push:
+    branches: [qa/apk-biometria-publicacao-20261216]
+    paths: ['.github/workflows/apk-auth-license-inspect.yml']
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: pet-prod
+    steps:
+      - name: Inspect only APK auth modules
+        env:
+          TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,requests,email,hashlib,json
+          from email import policy
+          root='https://api.cloudflare.com/client/v4/accounts/ae33c41dc4b2b697c601c2442ce0cdba/workers/scripts/leal-pdv-apk-auth-006'
+          h={'Authorization':'Bearer '+os.environ['TOKEN']}
+          def get(path):
+             r=requests.get(root+path,headers=h,timeout=45);r.raise_for_status();return r
+          print('AUTH_ACTIVE',json.dumps(get('/deployments').json()['result']['deployments'][0]['versions']))
+          r=get('');m=email.message_from_bytes(('Content-Type: '+r.headers['content-type']+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+r.content,policy=policy.default)
+          for p in m.iter_parts():
+             n=p.get_filename() or p.get_param('name',header='content-disposition');d=p.get_payload(decode=True)
+             print('AUTH_MODULE',n,hashlib.sha256(d).hexdigest(),len(d))
+             if n in ['worker.mjs','worker.js','core.mjs']:print('AUTH_SOURCE_BEGIN',n);print(d.decode());print('AUTH_SOURCE_END',n)
+          print('AUTH_READ_ONLY_NO_WRITES')
+          PY
