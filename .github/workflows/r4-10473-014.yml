@@ -1,0 +1,147 @@
+name: QA014 - R4 10.473 private homologation repair
+on:
+  push:
+    branches: [qa/r4-10473-014-homologacao-20261215]
+    paths: ['.github/workflows/r4-10473-014.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - name: Install authentic R4 in disposable Windows runner and preserve embedded mobile resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=Join-Path $env:RUNNER_TEMP 'R4-commercial.exe'
+          Invoke-WebRequest 'https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/pdv-10.471-r4-standart-gold-20261215/LEAL.INFO.PDV.STANDART.EXE' -OutFile $setup
+          if((Get-FileHash $setup).Hash -ine 'bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf'){throw 'Original R4 installer mismatch'}
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 install failed'}
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+          $core=Join-Path $target 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Authentic R4 DLL mismatch'}
+          if(Test-Path (Join-Path $target 'Extensions/PET/manifest.json')){throw 'R4 fixture already has PET'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $a=[Reflection.Assembly]::LoadFile($core)
+          $shared='integration/qa/clean10471/shared'
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.SyncHost.zip')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path "$shared/background") 'host.zip'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.MobileUpdate.apk')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path 'integration/qa/clean10471') '31.apk'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/r4-10473-014/prepare.py
+          if($LASTEXITCODE){throw 'Candidate composition failed'}
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
+          if($LASTEXITCODE){throw 'Original notifier build failed'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Desktop build failed'}
+      - name: Execute Windows contract probes and build single guarded repair EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0'){throw 'Version mismatch'}
+          Copy-Item integration/qa/r4-10473-014/Probe.cs integration/qa/clean10471/tests/Program.cs -Force
+          dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
+          if($LASTEXITCODE){throw 'Windows contract test failed'}
+          dotnet publish integration/qa/r4-10473-014/guard/Qa014Guard.csproj -c Release -r win-x64 -o candidate/guard
+          if($LASTEXITCODE){throw 'QA guard build failed'}
+          Copy-Item integration/qa/r4-10473-014/installer.iss candidate/R4_QA014.iss
+          choco install innosetup --yes --no-progress
+          if($LASTEXITCODE){throw 'Inno Setup unavailable'}
+          Push-Location candidate
+          try { & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' 'R4_QA014.iss'; if($LASTEXITCODE){throw 'Installer build failed'} } finally {Pop-Location}
+          $setup=(Resolve-Path candidate/SETUP_PRONTO/LEAL_INFO_PDV_10_473_QA014_HOMOLOGACAO.exe).Path
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -eq 0){throw 'Unlicensed installation unexpectedly accepted'}
+          if((Get-FileHash (Join-Path $target 'LealInfoPDV.dll')).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Rejected install changed original'}
+          if(Test-Path (Join-Path $target '.qa014-r4-backup')){throw 'Rejected installation wrote backup'}
+          Write-Host 'PASS real setup rejected R4 with no signed local 014 license without changing R4.'
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Read existing signed 014 envelope only - isolated local fixture
+        shell: pwsh
+        run: |
+          python -m pip install --quiet google-auth requests cryptography
+          if($LASTEXITCODE){throw 'Python dependencies failed'}
+          python integration/qa/r4-10473-014/fixture-readonly.py
+          if($LASTEXITCODE){throw 'No eligible signed 014 fixture'}
+      - name: Exercise real in-place installer and verify data, license, background and APK preservation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $data=Join-Path $env:LOCALAPPDATA 'LealInfoPDV-10471-Teste'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $source=Join-Path $env:RUNNER_TEMP 'qa014-license-fixture.json'
+          $license=Join-Path $data 'network.license'
+          try {
+            [IO.File]::WriteAllBytes($license,[Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes($source),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+            Remove-Item $source -Force
+            $sentinel=Join-Path $data 'qa-preservation-sentinel.db'
+            [IO.File]::WriteAllBytes($sentinel,[Text.Encoding]::UTF8.GetBytes('isolated data preservation sentinel'))
+            $before=(Get-FileHash $license).Hash
+            $db=(Get-FileHash $sentinel).Hash
+            $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+            $guard=(Resolve-Path candidate/guard/Qa014Guard.exe).Path
+            $p=Start-Process $guard -ArgumentList ('"'+$target+'"') -Wait -PassThru
+            if($p.ExitCode -ne 0){throw ('Signed 014 local guard rejected: '+$p.ExitCode)}
+            $setup=(Resolve-Path candidate/SETUP_PRONTO/LEAL_INFO_PDV_10_473_QA014_HOMOLOGACAO.exe).Path
+            $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+            if($p.ExitCode -ne 0){throw ('Repair rejected: '+$p.ExitCode)}
+            $dll=Join-Path $target 'LealInfoPDV.dll'
+            if((Get-FileHash $dll).Hash -ne (Get-FileHash candidate/publish_setup/LealInfoPDV.dll).Hash){throw 'Installed DLL mismatch'}
+            if((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0'){throw 'Installed version mismatch'}
+            if((Get-FileHash $license).Hash -ne $before -or (Get-FileHash $sentinel).Hash -ne $db){throw 'Local data changed'}
+            if((Get-FileHash (Join-Path $target '.qa014-r4-backup/LealInfoPDV.dll')).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Rollback copy differs'}
+            if(Test-Path (Join-Path $target 'Assets/abertura.mp4')){throw 'LIA common opening remains'}
+            if(Test-Path (Join-Path $target 'Extensions/PET/manifest.json')){throw 'PET unexpectedly installed'}
+            python integration/qa/r4-10473-014/encrypt.py $setup
+            if($LASTEXITCODE){throw 'Encrypted delivery failed'}
+            'PASS real R4 installed and in-place replacement on isolated Windows with read-only signed 014 license fixture; original license and DB sentinel unchanged; backup matches original; no PET installed; no application start or live APK link. No production publication.' | Set-Content encrypted-delivery/RESULTADO.txt
+          } finally {
+            Remove-Item $source,$license -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa014-encrypted-installer
+          path: encrypted-delivery/
+          if-no-files-found: error
+          retention-days: 3
