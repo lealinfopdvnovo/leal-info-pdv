@@ -78,7 +78,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
-          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.3'){throw 'Version mismatch'}
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.471.0.4'){throw 'Version mismatch'}
           $forbidden=Get-ChildItem candidate/publish_setup -Recurse -File | Where-Object {$_.Extension -in @('.db','.sqlite','.license','.protected','.leallicenca','.lealrede')}
           if($forbidden){throw 'Customer data in installer'}
           if(Test-Path candidate/publish_setup/Extensions/PET/Pet.dll){throw 'Candidate must not bundle a PET'}
@@ -98,7 +98,7 @@ jobs:
           if($p.ExitCode -ne 0){throw 'Candidate installation failed'}
           if((Get-FileHash (Join-Path $target 'LealInfoPDV.dll')).Hash -ne (Get-FileHash $dll).Hash){throw 'Installed DLL mismatch'}
           if(Test-Path (Join-Path $target 'Extensions/PET/Pet.dll')){throw 'Unexpected installed PET'}
-          'PASS setup limpo instalado, hash conferido; testes físicos 009 PENDENTES' | Set-Content delivery/RESULTADO.txt
+          'PASS setup neutro instalado, hash conferido; primeiro PET e bandeirinha aguardam homologação física' | Set-Content delivery/RESULTADO.txt
       - uses: actions/upload-artifact@v4
         with:
           name: global-10471-clean-candidate
