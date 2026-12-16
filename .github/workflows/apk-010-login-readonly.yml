@@ -51,6 +51,14 @@ jobs:
             page=data.get('nextPageToken')
             if not page:break
           out.update(email_exact_matches=len(exact),email_normalized_matches=normalized,exact_match_includes_010='010' in exact)
+          matches=[]
+          for code in exact:
+            if not re.fullmatch(r'[0-9]{3,9}',code):continue
+            f=get('clients/'+code).get('fields',{})
+            key=val(f,'publishedActivationId')
+            k=get('activationKeys/'+key).get('fields',{}) if isinstance(key,str) and re.fullmatch('[a-f0-9]{64}',key) else {}
+            matches.append({'clientCode':code,'active':val(f,'active'),'plan':val(f,'plan'),'activation_enabled':val(k,'enabled')})
+          print('APK_DUPLICATE_CLIENT_CODES '+json.dumps(matches,sort_keys=True))
           if out['activation_id_valid']:
             f=get('activationKeys/'+aid).get('fields',{})
             out['activation_exists']=bool(f);out['activation_enabled']=val(f,'enabled') is True
