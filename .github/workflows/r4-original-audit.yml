@@ -43,7 +43,8 @@ jobs:
           $ascii=[Text.Encoding]::ASCII.GetString($bytes)
           $unicode=[Text.Encoding]::Unicode.GetString($bytes)
           $unicodeOdd=[Text.Encoding]::Unicode.GetString($bytes,1,$bytes.Length-1)
-          foreach($s in @($ascii,$unicode,$unicodeOdd)){[regex]::Matches($s,'[ -~]{5,}') | ForEach-Object Value | Where-Object {$_ -match 'Update|Install|version\.json|PetUpdatesEnabled|ShellExecute|CreateProcess|central-atualiza|notifier|https://|download'} } | Sort-Object -Unique | Set-Content evidence/notifier-strings.txt
+          $strings=foreach($s in @($ascii,$unicode,$unicodeOdd)){[regex]::Matches($s,'[ -~]{5,}') | ForEach-Object Value | Where-Object {$_ -match 'Update|Install|version\.json|PetUpdatesEnabled|ShellExecute|CreateProcess|central-atualiza|notifier|https://|download'} }
+          $strings | Sort-Object -Unique | Set-Content evidence/notifier-strings.txt
           Get-Content evidence/notifier-strings.txt
       - name: Decompile actual managed paths only
         shell: pwsh
