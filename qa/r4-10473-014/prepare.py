@@ -77,12 +77,6 @@ s=s[:start]+'''  var (minimum,maximum)=PetUpdateCompatibility.Read(AppContext.Ba
    catch(Exception e) when(e is HttpRequestException or TaskCanceledException or InvalidDataException or System.Security.Cryptography.CryptographicException)
    { issues.Add("PET: "+e.Message); }
   }'''+s[end:]
-# Remove obsolete local helper which referenced the disposed document.
-import re
-s,n=re.subn(r'(?m)^\s*string\? Bound\(string name\)\s*=>[^;]+;','',s,count=1)
-if n==0:
- s,n=re.subn(r'(?m)^\s*string\? Bound\(string name\)\s*\{[^{}]*\}','',s,count=1)
-assert n==1, 'original manifest bound helper not found'
 s=s.replace('PetRuntime.CurrentVersion??""','PetRuntime.CurrentVersion??"0.0"').replace('PetRuntime.CurrentVersion ?? ""','PetRuntime.CurrentVersion ?? "0.0"')
 p.write_text(s,encoding='utf-8')
 p=ROOT/'TransactionalUpdate.cs';s=p.read_text(encoding='utf-8-sig')
