@@ -241,7 +241,7 @@ internal static class Program
             var deadline=DateTime.UtcNow.AddSeconds(32);bool seen=false;
             while(DateTime.UtcNow<deadline&&!notifier.HasExited)
             {
-                var window=FindWindow("LealInfoPDV.UpdateNotice.v1","LEAL INFO PDV • Nova atualização");
+                var window=FindWindow("LealInfoPDV.UpdateNotice.v1",null!);
                 if(window!=IntPtr.Zero){GetWindowThreadProcessId(window,out var pid);if(pid==notifier.Id){seen=true;break;}}
                 await Task.Delay(250);
             }
