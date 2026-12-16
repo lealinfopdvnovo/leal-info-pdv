@@ -7,7 +7,7 @@ root=pathlib.Path(__file__).resolve().parent
 BASE='https://api.cloudflare.com/client/v4/accounts/ae33c41dc4b2b697c601c2442ce0cdba/workers/scripts/'
 G='leal-pdv-hotmart37';A='leal-pdv-apk-auth-006'
 EXPECTED={G:'f6c6d310-4a4c-48fd-b5b0-5c38417643b4',A:'e2851283-b44a-48f0-b687-488242ef370c'}
-HASHES={G:{'apk-mail-gateway.mjs':'61378e3f7a68784439984cacd67ba0f1d7fa7c867201b3f94a5dd0480ce4f667','panel-license-mail.mjs':'3cd5cad752c2f5c99250809c6f6566ee75d3888d7bb09a88cfe3b61e0b2e8408','worker.js':'fae0be4f9256d4eb5d20f1159ea87b3786e5ecae277ff60a0be9985cdf336702','apk-auth-core.mjs':'fdcf2478e5a2cb9cdda48e6a0c92014ac41e44af8efc3764e4e96963e11473db'},A:{'worker.js':'07a1174f3604309e12d68d3e4aa31c8d53fec5ca5d1ef7466661900528b58c3c'}}
+HASHES={G:{'01b44d3aa6bd46cb87c5752c9c36dff587d87d1e-home.html':'931b0428bbbf1fb8b1a71b6fb2eb149dc778f89582ef8781257c1774b0f5456f','9853a34123fae686f0342ddc520ae9e29a1b045e-original-seller-public.pem':'0fe604110fc73149aedc2c73a366e7448b28315a52885c8c9ec0aea23673399f','9c99f7da881b5a865352a85d30a57a0188914c70-politica-de-privacidade.html':'280a34125e962e74f5faacb37408f65456eef6abce1e5773ec90c7388f8797a7','apk-mail-gateway.mjs':'61378e3f7a68784439984cacd67ba0f1d7fa7c867201b3f94a5dd0480ce4f667','panel-license-mail.mjs':'3cd5cad752c2f5c99250809c6f6566ee75d3888d7bb09a88cfe3b61e0b2e8408','worker.js':'fae0be4f9256d4eb5d20f1159ea87b3786e5ecae277ff60a0be9985cdf336702','apk-auth-core.mjs':'fdcf2478e5a2cb9cdda48e6a0c92014ac41e44af8efc3764e4e96963e11473db'},A:{'worker.js':'07a1174f3604309e12d68d3e4aa31c8d53fec5ca5d1ef7466661900528b58c3c'}}
 TOKENS={G:os.environ['MAIL_TOKEN'],A:os.environ['AUTH_TOKEN']}
 def api(name,path='',method='GET',**kw):
  assert name in (G,A)
@@ -24,7 +24,7 @@ def settings(name):return api(name,'/settings').json()['result']
 def version(name,parts,s):
  md={k:s[k] for k in ('compatibility_date','compatibility_flags','observability','logpush','tail_consumers','placement') if s.get(k)}
  md.update(main_module=s.get('main_module') or 'worker.js',keep_bindings=['secret_text','plain_text'],bindings=[b for b in s['bindings'] if b['type'] not in ('secret_text','plain_text')],annotations={'workers/message':'APK 0.2.26 per-license authentication only, legacy routes retained'})
- f={'metadata':(None,json.dumps(md))};f.update({n:(n,data,'application/javascript+module' if n.endswith(('.js','.mjs')) else typ) for n,(data,typ) in parts.items()})
+ f={'metadata':(None,json.dumps(md),'application/json')};f.update({n:(n,data,'application/javascript+module' if n.endswith(('.js','.mjs')) else typ) for n,(data,typ) in parts.items()})
  return api(name,'/versions','POST',files=f).json()['result']['id']
 def deploy(name,v):api(name,'/deployments','POST',json={'strategy':'percentage','versions':[{'version_id':v,'percentage':100}]});assert active(name)==v
 def smoke():
@@ -72,7 +72,7 @@ edit(A,'worker.js',patch_auth(old[A]['worker.js'][0].decode(),scope))
 test=(root/'selected-gateway.test.mjs').read_text().replace("'./license-selection-gateway.mjs'","'./apk-mail-gateway.mjs'")
 (root/'runtime-gateway.test.mjs').write_text(test)
 subprocess.run(['node','--test',str(root/'runtime-route.test.mjs'),str(root/'runtime-gateway.test.mjs')],check=True)
-assert new[G]['panel-license-mail.mjs']==old[G]['panel-license-mail.mjs']
+assert all(new[G][n]==old[G][n] for n in old[G] if n not in ('apk-mail-gateway.mjs','worker.js'))
 assert new[G]['apk-auth-core.mjs']==old[G]['apk-auth-core.mjs']
 candidates={};changed=[]
 try:

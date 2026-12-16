@@ -108,3 +108,5 @@ jobs:
           JS
 
 # Emit exact runtime hash precheck before any deployment.
+
+# Preserve and pin all live static modules too.
