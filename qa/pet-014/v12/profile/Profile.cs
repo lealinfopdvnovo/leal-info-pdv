@@ -16,8 +16,7 @@ public sealed class Profile : IPetExtension
         try
         {
             var core = typeof(IPetExtension).Assembly;
-            var licence = core.GetType("LealInfoPDV.Licensing.InstallationLicense", false)?
-                .GetProperty("Current", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null);
+            var licence = core.GetType("LealInfoPDV.Licensing.InstallationLicense", false)?.GetProperty("Current", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null);
             if (licence is null) return false;
             object? Read(string name) => licence.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(licence);
             return Read("Active") is true && Read("ClientCode") is "014" && Read("Plan") is string plan && (plan == "plus" || plan == "pro");
