@@ -1,0 +1,26 @@
+name: QA014 - audit R4 activation telemetry read only
+on:
+  push:
+    branches: [qa/r4-10473-014-homologacao-20261215]
+    paths: ['.github/workflows/r4-10473-telemetry-readonly.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: pip install --quiet google-auth requests cryptography
+      - run: python qa/r4-10473-014/telemetry-readonly.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telemetry-readonly-encrypted
+          path: audit/activation-readonly.enc
+          if-no-files-found: error
+          retention-days: 3
