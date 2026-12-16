@@ -14,3 +14,5 @@ jobs:
       - run: python qa/apk-auth-inspect/audit_runtime.py
         env:
           CF_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+
+# Refresh read-only runtime hashes for per-license authentication diagnosis.
