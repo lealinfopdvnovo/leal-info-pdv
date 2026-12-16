@@ -56,15 +56,26 @@ jobs:
           $dll=Join-Path $env:RUNNER_TEMP 'R4-original-audit/LealInfoPDV.dll'
           & $tool -l c $dll | Set-Content evidence/types.txt
           if($LASTEXITCODE){throw 'List types failed'}
-          foreach($t in @('Program','ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','PetRuntime','PetFirstProvisioning','InitialMigrationCoordinator','Licensing.HotmartBrandSplashForm','Licensing.BrandSplashForm')){
-            $type='LealInfoPDV.'+$t
+          foreach($t in @('Program','ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','PetRuntime','PetFirstProvisioning','InitialMigrationCoordinator','Licensing.HotmartBrandSplashForm','Licensing.BrandSplashForm','MainForm','SplashForm','PetTransactionalUpdate','PetProductionUi','IndependentUpdater','UpdateService')){
+            $type=switch($t){'PetProductionUi' {'LealInfo.PetQa.PetProductionUi'} 'IndependentUpdater' {'LealInfo.Components.IndependentUpdater'} 'UpdateService' {'UpdateService'} default {'LealInfoPDV.'+$t}}
             & $tool -t $type $dll | Set-Content ("evidence/"+$t+'.cs')
             if($LASTEXITCODE){throw ('Decompile failed '+$type)}
           }
-          foreach($n in @('ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','Program','PetFirstProvisioning','Licensing.HotmartBrandSplashForm')){
+          foreach($n in @('ComponentUpdateCenter','TransactionalUpdate','UpdateManager','UpdateNotifierHost','Program','PetFirstProvisioning','Licensing.HotmartBrandSplashForm','MainForm','SplashForm','PetProductionUi','PetTransactionalUpdate','UpdateService')){
             Write-Output "=== $n ==="
-            Select-String -Path ("evidence/"+$n+'.cs') -Pattern 'manifest.json|CurrentVersion|CheckForUpdatesAsync|ShowAsync|BeginAsync|PetUpdatesEnabled|EnsurePresent|Initialize\(|ReportReady|--central-atualizacoes|--update-transaction|--maintenance|--manutencao|HotmartBrandSplash|BrandSplash|Plan|LIA|NotifierRoute|HandleCommand|PetRuntime|PetFirstProvisioning|DownloadAndApply' -Context 1,1 | ForEach-Object { $_.ToString() }
+            Select-String -Path ("evidence/"+$n+'.cs') -Pattern 'manifest.json|CurrentVersion|CheckForUpdatesAsync|ShowAsync|BeginAsync|PetUpdatesEnabled|EnsurePresent|Initialize\(|ReportReady|--central-atualizacoes|--update-transaction|--maintenance|--manutencao|HotmartBrandSplash|BrandSplash|Plan|LIA|NotifierRoute|HandleCommand|PetRuntime|PetFirstProvisioning|DownloadAndApply|OpenUpdateCenter|ShowUpdateCenter|Lia|LIA|CheckAsync|InstallAsync|UpdateService' -Context 1,1 | ForEach-Object { $_.ToString() }
           }
+      - name: Original native built-in self-test (no production network, no live license)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $fixture=Join-Path $env:RUNNER_TEMP 'R4-native-selftest'
+          New-Item -ItemType Directory -Force $fixture | Out-Null
+          $native=Join-Path $env:RUNNER_TEMP 'R4-notifier-original.exe'
+          $p=Start-Process $native -ArgumentList @('--self-test',('"'+$fixture+'"')) -Wait -PassThru
+          "NativeSelfTestExitCode=$($p.ExitCode)" | Tee-Object evidence/native-selftest-status.txt
+          if(Test-Path (Join-Path $fixture 'native-results.json')){Copy-Item (Join-Path $fixture 'native-results.json') evidence/; Get-Content evidence/native-results.json}
+          if($p.ExitCode){Write-Warning 'Native self-test unavailable or failed; never count as end-to-end test'}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
