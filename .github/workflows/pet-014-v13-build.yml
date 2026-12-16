@@ -1,0 +1,55 @@
+name: PET 014 - QA fade 1.3 sem publicacao
+on:
+  push:
+    branches: [qa/pet-014-homologacao-20261216]
+    paths: ['.github/workflows/pet-014-v13-build.yml','qa/pet-014/v13/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Compile only PET 014 and test native Windows direct-opening-to-login crossfade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path previous/candidate/LealInfoPDV.dll).Path
+          if ((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0') { throw 'Wrong reference core' }
+          if ((Get-FileHash previous/LEAL_INFO_PDV_V10_473_UPDATE.zip).Hash -ine 'b7780603b8c6718699ef2f36798b6e5ceb2fe2c3225d7dd539b673a34c2f90df') { throw 'Wrong reference package' }
+          $out=Join-Path $env:RUNNER_TEMP 'pet014-v13'
+          dotnet build qa/pet-014/v13/profile/Pet.csproj -c Release -o $out "-p:CoreDll=$dll" "-p:PetIdentity=014"
+          if($LASTEXITCODE){throw 'Build failed'}
+          $pet=Join-Path $out 'LealInfoPDV.Pet.Profile.dll'
+          python qa/pet-014/v13/package.py 014 $pet
+          if($LASTEXITCODE){throw 'Packaging failed'}
+          $p='qa/pet-014/v13/probe/Probe.csproj'
+          dotnet run --project $p -- "$dll" "delivery/pet-014/Extensions/PET" 014 load 1.3
+          if($LASTEXITCODE){throw 'PET loader failed'}
+          foreach($code in @('010','003')){
+            dotnet run --project $p -- "$dll" "delivery/pet-014/Extensions/PET" $code reject
+            if($LASTEXITCODE){throw 'Isolation failed'}
+          }
+          dotnet run --project qa/pet-014/v13/visual/Visual.csproj -- "$dll" "$pet"
+          if($LASTEXITCODE){throw 'Visual test failed'}
+          $hash=(Get-FileHash delivery/pet-014.zip).Hash.ToLowerInvariant()
+          Write-Host "PET 014 ZIP SHA256 $hash"
+          Set-Content delivery/SHA256.txt $hash -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-014-v13-visual-qa-only
+          path: |
+            delivery/pet-014.zip
+            delivery/SHA256.txt
+          if-no-files-found: error
