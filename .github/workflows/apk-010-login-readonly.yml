@@ -1,0 +1,68 @@
+name: APK 010 read-only login diagnosis
+on:
+  push:
+    branches: [qa/apk-010-login-readonly-20261216]
+    paths: ['.github/workflows/apk-010-login-readonly.yml']
+permissions: {contents: read}
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - run: python -m pip install --quiet google-auth requests cryptography
+      - name: Read-only license checks (no login, writes, or activation)
+        run: |
+          python - <<'PY'
+          import json,hashlib,re,base64,datetime
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          from cryptography.hazmat.primitives import serialization,hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          c,_=google.auth.default(scopes=['https://www.googleapis.com/auth/datastore']); s=AuthorizedSession(c)
+          b='https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents'
+          def get(p,params=None):
+            r=s.get(b+'/'+p,params=params,timeout=30)
+            if r.status_code==404:return {}
+            r.raise_for_status();return r.json()
+          def val(fields,k):
+            f=fields.get(k,{})
+            for t in ('stringValue','booleanValue','integerValue','timestampValue'):
+              if t in f:return f[t]
+          def digest(v):return hashlib.sha256(v.encode()).hexdigest() if isinstance(v,str) else None
+          expected='c4341d5aeb572910d266a5a0ee6bc2308f5a06acc38f42cd60345b4146094592'
+          target=get('clients/010').get('fields',{})
+          email=val(target,'email');aid=val(target,'publishedActivationId')
+          out={'client010_exists':bool(target),'email_exact_match':digest(email)==expected,'email_normalized_match':digest(email.strip().lower())==expected if isinstance(email,str) else False,'active':val(target,'active') is True,'plan_eligible':val(target,'plan') in ('plus','pro'),'activation_id_valid':bool(isinstance(aid,str) and re.fullmatch('[a-f0-9]{64}',aid))}
+          page=None;exact=[];normalized=0
+          while True:
+            params=[('pageSize',100),('mask.fieldPaths','email')]
+            if page:params.append(('pageToken',page))
+            data=get('clients',params)
+            for row in data.get('documents',[]):
+              v=val(row.get('fields',{}),'email')
+              if digest(v)==expected:exact.append(row['name'].rsplit('/',1)[1])
+              if isinstance(v,str) and digest(v.strip().lower())==expected:normalized+=1
+            page=data.get('nextPageToken')
+            if not page:break
+          out.update(email_exact_matches=len(exact),email_normalized_matches=normalized,exact_match_includes_010='010' in exact)
+          if out['activation_id_valid']:
+            f=get('activationKeys/'+aid).get('fields',{})
+            out['activation_exists']=bool(f);out['activation_enabled']=val(f,'enabled') is True
+            try:
+              e=json.loads(val(f,'signedLicense'));payload=base64.b64decode(e['Payload']);t=json.loads(payload)
+              out.update(signed_client_match=t.get('ClientCode')=='010',signed_active=t.get('Active') is True,signed_email_match=digest(str(t.get('LicensedEmail','')).strip().lower())==expected,signed_serial_match=t.get('ServerSerial')=='EMAIL1-'+aid,signed_binding_type=t.get('ActivationBinding')=='email-serial-v1',signed_revision_match=int(val(target,'lastRevision') or 0)==t.get('Revision'),signed_plan_match=t.get('Plan')==val(target,'plan'))
+              exp=t.get('ExpiresUtc')
+              out['signed_not_expired']=not exp or datetime.datetime.fromisoformat(exp.replace('Z','+00:00'))>datetime.datetime.now(datetime.timezone.utc)
+              pem=re.search(r'-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----',open('Network/SellerPublicKey.cs').read(),re.S).group().encode()
+              k=serialization.load_pem_public_key(pem)
+              try:k.verify(base64.b64decode(e['Signature']),payload,padding.PSS(mgf=padding.MGF1(hashes.SHA256()),salt_length=32),hashes.SHA256());out['signature_matches_repo_seller_key']=True
+              except Exception:out['signature_matches_repo_seller_key']=False
+            except Exception:out['signed_envelope_readable']=False
+          print('APK010_READ_ONLY_RESULT '+json.dumps(out,sort_keys=True))
+          PY
