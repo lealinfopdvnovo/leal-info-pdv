@@ -1,0 +1,42 @@
+name: PET 014 - homologacao exclusiva 10.473
+on:
+  push:
+    branches: [qa/pet-014-homologacao-20261216]
+    paths: ['.github/workflows/pet-014-catalog-homologation.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pet-prod-014-homologation
+  cancel-in-progress: false
+jobs:
+  catalog:
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: qa-input
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Validate active 014 licence and publish only its missing catalogue entry
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          echo 'b7780603b8c6718699ef2f36798b6e5ceb2fe2c3225d7dd539b673a34c2f90df  qa-input/LEAL_INFO_PDV_V10_473_UPDATE.zip' | sha256sum -c -
+          python qa/pet-014/publish.py
+      - name: Remove protected binding files
+        if: always()
+        run: rm -rf qa-input
