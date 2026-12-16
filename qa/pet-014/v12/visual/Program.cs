@@ -74,7 +74,10 @@ class Test
                 var ctor=bridge.GetConstructor(I,null,new[]{typeof(Form),typeof(Func<Form?>)},null)!;
                 using var transaction=(IDisposable)ctor.Invoke(new object[]{splash,(Func<Form?>)(()=>current)});
                 IntPtr h=(IntPtr)bridge.GetProperty("Handle",I)!.GetValue(transaction)!;
-                Assert(IsWindow(h)&&!IsWindowEnabled(h)&&Behind(splash.Handle,h),"Bridge disabled/z-order");
+                Console.WriteLine($"Bridge HWND check: exists={IsWindow(h)} enabled={IsWindowEnabled(h)} behind={Behind(splash.Handle,h)}");
+                Assert(IsWindow(h),"Bridge window missing");
+                Assert(!IsWindowEnabled(h),"Bridge accepts input");
+                Assert(Behind(splash.Handle,h),"Bridge not behind synthetic splash");
                 var styles=GetWindowLong(h,-20);
                 Assert((styles & 0x08000000)!=0 && (styles & 8)==0,"Bridge activation or topmost risk");
                 splash.Opacity=0; splash.Close(); await Task.Delay(150);
