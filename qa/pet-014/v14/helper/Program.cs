@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Win32;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Runtime.InteropServices;
@@ -15,7 +16,7 @@ internal static class Program
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     static string Hash(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    static string HashFile(string path)=>Hash(File.ReadAllBytes(path));
+    static string HashFile(string path){using var file=File.OpenRead(path);return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();}
     static string PathKey(string app)=>"LealInfoPDV.Notificador."+Hash(Encoding.UTF8.GetBytes(app.ToUpperInvariant()))[..16].ToUpperInvariant();
     static bool Same(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static void NoLink(string path)
@@ -112,6 +113,20 @@ internal static class Program
         }
         finally{File.Delete(temp);}
     }
+    const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    static bool StartupAllowed(string config,string key)
+    {
+        var prefs=Path.Combine(Path.GetDirectoryName(config)!,"preferences.ini");
+        NoLink(prefs);
+        if(File.Exists(prefs)&&File.ReadLines(prefs).Any(l=>l.Trim().Equals("StartupEnabled=0",StringComparison.OrdinalIgnoreCase)))return false;
+        using var run=Registry.CurrentUser.OpenSubKey(RunKey);
+        return run?.GetValue(key) is string;
+    }
+    static void RemoveStartup(string key)
+    {
+        using var run=Registry.CurrentUser.OpenSubKey(RunKey,true);
+        run?.DeleteValue("LealInfoPDV.PetOffer014."+key,false);
+    }
     static async Task Run(string app,string config)
     {
         app=Path.GetFullPath(app);config=Path.GetFullPath(config);
@@ -124,11 +139,14 @@ internal static class Program
         if(!Same(config,expected)||ReadIni(config,"Identity")!=Code||!Same(ReadIni(config,"Application"),app)||ReadIni(config,"PetUpdatesEnabled")!="1")return;
         var core=Path.Combine(folder,"LealInfoPDV.dll");NoLink(core);
         if(FileVersionInfo.GetVersionInfo(core).FileVersion!="10.473.0.0"||InstalledPet(folder)!=VersionPet)return;
-        using var mutex=new Mutex(false,"Local\\LealInfoPDV.PetOffer014."+key);
-        if(!mutex.WaitOne(TimeSpan.FromSeconds(20)))return;
+        var lockPath=Path.Combine(Path.GetDirectoryName(config)!,"pet-offer-014.lock");NoLink(lockPath);
+        using var lockFile=new FileStream(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         try
         {
             var hash=HashFile(core);var a=LoadCore(core);
+            var petDll=Path.Combine(folder,"Extensions","PET","Pet.dll");
+            var petManifest=Path.Combine(folder,"Extensions","PET","manifest.json");
+            var coreStamp=File.GetLastWriteTimeUtc(core);var petStamp=File.GetLastWriteTimeUtc(petDll);var manifestStamp=File.GetLastWriteTimeUtc(petManifest);
             var licenseType=Get(a,"LealInfoPDV.Licensing.InstallationLicense");
             var current=licenseType.GetProperty("Current",S)!;
             var seller=(string)Get(a,"LealInfoPDV.Network.SellerPublicKey").GetField("Pem",S)!.GetRawConstantValue()!;
@@ -138,14 +156,16 @@ internal static class Program
             if(!agent.StartsWith(Path.GetDirectoryName(config)!+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))return;
             using(var embedded=a.GetManifestResourceStream("LealInfoPDV.UpdateNotifier.Native")!)
             {using var ms=new MemoryStream();embedded.CopyTo(ms);if(Hash(ms.ToArray())!=HashFile(agent))return;}
+            if(!StartupAllowed(config,key) && !PdvOpen(app)){RemoveStartup(key);return;}
             var wait=DateTime.UtcNow.AddSeconds(90);
             while(!NotifierOpen(key,agent)&&DateTime.UtcNow<wait)await Task.Delay(1000);
             var next=DateTime.UtcNow;
             while(NotifierOpen(key,agent))
             {
+                if(!StartupAllowed(config,key))RemoveStartup(key);
                 if(ReadIni(config,"Identity")!=Code||ReadIni(config,"PetUpdatesEnabled")!="1"||
                     !Same(ReadIni(config,"Application"),app)||!Same(ReadIni(config,"Agent"),agent)||
-                    HashFile(core)!=hash||InstalledPet(folder)!=VersionPet)return;
+                    File.GetLastWriteTimeUtc(core)!=coreStamp||File.GetLastWriteTimeUtc(petDll)!=petStamp||File.GetLastWriteTimeUtc(petManifest)!=manifestStamp)return;
                 if(!PdvOpen(app)&&DateTime.UtcNow>=next)
                 {
                     next=DateTime.UtcNow.AddSeconds(30);
@@ -165,7 +185,7 @@ internal static class Program
                 await Task.Delay(2000);
             }
         }
-        finally{mutex.ReleaseMutex();}
+        finally{lockFile.Dispose();}
     }
     static async Task<int> Main(string[] args)
     {
@@ -175,7 +195,7 @@ internal static class Program
             if(args.Length!=2)return 2;
             await Run(args[0],args[1]);return 0;
         }
-        catch{return 1;}
+        catch(Exception e){if(args.Length==3&&args[0]=="--qa")Console.Error.WriteLine(e);return 1;}
     }
     static async Task<int> Qa(string core,string root)
     {
