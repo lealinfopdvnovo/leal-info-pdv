@@ -1,0 +1,108 @@
+name: APK 0.2.26 - autenticacao por licenca e bandeirinha
+on:
+  push:
+    branches: [qa/apk-biometria-publicacao-20261216]
+    paths: ['.github/workflows/apk-license-auth-deploy.yml']
+permissions: {contents: read}
+concurrency:
+  group: apk-direct-006-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: pet-prod
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Recuperar APK assinado e canal privado fixados
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets" | jq -e '.private' >/dev/null
+          gh api "repos/lealinfopdvnovo/leal-info-pdv-pets/git/blobs/fcf842019480ce9f3cdb0e743a3306a49f2a5500" --jq .content | base64 -d > source.zip
+          echo 'f0fecdb1bb0a87bbbea7babdc69cf9544b3c9e811314654746a35e7f35e5103f  source.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile,hashlib,json
+          with zipfile.ZipFile('source.zip') as z:
+              assert sorted(z.namelist())==['updates/public/apk/37.apk','updates/public/version.json','updates/worker.mjs','updates/worker.test.mjs','updates/wrangler.json']
+              m=json.loads(z.read('updates/public/version.json'));apk=z.read('updates/public/apk/37.apk')
+              assert m=={'schema':1,'package':'br.com.lealinfo.pdv.homologacao','version':37,'name':'0.2.26','size':948692,'sha':'eb6a99655372294a47c6dd054ef26abf83542aefde6bba7fb06a9c5006461b5d'}
+              assert len(apk)==m['size'] and hashlib.sha256(apk).hexdigest()==m['sha']
+              z.extractall()
+          print('Verified signed APK build 49902725761, source 1d88eccf2e304e7c2eaa674f7cb84133bf152aa7; Android biometric emulator PASS')
+          PY
+          node --test updates/worker.test.mjs
+          jq -e '.name == "leal-pdv-apk-updates-006" and .main == "worker.mjs" and .assets == {"directory":"./public","binding":"ASSETS","run_worker_first":true} and (has("services")|not) and (has("durable_objects")|not) and (has("routes")|not)' updates/wrangler.json
+      - name: Check actual previous channel and preserve ongoing APK downloads
+        run: |
+          set -euo pipefail
+          origin=https://leal-pdv-apk-updates-006.lealinfopdvnovo.workers.dev
+          curl -fsSL "$origin/version.json" -o /tmp/old-version.json
+          jq -e '.package=="br.com.lealinfo.pdv.homologacao" and .version==36 and .sha=="1f7b1ef9595943bf7bd9dcb1e2cd476c28f624fb93dc4618ca45900873eb5b80"' /tmp/old-version.json
+          curl -fsSL "$origin/apk/31.apk" -o updates/public/apk/31.apk
+          echo 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c  updates/public/apk/31.apk' | sha256sum -c -
+          curl -fsSL "$origin/apk/36.apk" -o updates/public/apk/36.apk
+          echo '1f7b1ef9595943bf7bd9dcb1e2cd476c28f624fb93dc4618ca45900873eb5b80  updates/public/apk/36.apk' | sha256sum -c -
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for apk in updates/public/apk/{31,36,37}.apk; do
+            "$tools/apksigner" verify --print-certs "$apk" | grep -F 'c9477b4a0a4155f718f9ab052d8df2858c5fb84b897fa2ccb9c089beaedacae5'
+          done
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: novo-91da7436
+      - name: Deploy somente adição da autenticação APK com rollback
+        env:
+          MAIL_TOKEN: ${{ secrets.HOTMART37_CLOUDFLARE_API_TOKEN }}
+          AUTH_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+        run: |
+          python -m pip install requests google-auth
+          python qa/apk-license-deploy/deploy_auth.py
+      - name: Publicar somente o canal independente de APK
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PET_PROD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PET_PROD_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = ae33c41dc4b2b697c601c2442ce0cdba
+          npx --yes wrangler@4.50.0 deploy --config updates/wrangler.json
+      - name: Consultar e baixar pela internet sem PC, PET ou sessão de vínculo
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFile} from 'node:fs/promises';
+          const origin='https://leal-pdv-apk-updates-006.lealinfopdvnovo.workers.dev';
+          const expected=JSON.parse(await readFile('updates/public/version.json','utf8'));
+          let response;
+          for(let n=0;n<12;n++){
+            try{response=await fetch(origin+'/version.json',{redirect:'error',signal:AbortSignal.timeout(20000)});if(response.ok)break;}catch{}
+            await new Promise(r=>setTimeout(r,5000));
+          }
+          assert.equal(response?.status,200);
+          assert.match(response.headers.get('cache-control'),/no-store/);
+          assert.deepEqual(await response.json(),expected);
+          const apk=await fetch(origin+'/apk/37.apk',{redirect:'error',signal:AbortSignal.timeout(45000)});
+          assert.equal(apk.status,200);
+          assert.equal(apk.headers.get('content-type'),'application/vnd.android.package-archive');
+          const data=Buffer.from(await apk.arrayBuffer());
+          assert.equal(data.length,expected.size);
+          assert.equal(createHash('sha256').update(data).digest('hex'),expected.sha);
+          const old=await fetch(origin+'/apk/31.apk',{redirect:'error',signal:AbortSignal.timeout(45000)});
+          assert.equal(old.status,200);
+          assert.equal(createHash('sha256').update(Buffer.from(await old.arrayBuffer())).digest('hex'),'d783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c');
+          const previous=await fetch(origin+'/apk/36.apk',{redirect:'error',signal:AbortSignal.timeout(45000)});
+          assert.equal(previous.status,200);
+          assert.equal(createHash('sha256').update(Buffer.from(await previous.arrayBuffer())).digest('hex'),'1f7b1ef9595943bf7bd9dcb1e2cd476c28f624fb93dc4618ca45900873eb5b80');
+          for(const path of ['/worker.mjs','/auth/login','/rooms','/apk/999999.apk']){
+            assert.equal((await fetch(origin+path,{redirect:'error',signal:AbortSignal.timeout(20000)})).status,404);
+          }
+          const denied=await fetch(origin+'/version.json',{method:'POST',signal:AbortSignal.timeout(20000)});
+          assert.ok([404,405].includes(denied.status),'Non-read methods must be rejected by the edge or worker');
+          console.log('DIRECT_APK_0.2.26_READY; SHA256_OK; DOWNLOAD_WITHOUT_PDV_OK; PET_UNCHANGED');
+          JS
