@@ -106,3 +106,5 @@ jobs:
           assert.ok([404,405].includes(denied.status),'Non-read methods must be rejected by the edge or worker');
           console.log('DIRECT_APK_0.2.26_READY; SHA256_OK; DOWNLOAD_WITHOUT_PDV_OK; PET_UNCHANGED');
           JS
+
+# Emit exact runtime hash precheck before any deployment.

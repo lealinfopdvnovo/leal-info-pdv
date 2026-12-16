@@ -55,7 +55,10 @@ def auth_probe():
  print('LIVE_CROSS_LICENSE_REJECTED')
 before=smoke();authHealth()
 old={n:modules(n) for n in (G,A)};configs={n:settings(n) for n in (G,A)}
-for n in (G,A):assert active(n)==EXPECTED[n] and hashes(old[n])==HASHES[n],'Runtime changed; refusing deployment'
+for n in (G,A):
+ current=active(n); actual=hashes(old[n])
+ print('RUNTIME_PRECHECK',n,current,json.dumps(actual,sort_keys=True),flush=True)
+ assert current==EXPECTED[n] and actual==HASHES[n],'Runtime changed; refusing deployment: '+n
 new={n:dict(old[n]) for n in (G,A)}
 def edit(n,p,text):new[n][p]=(text.encode(),old[n][p][1])
 scope=(root/'license-scope.mjs').read_text();gateway=(root/'license-selection-gateway.mjs').read_text()
