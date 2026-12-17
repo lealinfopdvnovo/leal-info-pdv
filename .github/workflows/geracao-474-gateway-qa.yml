@@ -22,4 +22,15 @@ jobs:
         with:
           node-version: '24'
       - name: Synthetic contract and gateway tests (no deployment)
-        run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs qa/geracao-474/firestore-adapter.test.mjs qa/geracao-474/iam-probe.test.mjs
+        run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs qa/geracao-474/firestore-adapter.test.mjs qa/geracao-474/iam-probe.test.mjs qa/geracao-474/apk-route-issuer.test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify APK transition proof in Java (no APK build)
+        shell: bash
+        run: |
+          mkdir -p build/qa-474-java
+          node qa/geracao-474/apk-route-fixture.mjs build/qa-474-java/fixture.properties
+          javac --release 8 -d build/qa-474-java qa/geracao-474/apk/Route474.java qa/geracao-474/apk/Route474Test.java
+          java -cp build/qa-474-java br.com.lealinfo.pdv.homologacao.Route474Test build/qa-474-java/fixture.properties
