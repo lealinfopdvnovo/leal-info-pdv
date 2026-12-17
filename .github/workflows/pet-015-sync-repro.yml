@@ -89,15 +89,9 @@ jobs:
           $bytes=[Text.Encoding]::UTF8.GetBytes($payload)
           $signed=@{Payload=[Convert]::ToBase64String($bytes);Signature=[Convert]::ToBase64String($rsa.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pss))}|ConvertTo-Json -Compress
           $rsa.Dispose()
-          $root=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
-          New-Item -ItemType Directory $root -Force|Out-Null
-          $state=@{SignedLicense=$signed;Devices=@();LastSeenUtc=[DateTimeOffset]::UtcNow.ToString('o');ActivationEmail=$email;ActivationFingerprint=$id}|ConvertTo-Json -Compress
-          [IO.File]::WriteAllBytes((Join-Path $root 'network.license'),[Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($state),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+          @{pem=$pem;signed=$signed;email=$email;serial=$serial;id=$id}|ConvertTo-Json -Compress|Set-Content (Join-Path $env:RUNNER_TEMP 'qa-fixture.json') -Encoding utf8
           $ip=[Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()|Where-Object OperationalStatus -eq Up|ForEach-Object {$_.GetIPProperties().UnicastAddresses}|ForEach-Object {$_.Address.ToString()}|Where-Object {$_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'}|Select-Object -First 1
           if(!$ip){throw 'No private IPv4 in runner'}
-          $pair=@{Activation=$id;Address=$ip;Key=[Convert]::ToBase64String([Convert]::FromHexString(('a'*64)));Token=('b'*64);Pair=$null;Host=$null}|ConvertTo-Json -Compress
-          [IO.File]::WriteAllBytes((Join-Path $root 'mobile-015-pairing.bin'),[Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($pair),[Text.Encoding]::UTF8.GetBytes('LealInfoPDV/015/pairing/v1'),[Security.Cryptography.DataProtectionScope]::CurrentUser))
-          "$root" | Set-Content (Join-Path $env:RUNNER_TEMP 'fixture-root.txt')
           "$ip" | Set-Content (Join-Path $env:RUNNER_TEMP 'fixture-ip.txt')
           dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
           if($LASTEXITCODE){throw 'Desktop build failed'}
@@ -105,15 +99,19 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $root=(Get-Content (Join-Path $env:RUNNER_TEMP 'fixture-root.txt') -Raw).Trim()
           $ip=(Get-Content (Join-Path $env:RUNNER_TEMP 'fixture-ip.txt') -Raw).Trim()
           $probe='integration/qa/pet-015-sync-audit/Probe.csproj'
+          $core=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          dotnet run --project $probe -- core-fixture "$core" "$ip" "$(Join-Path $env:RUNNER_TEMP 'qa-fixture.json')" "$(Join-Path $env:RUNNER_TEMP 'fixture-root.txt')"
+          if($LASTEXITCODE){throw 'Signed activation fixture rejected before running host'}
+          $root=(Get-Content (Join-Path $env:RUNNER_TEMP 'fixture-root.txt') -Raw).Trim()
           dotnet run --project $probe -- fixture "$root" "$ip"
           if($LASTEXITCODE){throw 'Fixture setup failed'}
           $core=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
           $hostdir=Join-Path $env:RUNNER_TEMP 'sync-original'
           New-Item -ItemType Directory $hostdir | Out-Null
-          Copy-Item candidate/publish_setup/* $hostdir -Recurse -Force
+          Copy-Item candidate/publish_setup/*.dll $hostdir -Force
+          if(Test-Path candidate/publish_setup/runtimes){Copy-Item candidate/publish_setup/runtimes $hostdir -Recurse -Force}
           Expand-Archive integration/qa/clean10471/shared/background/host.zip $hostdir -Force
           if((Get-FileHash "$hostdir/LealInfoSync.dll").Hash -ine '968AF7789CB62FB03B7203C58490E245B7D3B1D287DBC8ED6FD76CF3CD35B0B8'){throw 'Wrong host'}
           (Resolve-Path candidate/publish_setup/LealInfoPDV.exe).Path|Set-Content "$hostdir/pdv-path.txt"
