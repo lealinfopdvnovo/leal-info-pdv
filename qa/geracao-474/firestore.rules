@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Initial lock-down for the dedicated project. No direct browser/mobile
+    // access until a separate, tested role-based rule set is authorized.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
