@@ -23,6 +23,12 @@ jobs:
           node-version: '24'
       - name: Synthetic contract and gateway tests (no deployment)
         run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs qa/geracao-474/firestore-adapter.test.mjs qa/geracao-474/iam-probe.test.mjs qa/geracao-474/apk-route-issuer.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline PET 015 artifact policy tests (synthetic only)
+        working-directory: qa/geracao-474/preflight
+        run: python -m unittest -v
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
