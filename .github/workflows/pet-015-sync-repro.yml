@@ -175,8 +175,11 @@ jobs:
               dotnet run --project $probe -- product "$root" "$ip"
               if($LASTEXITCODE){throw "Product query failed following $scenario"}
             }finally{
-              Get-Process LealInfoSync -ErrorAction SilentlyContinue|Where-Object {$_.Path -eq "$installDir/LealInfoSync.exe"}|Stop-Process -Force
+              $exact=[IO.Path]::GetFullPath((Join-Path $installDir 'LealInfoSync.exe'))
+              $matches=@(Get-Process LealInfoSync -ErrorAction SilentlyContinue|Where-Object {$_.Path -and [IO.Path]::GetFullPath($_.Path) -ieq $exact})
+              foreach($proc in $matches){Stop-Process -Id $proc.Id -Force;$proc.WaitForExit()}
               Start-Sleep -Seconds 1
+              if(Get-Process LealInfoSync -ErrorAction SilentlyContinue|Where-Object {$_.Path -and [IO.Path]::GetFullPath($_.Path) -ieq $exact}){throw 'QA previous background process still running'}
             }
           }
           Write-Host 'PASS actual PET DLL deployment and forced rollback test, followed by authenticated read-only query with desktop lease released.'
