@@ -1,0 +1,56 @@
+name: QA 015 - auditoria somente leitura do sincronizador R4
+on:
+  push:
+    branches: [qa/pet-015-sync-auditoria-20261217]
+    paths: ['.github/workflows/pet-015-sync-auditoria.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - name: Extract authentic embedded host without building or publishing any installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=Join-Path $env:RUNNER_TEMP 'R4-commercial.exe'
+          Invoke-WebRequest 'https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/pdv-10.471-r4-standart-gold-20261215/LEAL.INFO.PDV.STANDART.EXE' -OutFile $setup
+          if((Get-FileHash $setup).Hash -ine 'bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf'){throw 'Original R4 installer mismatch'}
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 install failed'}
+          $core=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE/LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Authentic R4 DLL mismatch'}
+          $a=[Reflection.Assembly]::LoadFile($core)
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.SyncHost.zip')
+          if(!$stream){throw 'SyncHost missing'}
+          $zip=Join-Path $env:RUNNER_TEMP 'host.zip'
+          $out=[IO.File]::Create($zip);try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          $hostdir=Join-Path $env:RUNNER_TEMP 'audit-host'
+          Expand-Archive $zip $hostdir
+          New-Item -ItemType Directory audit | Out-Null
+          Get-ChildItem $hostdir | Get-FileHash | Format-Table -AutoSize | Out-String -Width 240 | Tee-Object audit/hashes.txt
+          Get-Item ($hostdir+'/LealInfoSync.dll') | Select-Object -ExpandProperty VersionInfo | Format-List | Out-String | Tee-Object audit/version.txt
+          dotnet tool install --tool-path "$env:RUNNER_TEMP/ilspy" ilspycmd --version 9.1.0.7988
+          if($LASTEXITCODE){throw 'ILSpy installation failed'}
+          $ilspy="$env:RUNNER_TEMP/ilspy/ilspycmd.exe"
+          & $ilspy -l c "$hostdir/LealInfoSync.dll" | Tee-Object audit/types.txt
+          if($LASTEXITCODE){throw 'Type inspection failed'}
+          foreach($type in @('Program','LealInfoPDV.Pets.Shared.MobileConfiguration','LealInfoPDV.Pets.Shared.BackgroundPolicy','LealInfoPDV.Pets.Shared.MobileSession','LealInfoPDV.Pets.Shared.PairingStore','LealInfoPDV.Pets.Shared.RelayHost','LealInfoPDV.Pets.Shared.SyncProcessLease')){
+            & $ilspy -t $type "$hostdir/LealInfoSync.dll" | Set-Content "audit/$($type.Split('.')[-1]).cs"
+            if($LASTEXITCODE){throw "Decompilation failed: $type"}
+          }
+          Select-String -Path audit/*.cs -Pattern '10\.471|host-session|TryIdentity|CheckAccessReadOnly|DesktopRunning|GetPetEnrollmentAsync|SyncHost|BackgroundStatus|ResumeWhenReady|PairingContext' | Select-Object Path,LineNumber,Line | Format-Table -Wrap | Out-String -Width 240 | Tee-Object audit/findings.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-sync-host-only
+          path: audit/
+          retention-days: 7
+          if-no-files-found: error
