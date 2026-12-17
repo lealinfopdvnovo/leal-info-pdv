@@ -1,0 +1,42 @@
+name: QA próximos clientes - notificador comum sem publicação
+on:
+  push:
+    branches: [qa/universal-proximos-clientes-20261216]
+    paths: ['qa/universal-proximos/**','.github/workflows/universal-proximos-notifier-qa.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49674469952
+          name: pet-010-014-10473-qa
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Run generic offer contract against real core and original notifier using disposable synthetic identities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path previous/candidate/LealInfoPDV.dll).Path
+          if ((Get-Item $dll).VersionInfo.FileVersion -ne '10.473.0.0') { throw 'Wrong reference core' }
+          if ((Get-FileHash previous/LEAL_INFO_PDV_V10_473_UPDATE.zip).Hash -ine 'b7780603b8c6718699ef2f36798b6e5ceb2fe2c3225d7dd539b673a34c2f90df') { throw 'Wrong reference package' }
+          $out=Join-Path $env:RUNNER_TEMP 'universal-pet-qa'
+          dotnet publish qa/universal-proximos/helper/Helper.csproj -c Release -r win-x64 --self-contained true -o $out
+          if($LASTEXITCODE){throw 'Helper QA build failed'}
+          $fixture=Join-Path $env:RUNNER_TEMP 'universal-next-fixture'
+          New-Item -ItemType Directory $fixture | Out-Null
+          New-Item -ItemType File (Join-Path $fixture 'QA-ISOLATED') | Out-Null
+          $helper=Join-Path $out 'LealInfoPDV.PetOfferUniversal.exe'
+          $test=Start-Process -FilePath $helper -ArgumentList ('--qa "'+$dll+'" "'+$fixture+'"') -Wait -PassThru -RedirectStandardOutput (Join-Path $fixture 'stdout.txt') -RedirectStandardError (Join-Path $fixture 'stderr.txt')
+          Get-Content (Join-Path $fixture 'stdout.txt')
+          Get-Content (Join-Path $fixture 'stderr.txt')
+          if($test.ExitCode -ne 0){throw "Universal QA failed: $($test.ExitCode)"}
+          Write-Host 'QA only: no installer, artifact distribution, production credentials, catalog writes or publication.'
