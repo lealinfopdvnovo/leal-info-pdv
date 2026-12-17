@@ -1,0 +1,137 @@
+name: QA 015 - reproduzir consulta no sincronizador original
+on:
+  push:
+    branches: [qa/pet-015-sync-v11-20261217]
+    paths: ['.github/workflows/pet-015-sync-repro.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - name: Install authentic R4 in disposable Windows runner and preserve embedded mobile resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=Join-Path $env:RUNNER_TEMP 'R4-commercial.exe'
+          Invoke-WebRequest 'https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/pdv-10.471-r4-standart-gold-20261215/LEAL.INFO.PDV.STANDART.EXE' -OutFile $setup
+          if((Get-FileHash $setup).Hash -ine 'bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf'){throw 'Original R4 installer mismatch'}
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 install failed'}
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+          $core=Join-Path $target 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Authentic R4 DLL mismatch'}
+          if(Test-Path (Join-Path $target 'Extensions/PET/manifest.json')){throw 'R4 fixture already has PET'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $a=[Reflection.Assembly]::LoadFile($core)
+          $shared='integration/qa/clean10471/shared'
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.SyncHost.zip')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path "$shared/background") 'host.zip'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.MobileUpdate.apk')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path 'integration/qa/clean10471') '31.apk'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/r4-10473-014/prepare.py
+          if($LASTEXITCODE){throw 'Candidate composition failed'}
+          $helperOut=Join-Path $env:RUNNER_TEMP 'common-helper'
+          dotnet publish integration/qa/universal-proximos/helper/Helper.csproj -c Release -r win-x64 --self-contained true -o $helperOut
+          if($LASTEXITCODE){throw 'Common helper build failed'}
+          python integration/qa/universal-proximos/integration/prepare.py (Join-Path $helperOut 'LealInfoPDV.PetOfferUniversal.exe')
+          if($LASTEXITCODE){throw 'Integration patch failed'}
+          python integration/qa/universal-proximos/installer/version.py
+          if($LASTEXITCODE){throw 'QA version patch failed'}
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
+          if($LASTEXITCODE){throw 'Original notifier build failed'}
+          # The fixture key is ephemeral and only in a disposable runner. No commercial artifact is built.
+          $rsa=[Security.Cryptography.RSA]::Create(2048)
+          $pem=$rsa.ExportSubjectPublicKeyInfoPem()
+          $keySource=Join-Path (Resolve-Path candidate) 'Network/SellerPublicKey.cs'
+          $keyText=Get-Content $keySource -Raw
+          $keyText=[regex]::Replace($keyText,'(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----',$pem)
+          Set-Content $keySource $keyText -Encoding utf8
+          $email='qa015@example.invalid'
+          $serial='LEAL-11111111-22222222-33333333-44444444'
+          $id=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("LEAL-EMAIL-SERIAL-V1`n$email`n$serial"))).ToLowerInvariant()
+          $payload=@{ServerSerial="EMAIL1-$id";ComputerLimit=2;BillingMode='unico';ExpiresUtc=$null;SellerContact='QA';Revision=1;LicenseId='fixture';Plan='plus';ClientCode='015';Active=$true;AdditionalTerminals=0;ActivationBinding='email-serial-v1';LicensedEmail=$email;DistributionProfile='universal-v1'}|ConvertTo-Json -Compress
+          $bytes=[Text.Encoding]::UTF8.GetBytes($payload)
+          $signed=@{Payload=[Convert]::ToBase64String($bytes);Signature=[Convert]::ToBase64String($rsa.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pss))}|ConvertTo-Json -Compress
+          $rsa.Dispose()
+          $root=Join-Path $env:LOCALAPPDATA 'LealInfoPDV'
+          New-Item -ItemType Directory $root -Force|Out-Null
+          $state=@{SignedLicense=$signed;Devices=@();LastSeenUtc=[DateTimeOffset]::UtcNow.ToString('o');ActivationEmail=$email;ActivationFingerprint=$id}|ConvertTo-Json -Compress
+          [IO.File]::WriteAllBytes((Join-Path $root 'network.license'),[Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($state),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+          $ip=[Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()|Where-Object OperationalStatus -eq Up|ForEach-Object {$_.GetIPProperties().UnicastAddresses}|ForEach-Object {$_.Address.ToString()}|Where-Object {$_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'}|Select-Object -First 1
+          if(!$ip){throw 'No private IPv4 in runner'}
+          $pair=@{Activation=$id;Address=$ip;Key=[Convert]::ToBase64String([Convert]::FromHexString(('a'*64)));Token=('b'*64);Pair=$null;Host=$null}|ConvertTo-Json -Compress
+          [IO.File]::WriteAllBytes((Join-Path $root 'mobile-015-pairing.bin'),[Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($pair),[Text.Encoding]::UTF8.GetBytes('LealInfoPDV/015/pairing/v1'),[Security.Cryptography.DataProtectionScope]::CurrentUser))
+          "$root" | Set-Content (Join-Path $env:RUNNER_TEMP 'fixture-root.txt')
+          "$ip" | Set-Content (Join-Path $env:RUNNER_TEMP 'fixture-ip.txt')
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Desktop build failed'}
+      - name: Query actual original background host on Windows with signed synthetic license
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=(Get-Content (Join-Path $env:RUNNER_TEMP 'fixture-root.txt') -Raw).Trim()
+          $ip=(Get-Content (Join-Path $env:RUNNER_TEMP 'fixture-ip.txt') -Raw).Trim()
+          $probe='integration/qa/pet-015-sync-audit/Probe.csproj'
+          dotnet run --project $probe -- fixture "$root" "$ip"
+          if($LASTEXITCODE){throw 'Fixture setup failed'}
+          $core=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          $hostdir=Join-Path $env:RUNNER_TEMP 'sync-original'
+          New-Item -ItemType Directory $hostdir | Out-Null
+          Copy-Item candidate/publish_setup/* $hostdir -Recurse -Force
+          Expand-Archive integration/qa/clean10471/shared/background/host.zip $hostdir -Force
+          if((Get-FileHash "$hostdir/LealInfoSync.dll").Hash -ine '968AF7789CB62FB03B7203C58490E245B7D3B1D287DBC8ED6FD76CF3CD35B0B8'){throw 'Wrong host'}
+          (Resolve-Path candidate/publish_setup/LealInfoPDV.exe).Path|Set-Content "$hostdir/pdv-path.txt"
+          $before=(Get-FileHash "$root/mobile-015-pairing.bin").Hash
+          $dbbefore=(Get-FileHash "$root/lealinfo.db").Hash
+          $licbefore=(Get-FileHash "$root/network.license").Hash
+          foreach($iteration in 1..2){
+            $bg=Start-Process "$hostdir/LealInfoSync.exe" -PassThru
+            try {
+              $deadline=(Get-Date).AddSeconds(25)
+              do{Start-Sleep -Seconds 1;$listen=Get-NetTCPConnection -LocalPort 47826 -State Listen -ErrorAction SilentlyContinue|Where-Object OwningProcess -eq $bg.Id}while(!$listen -and !$bg.HasExited -and (Get-Date) -lt $deadline)
+              if(!$listen){if(Test-Path "$hostdir/startup-error.txt"){Get-Content "$hostdir/startup-error.txt"};throw 'Original host never opened listener'}
+              if(Get-Process LealInfoPDV -ErrorAction SilentlyContinue){throw 'Desktop is running'}
+              foreach($mode in @('release','product','wrong')){
+                dotnet run --project $probe -- $mode "$root" "$ip"
+                if($LASTEXITCODE){throw "Original host query failed: $mode"}
+              }
+            } finally {if(!$bg.HasExited){Stop-Process -Id $bg.Id -Force;$bg.WaitForExit()}}
+          }
+          if((Get-FileHash "$root/mobile-015-pairing.bin").Hash -ne $before -or (Get-FileHash "$root/network.license").Hash -ne $licbefore -or (Get-FileHash "$root/lealinfo.db").Hash -ne $dbbefore){throw 'Fixture changed unexpectedly'}
+          Write-Host 'PASS two actual host launches, authenticated heartbeat and SQLite query with PDV closed; wrong client denied; license, pairing and database unchanged. Local LAN synthetic test only; no production session or physical phone.'
