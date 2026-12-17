@@ -1,0 +1,17 @@
+name: QA geração 474 - contrato de isolamento offline
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths: ['qa/geracao-474/**', '.github/workflows/qa-geracao-474-contract.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test qa/geracao-474/policy.test.mjs
