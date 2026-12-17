@@ -1,0 +1,25 @@
+name: Geracao 474 - Gateway QA
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths:
+      - 'qa/geracao-474/**'
+      - '.github/workflows/geracao-474-gateway-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    if: github.ref == 'refs/heads/qa/geracao-474-marco-zero'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Synthetic contract and gateway tests (no deployment)
+        run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs
