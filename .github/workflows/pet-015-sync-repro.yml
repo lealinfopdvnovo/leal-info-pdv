@@ -147,5 +147,38 @@ jobs:
             }catch{Write-Host "FAIL $hostMode - $($_.Exception.Message)";$failed=$true}
           }
           if($failed){throw 'One or more full host tests failed'}
+          # Exercise production replacement logic with synthetic signed fixture. No resulting binary leaves runner.
+          $installDir=Join-Path $root 'sync-host-015/10.471'
+          New-Item -ItemType Directory $installDir -Force|Out-Null
+          Copy-Item candidate/publish_setup/*.dll $installDir -Force
+          if(Test-Path candidate/publish_setup/runtimes){Copy-Item candidate/publish_setup/runtimes $installDir -Recurse -Force}
+          Expand-Archive integration/qa/clean10471/shared/background/host.zip $installDir -Force
+          (Resolve-Path candidate/publish_setup/LealInfoPDV.exe).Path|Set-Content "$installDir/pdv-path.txt"
+          '10.471'|Set-Content "$installDir/installed.ok"
+          $originalHash=(Get-FileHash "$installDir/LealInfoSync.dll").Hash
+          $realCoreHash=(Get-FileHash "$installDir/LealInfoPDV.dll").Hash
+          $badHost=Join-Path $env:RUNNER_TEMP 'bad-host.dll'
+          [IO.File]::WriteAllBytes($badHost,[byte[]]::new(2048))
+          foreach($scenario in @('rollback','apply')){
+            $petOut=Join-Path $env:RUNNER_TEMP "pet-fixture-$scenario"
+            $hostFile=if($scenario -eq 'rollback'){$badHost}else{"$hostout/LealInfoSync.dll"}
+            dotnet build integration/qa/pet-015/profile/Pet.csproj -c Release -o "$petOut" "-p:CoreDll=$core" "-p:SyncHostDll=$hostFile"
+            if($LASTEXITCODE){throw 'Synthetic PET build failed'}
+            try {
+              dotnet run --project $probe -- deploy "$core" "$ip" "$petOut/LealInfoPDV.Pet.Profile.dll" $scenario
+              if($LASTEXITCODE){throw "PET $scenario test failed"}
+              $expected=if($scenario -eq 'rollback'){$originalHash}else{(Get-FileHash "$hostout/LealInfoSync.dll").Hash}
+              if((Get-FileHash "$installDir/LealInfoSync.dll").Hash -ne $expected -or (Get-FileHash "$installDir/LealInfoPDV.dll").Hash -ne $realCoreHash){throw "PET $scenario changed wrong file"}
+              $deadline=(Get-Date).AddSeconds(25)
+              do{Start-Sleep -Seconds 1;$listen=Get-NetTCPConnection -LocalPort 47826 -State Listen -ErrorAction SilentlyContinue}while(!$listen -and (Get-Date) -lt $deadline)
+              if(!$listen){throw "No listener following $scenario"}
+              dotnet run --project $probe -- product "$root" "$ip"
+              if($LASTEXITCODE){throw "Product query failed following $scenario"}
+            }finally{
+              Get-Process LealInfoSync -ErrorAction SilentlyContinue|Where-Object {$_.Path -eq "$installDir/LealInfoSync.exe"}|Stop-Process -Force
+              Start-Sleep -Seconds 1
+            }
+          }
+          Write-Host 'PASS actual PET DLL deployment and forced rollback test, followed by authenticated read-only query with desktop lease released.'
           if((Get-FileHash "$root/mobile-015-pairing.bin").Hash -ne $before -or (Get-FileHash "$root/network.license").Hash -ne $licbefore -or (Get-FileHash "$root/lealinfo.db").Hash -ne $dbbefore){throw 'Fixture changed unexpectedly'}
           Write-Host 'PASS two actual host launches, authenticated heartbeat and SQLite query with PDV closed; wrong client denied; license, pairing and database unchanged. Local LAN synthetic test only; no production session or physical phone.'
