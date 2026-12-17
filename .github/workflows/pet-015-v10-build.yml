@@ -1,0 +1,137 @@
+name: QA PET 015 1.0 - fade e primeiro PET sem publicacao
+on:
+  push:
+    branches: [qa/pet-015-homologacao-20261217]
+    paths: ['.github/workflows/pet-015-v10-build.yml','qa/pet-015/**']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: controller, ref: 418f661d072658c82fde1876a5e90c9b4b04435b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: candidate, ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: recipe, ref: 78c0d348d210f9c9b2672746e09bcddbf4ba4474, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: backup-recipe, ref: e00766afb701c3c4f9a0f269d5e5ad53daf8c006, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fixes, ref: 6b350f12bfc564e69c0fcb84157a43f0f1337725, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: r5-source, ref: bf71477b4e3f2a37d08c4c568f0f24ea381d983c, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: pilot, ref: 1ffff749d0dd5b3322acc2137962d3b3d61bbe56, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: fade-source, ref: 2b2e9e85b7eaa92750f3efe8f2ff5c7947b05e80, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.401
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+
+      - name: Install authentic R4 in disposable Windows runner and preserve embedded mobile resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=Join-Path $env:RUNNER_TEMP 'R4-commercial.exe'
+          Invoke-WebRequest 'https://github.com/lealinfopdvnovo/leal-info-pdv/releases/download/pdv-10.471-r4-standart-gold-20261215/LEAL.INFO.PDV.STANDART.EXE' -OutFile $setup
+          if((Get-FileHash $setup).Hash -ine 'bebb8d5031351e5f403162a07681df53abd8407e43add40ce61dcc2cd4ccefbf'){throw 'Original R4 installer mismatch'}
+          $p=Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'R4 install failed'}
+          $target=Join-Path $env:ProgramFiles 'LEAL INFO PDV 10.471 TESTE'
+          $core=Join-Path $target 'LealInfoPDV.dll'
+          if((Get-FileHash $core).Hash -ine '5b0ba516d8cb4fc963121d081824f022e4f9a139439589a7d4c26424556d5de1'){throw 'Authentic R4 DLL mismatch'}
+          if(Test-Path (Join-Path $target 'Extensions/PET/manifest.json')){throw 'R4 fixture already has PET'}
+          python integration/qa/global-unificada/prepare.py
+          if($LASTEXITCODE){throw 'Original composition failed'}
+          $a=[Reflection.Assembly]::LoadFile($core)
+          $shared='integration/qa/clean10471/shared'
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.SyncHost.zip')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path "$shared/background") 'host.zip'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          $stream=$a.GetManifestResourceStream('LealInfoPDV.MobileUpdate.apk')
+          $out=[IO.File]::Create((Join-Path (Resolve-Path 'integration/qa/clean10471') '31.apk'));try{$stream.CopyTo($out)}finally{$out.Dispose();$stream.Dispose()}
+          if((Get-FileHash integration/qa/clean10471/31.apk).Hash -ine 'd783df2c7e84d2bcb9b93c26a62fe7dd44effa41b60c5ebbf9be9f9cbc567f1c'){throw 'APK changed'}
+          python integration/qa/r4-10473-014/prepare.py
+          if($LASTEXITCODE){throw 'Candidate composition failed'}
+          $helperOut=Join-Path $env:RUNNER_TEMP 'common-helper'
+          dotnet publish integration/qa/universal-proximos/helper/Helper.csproj -c Release -r win-x64 --self-contained true -o $helperOut
+          if($LASTEXITCODE){throw 'Common helper build failed'}
+          python integration/qa/universal-proximos/integration/prepare.py (Join-Path $helperOut 'LealInfoPDV.PetOfferUniversal.exe')
+          if($LASTEXITCODE){throw 'Integration patch failed'}
+          python integration/qa/universal-proximos/installer/version.py
+          if($LASTEXITCODE){throw 'QA version patch failed'}
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          cmd /d /c ('call "'+$vcvars+'" && cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /Fe:candidate\current-embedded\Notifier.exe global-notifier\Notifier.cpp /link /SUBSYSTEM:WINDOWS')
+          if($LASTEXITCODE){throw 'Original notifier build failed'}
+          dotnet publish candidate/LealInfoPDV.csproj -c Release -r win-x64 --self-contained true -o candidate/publish_setup -p:UseSharedCompilation=false
+          if($LASTEXITCODE){throw 'Desktop build failed'}
+      - name: Execute existing common contract probes and new generic offer test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          if((Get-Item $dll).VersionInfo.FileVersion -ne '10.474.0.1'){throw 'QA version mismatch'}
+          Copy-Item integration/qa/r4-10473-014/Probe.cs integration/qa/clean10471/tests/Program.cs -Force
+          dotnet run --project integration/qa/clean10471/tests/Probe.csproj -- "$dll" "$(Resolve-Path candidate/publish_setup)"
+          if($LASTEXITCODE){throw 'Existing common contract test failed'}
+          $a=[Reflection.Assembly]::LoadFile($dll)
+          $fixture=Join-Path $env:RUNNER_TEMP 'common-integrated-fixture'
+          New-Item -ItemType Directory $fixture | Out-Null
+          New-Item -ItemType File (Join-Path $fixture 'QA-ISOLATED') | Out-Null
+          $helper=Join-Path $fixture 'LealInfoPDV.PetOfferUniversal.exe'
+          $resource=$a.GetManifestResourceStream('LealInfoPDV.PetOfferUniversal.Helper')
+          if(!$resource){throw 'Common helper absent'}
+          $out=[IO.File]::Create($helper);try{$resource.CopyTo($out)}finally{$out.Dispose();$resource.Dispose()}
+          if((Get-FileHash $helper).Hash -ne (Get-FileHash (Join-Path $env:RUNNER_TEMP 'common-helper/LealInfoPDV.PetOfferUniversal.exe')).Hash){throw 'Embedded helper hash mismatch'}
+          $test=Start-Process -FilePath $helper -ArgumentList ('--qa "'+$dll+'" "'+$fixture+'"') -Wait -PassThru -RedirectStandardOutput (Join-Path $fixture 'stdout.txt') -RedirectStandardError (Join-Path $fixture 'stderr.txt')
+          Get-Content (Join-Path $fixture 'stdout.txt')
+          Get-Content (Join-Path $fixture 'stderr.txt')
+          if($test.ExitCode -ne 0){throw 'Embedded helper QA failed'}
+          Write-Host 'PASS common helper present with verified hash; no release, publication or real activation.'
+      - name: Build only PET 015 1.0 and check actual 10.474 core loader and Windows fade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll=(Resolve-Path candidate/publish_setup/LealInfoPDV.dll).Path
+          $out=Join-Path $env:RUNNER_TEMP 'pet015-v10'
+          dotnet build integration/qa/pet-015/profile/Pet.csproj -c Release -o $out "-p:CoreDll=$dll"
+          if($LASTEXITCODE){throw 'PET build failed'}
+          $pet=Join-Path $out 'LealInfoPDV.Pet.Profile.dll'
+          python integration/qa/pet-015/package.py $pet
+          if($LASTEXITCODE){throw 'PET packaging failed'}
+          $p='integration/qa/pet-015/probe/Probe.csproj'
+          $empty=Join-Path $env:RUNNER_TEMP 'pet015-empty'
+          New-Item -ItemType Directory $empty | Out-Null
+          dotnet run --project $p -- "$dll" "$empty" 015 empty
+          if($LASTEXITCODE){throw 'Clean PET-less runtime failed'}
+          dotnet run --project $p -- "$dll" "delivery/pet-015/Extensions/PET" 015 load 1.0
+          if($LASTEXITCODE){throw 'PET runtime load failed'}
+          foreach($code in @('010','014','016','001')){
+            dotnet run --project $p -- "$dll" "delivery/pet-015/Extensions/PET" $code reject
+            if($LASTEXITCODE){throw 'Isolation failed'}
+          }
+          dotnet run --project integration/qa/pet-015/visual/Visual.csproj -- "$dll" "$pet"
+          if($LASTEXITCODE){throw 'Fade QA failed'}
+          $hash=(Get-FileHash delivery/pet-015.zip).Hash.ToLowerInvariant()
+          Write-Host "PET 015 ZIP SHA256 $hash"
+          Set-Content delivery/SHA256.txt $hash -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pet-015-v10-fade-qa-only
+          path: |
+            delivery/pet-015.zip
+            delivery/SHA256.txt
+          if-no-files-found: error
+          retention-days: 7
