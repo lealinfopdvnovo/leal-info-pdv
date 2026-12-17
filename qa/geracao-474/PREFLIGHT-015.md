@@ -19,7 +19,7 @@ Proposta a avaliar separadamente: preparar em branch QA um adaptador de transpor
 
 ## Testes
 
-`preflight/pet015_audit.py`: auditoria somente leitura; tamanho, caminhos exatos, schema e hashes fixos do ZIP real; nunca extrai, executa, conecta ou grava em instalação. Saída deliberadamente migration_ready=false. Execução local com artefato real acima: aprovada. `test_pet015_audit.py`: 10 testes locais, incluindo 014/016/017 cruzados, arquivos inesperados, core, licença, traversal, link, duplicata, adulteração de DLL/manifesto e pacote não reconhecido; aprovação de fixture sintética nunca implica migração. Workflow QA inclui esses testes em Windows/Linux; confirmar execução, sem EXE ou APK gerado.
+`preflight/pet015_audit.py`: auditoria somente leitura; tamanho, caminhos exatos, schema e hashes fixos do ZIP real; nunca extrai, executa, conecta ou grava em instalação. Saída deliberadamente migration_ready=false. Execução local com artefato real acima: aprovada. `test_pet015_audit.py`: 10 testes locais, incluindo 014/016/017 cruzados, arquivos inesperados, core, licença, traversal, link, duplicata, adulteração de DLL/manifesto e pacote não reconhecido; aprovação de fixture sintética nunca implica migração. Workflow QA [50184304394](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/50184304394) SUCCESS, commit bd6b8b42b3f5956f735b9a18ed2fe529c52ec7b4. Logs dos jobs Windows 154764943879 e Ubuntu 154764944502 confirmam 10 testes em cada, etapa e job aprovados. Sem EXE ou APK gerado; nenhum teste físico da migração.
 
 ## Homologação física 015 — 18/12/2026, loja
 
