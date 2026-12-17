@@ -7,7 +7,7 @@ using LealInfoPDV;
 
 namespace LealInfoPDV.PetCustomization;
 
-// Presentation only; no keyboard hooks, no authentication changes, no persisted data.
+// Preserve the original presentation bridge; separately repair only the 015 sync host.
 public sealed class Profile : IPetExtension
 {
     private Bridge? bridge;
@@ -26,7 +26,8 @@ public sealed class Profile : IPetExtension
     public void Customize(Form form)
     {
         if (form.GetType().Assembly != typeof(IPetExtension).Assembly) return;
-        if (form.GetType().FullName is "LealInfoPDV.MainForm" or "LealInfoPDV.LoginForm") return;
+        if (form.GetType().FullName == "LealInfoPDV.MainForm") { if(Allowed()) SyncPatch.Attach(form); return; }
+        if (form.GetType().FullName == "LealInfoPDV.LoginForm") return;
         if (form.GetType().FullName is not ("LealInfoPDV.Licensing.HotmartBrandSplashForm" or "LealInfoPDV.Licensing.BrandSplashForm")) return;
         if (!Allowed() || bridge is { Finished: false }) return;
         try
