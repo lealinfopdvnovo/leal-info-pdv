@@ -4,12 +4,41 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Buffers.Binary;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.Data.Sqlite;
 static class Probe {
  static async Task<int> Main(string[] args) {
   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")return 91;
   try {
    string mode=args[0], root=args[1], ip=args[2];
+   if(mode=="core-fixture"){
+    string core=Path.GetFullPath(root), directory=Path.GetDirectoryName(core)!;
+    AssemblyLoadContext.Default.Resolving+=(_,n)=>{var file=Path.Combine(directory,n.Name+".dll");return File.Exists(file)?AssemblyLoadContext.Default.LoadFromAssemblyPath(file):null;};
+    var a=AssemblyLoadContext.Default.LoadFromAssemblyPath(core);
+    const BindingFlags S=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+    const BindingFlags I=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+    var db=a.GetType("LealInfoPDV.Database",true)!;
+    var folder=(string)db.GetProperty("AppFolder",S)!.GetValue(null)!;
+    if(!Path.GetFullPath(folder).StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),StringComparison.OrdinalIgnoreCase))throw new Exception("Not isolated local AppData");
+    Directory.CreateDirectory(folder);
+    var file=Path.Combine(folder,"network.license");
+    if(File.Exists(file))File.Delete(file); // disposable runner only
+    var net=a.GetType("LealInfoPDV.Network.NetworkLicense",true)!;
+    var input=JsonDocument.Parse(File.ReadAllText(args[3])).RootElement;
+    var store=Activator.CreateInstance(net,new object?[]{file,"UNACTIVATED",input.GetProperty("pem").GetString()})!;
+    net.GetMethod("ActivateEmail",I)!.Invoke(store,new object?[]{input.GetProperty("signed").GetString(),input.GetProperty("email").GetString(),input.GetProperty("serial").GetString()});
+    var lic=a.GetType("LealInfoPDV.Licensing.InstallationLicense",true)!;
+    lic.GetMethod("LoadLocal",S)!.Invoke(null,null);
+    var st=lic.GetProperty("Store",S)!.GetValue(null)!;
+    st.GetType().GetMethod("CheckAccessReadOnly",I)!.Invoke(st,null);
+    object?[] id={null,null};
+    if(a.GetType("LealInfoPDV.PetProductionSession",true)!.GetMethod("TryIdentity",S)!.Invoke(null,id) is not true || (string?)id[0]!="015" || (string?)id[1]!=input.GetProperty("id").GetString())throw new Exception("Core fails signed 015 restart identity");
+    File.WriteAllText(args[4],folder);
+    var pair=JsonSerializer.SerializeToUtf8Bytes(new{Activation=id[1],Address=ip,Key=Convert.FromHexString(new string('a',64)),Token=new string('b',64),Pair=(string?)null,Host=(string?)null});
+    File.WriteAllBytes(Path.Combine(folder,"mobile-015-pairing.bin"),ProtectedData.Protect(pair,Encoding.UTF8.GetBytes("LealInfoPDV/015/pairing/v1"),DataProtectionScope.CurrentUser));
+    Console.WriteLine("PASS actual activation store, signed fixture reloaded and verified before host start");return 0;
+   }
    if(mode=="fixture"){
     Directory.CreateDirectory(root);
     var file=Path.Combine(root,"lealinfo.db");
@@ -44,6 +73,6 @@ static class Probe {
    if(mode=="product"){if(!Encoding.UTF8.GetString(plain).Contains("QA015 fixture"))throw new Exception("Read-only product query returned "+Encoding.UTF8.GetString(plain));}
    else if(!json.RootElement.TryGetProperty("version",out _))throw new Exception("Heartbeat failed");
    Console.WriteLine("PASS authenticated "+mode+" from original host, PDV not running");return 0;
-  }catch(Exception e){Console.Error.WriteLine(e.GetType().Name+": "+e.Message);return 1;}
+  }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }
