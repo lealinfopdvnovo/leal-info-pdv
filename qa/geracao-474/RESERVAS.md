@@ -4,7 +4,7 @@
 
 | Código | Cliente | Situação |
 |---|---|---|
-| 015 | Loja (piloto atual) | Migração individual autorizada para preparação e homologação |
+| 015 | LEAL INFO LOJA (piloto atual) | Migração individual autorizada para preparação e homologação |
 | 016 | GELAMAQ | Reserva administrativa exclusiva; não emitir para terceiros |
 | 017 | ANGRA VIDROS | Reserva administrativa exclusiva; não emitir para terceiros |
 
