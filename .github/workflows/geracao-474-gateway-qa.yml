@@ -22,4 +22,4 @@ jobs:
         with:
           node-version: '24'
       - name: Synthetic contract and gateway tests (no deployment)
-        run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs
+        run: node --test qa/geracao-474/policy.test.mjs qa/geracao-474/gateway.test.mjs qa/geracao-474/firestore-adapter.test.mjs
