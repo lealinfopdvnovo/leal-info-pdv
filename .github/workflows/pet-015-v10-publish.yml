@@ -1,0 +1,42 @@
+name: PET 015 - homologacao 1.0 bandeirinha exclusivamente
+on:
+  push:
+    branches: [qa/pet-015-homologacao-20261217]
+    paths: ['.github/workflows/pet-015-v10-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pet-prod-015-homologation
+  cancel-in-progress: false
+jobs:
+  catalog:
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50103120521
+          name: pet-015-v10-fade-qa-only
+          github-token: ${{ github.token }}
+          path: qa-input
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Validate active 015 licence and publish only its 1.0 fade catalogue entry (create only if absent)
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          echo '03b1878dd8424bf77535ae3289d29a40f07524b4020c928f3237309745345ac7  qa-input/pet-015.zip' | sha256sum -c -
+          python qa/pet-015/publish-v10.py
+      - name: Remove protected binding files
+        if: always()
+        run: rm -rf qa-input
