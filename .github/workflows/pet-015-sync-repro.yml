@@ -118,18 +118,34 @@ jobs:
           $before=(Get-FileHash "$root/mobile-015-pairing.bin").Hash
           $dbbefore=(Get-FileHash "$root/lealinfo.db").Hash
           $licbefore=(Get-FileHash "$root/network.license").Hash
-          foreach($iteration in 1..2){
+          $hostsrc=Join-Path $env:RUNNER_TEMP 'patched-host-src'
+          $hostout=Join-Path $env:RUNNER_TEMP 'patched-host-out'
+          python integration/qa/pet-015-sync-audit/prepare_host.py "$hostsrc"
+          if($LASTEXITCODE){throw 'Host source patch failed'}
+          dotnet build "$hostsrc/background/SyncHost.csproj" -c Release -r win-x64 --self-contained false -o "$hostout" "-p:PetCoreDll=$core"
+          if($LASTEXITCODE){throw 'Patched host build failed'}
+          $failed=$false
+          foreach($hostMode in @('original','fixed')){
+            if($hostMode -eq 'fixed'){Copy-Item "$hostout/LealInfoSync.dll" "$hostdir/LealInfoSync.dll" -Force}
+            Write-Host "TEST $hostMode"
+            try {
+            foreach($iteration in 1..2){
             $bg=Start-Process "$hostdir/LealInfoSync.exe" -PassThru
             try {
               $deadline=(Get-Date).AddSeconds(25)
               do{Start-Sleep -Seconds 1;$listen=Get-NetTCPConnection -LocalPort 47826 -State Listen -ErrorAction SilentlyContinue|Where-Object OwningProcess -eq $bg.Id}while(!$listen -and !$bg.HasExited -and (Get-Date) -lt $deadline)
-              if(!$listen){if(Test-Path "$hostdir/startup-error.txt"){Get-Content "$hostdir/startup-error.txt"};throw 'Original host never opened listener'}
+              if(!$listen){if(Test-Path "$hostdir/startup-error.txt"){Get-Content "$hostdir/startup-error.txt"};throw 'Host never opened listener'}
               if(Get-Process LealInfoPDV -ErrorAction SilentlyContinue){throw 'Desktop is running'}
               foreach($mode in @('release','product','wrong')){
                 dotnet run --project $probe -- $mode "$root" "$ip"
-                if($LASTEXITCODE){throw "Original host query failed: $mode"}
+                if($LASTEXITCODE){throw "Host query failed: $mode"}
               }
             } finally {if(!$bg.HasExited){Stop-Process -Id $bg.Id -Force;$bg.WaitForExit()}}
           }
+
+              Write-Host "PASS $hostMode host twice with exact original apphost"
+            }catch{Write-Host "FAIL $hostMode - $($_.Exception.Message)";$failed=$true}
+          }
+          if($failed){throw 'One or more full host tests failed'}
           if((Get-FileHash "$root/mobile-015-pairing.bin").Hash -ne $before -or (Get-FileHash "$root/network.license").Hash -ne $licbefore -or (Get-FileHash "$root/lealinfo.db").Hash -ne $dbbefore){throw 'Fixture changed unexpectedly'}
           Write-Host 'PASS two actual host launches, authenticated heartbeat and SQLite query with PDV closed; wrong client denied; license, pairing and database unchanged. Local LAN synthetic test only; no production session or physical phone.'
