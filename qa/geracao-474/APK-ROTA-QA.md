@@ -1,0 +1,15 @@
+# Transição segura APK 474 — 17/12/2026
+
+## Implementação candidata, somente em QA do PDV
+- apk/Route474.java: verificador Java 8 (sem Android/UI/rede), com identidade da sessão autenticada por clientCode + binding e hash do token. Prova assinada ECDSA P-256 SHA256, domínio leal-apk-route-v1, validade limitada a cinco minutos. Verifica código >=015, geração 474, vinculação, tempo, assinatura. Sem ticket, cliente não migrado usa rotas legadas; ticket inválido nega sem fallback; após migração confirmada, ausência de ticket bloqueia o downgrade. O marcador local de migração é isolado por cliente/binding e deve ser protegido; não pode ser a única prova de autorização do servidor.
+- apk-route-issuer.mjs: emite prova somente após sessão APK válida, inscrição de migração efetivamente committed e licença 474 verificada, ativa e Plus/Pro; identidade/ativação/serial hash/binding devem coincidir. Contrato interno: dados provêm apenas de adaptadores confiáveis, não de JSON informado pelo cliente. Código reservado não comprova ativação; não emitir prova de migração real agora.
+- apk-route-fixture.mjs: chaves temporárias sintéticas, somente prova e chave pública escritas em arquivo de teste.
+- apk/Route474Test.java: 19 verificações Java e 1 interoperabilidade prova Node -> Java; 20/20 locais. apk-route-issuer.test.mjs: 13 testes. Total Node local 66/66. Workflow GitHub QA atualizado para Windows/Linux; não compila APK nem publica.
+- Repositório Android real identificado em APK-ORIGEM-026.md e permanece intacto.
+
+## Próxima integração, não executada
+1. O servidor decide a geração pelo vínculo autenticado e licença, durante a confirmação de sessão; sem autorização não oferece mudança. Necessita adaptador real de sessão/migração e chave 474 específica. Não embutir chave real ou token em código. O servidor deve impor migração já committed e revogação também; o marcador local não substitui esse controle. Plano de rollback próprio por autorização do servidor, sem fallback automático.
+2. Adaptar Auth.java, Link.java, RelayConnection.java, AppUpdates.java em branch Android exclusiva após revisão; usar rotas fixas selecionadas por prova, nunca URL de QR, e preservar binding atual e credenciais de biometria do 015. Não tocar no fluxo antigo para clientes ainda não migrados. Gate de catálogo APK 474 exige sessão e assinatura real do pacote. Sem APK compilado/publicado nesta etapa.
+3. Canal 0.2.26 atualmente compartilhado e não envia identidade antes do login. Versão-ponte exige autorização específica de publicação no canal legado; não há entrega individual seletiva no protocolo atual. Não confundir prova de roteamento com disponibilidade de atualização real.
+4. IAM Google Cloud ainda bloqueado (HTTP 403 na última tentativa); credenciais, integração real Worker/Firebase e armazenamento privado pendentes.
+5. Homologação física 015 fica para 18/12/2026; não tocar no PC da loja hoje. 016 GELAMAQ e 017 ANGRA VIDROS apenas reservas, demais migração individual. Nenhuma GLOBAL, APK, licença ou cliente real alterado.
