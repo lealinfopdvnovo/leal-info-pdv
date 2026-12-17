@@ -1,0 +1,34 @@
+name: QA 474 - reconexao generica relay Windows
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths: ['.github/workflows/qa-geracao-474-relay.yml', 'qa/geracao-474/relay/**']
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Compare actual baseline relay code with patched relay, using local loopback only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $patched=Join-Path $env:RUNNER_TEMP 'fixed-source'
+          python integration/qa/geracao-474/relay/prepare_host.py "$patched"
+          if($LASTEXITCODE){throw 'Host patch failed'}
+          foreach($mode in @('original','fixed')){
+            $target=Join-Path $env:RUNNER_TEMP "relay-$mode"
+            Copy-Item integration/qa/geracao-474/relay/relay-test $target -Recurse
+            $source=if($mode -eq 'original'){'integration/qa/clean10471/shared/RelayHost.cs'}else{"$patched/RelayHost.cs"}
+            $s=(Get-Content $source -Raw).Replace('Replace("https://","wss://")','Replace("http://","ws://")')
+            Set-Content "$target/RelayHost.cs" $s -Encoding utf8
+            foreach($client in @('016','017')){
+              dotnet run --project "$target/RelayProbe.csproj" -- $mode $client
+              if($LASTEXITCODE){throw "Relay regression test failed: $mode/$client"}
+            }
+          }
