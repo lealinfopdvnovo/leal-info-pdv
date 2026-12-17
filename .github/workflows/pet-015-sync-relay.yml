@@ -1,0 +1,32 @@
+name: QA 015 - reproduzir e verificar reconexao relay local
+on:
+  push:
+    branches: [qa/pet-015-sync-v11-20261217]
+    paths: ['.github/workflows/pet-015-sync-relay.yml']
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: integration, persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Compare actual baseline relay code with patched relay, using local loopback only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $patched=Join-Path $env:RUNNER_TEMP 'fixed-source'
+          python integration/qa/pet-015-sync-audit/prepare_host.py "$patched"
+          if($LASTEXITCODE){throw 'Host patch failed'}
+          foreach($mode in @('original','fixed')){
+            $target=Join-Path $env:RUNNER_TEMP "relay-$mode"
+            Copy-Item integration/qa/pet-015-sync-audit/relay-test $target -Recurse
+            $source=if($mode -eq 'original'){'integration/qa/clean10471/shared/RelayHost.cs'}else{"$patched/RelayHost.cs"}
+            $s=(Get-Content $source -Raw).Replace('Replace("https://","wss://")','Replace("http://","ws://")')
+            Set-Content "$target/RelayHost.cs" $s -Encoding utf8
+            dotnet run --project "$target/RelayProbe.csproj" -- $mode
+            if($LASTEXITCODE){throw "Relay regression test failed: $mode"}
+          }
