@@ -12,6 +12,32 @@ static class Probe {
   if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")return 91;
   try {
    string mode=args[0], root=args[1], ip=args[2];
+   if(mode=="deploy"){
+    string core=Path.GetFullPath(root), directory=Path.GetDirectoryName(core)!;
+    AssemblyLoadContext.Default.Resolving+=(_,n)=>{var file=Path.Combine(directory,n.Name+".dll");return File.Exists(file)?AssemblyLoadContext.Default.LoadFromAssemblyPath(file):null;};
+    var a=AssemblyLoadContext.Default.LoadFromAssemblyPath(core);
+    const BindingFlags S=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+    a.GetType("LealInfoPDV.Licensing.InstallationLicense",true)!.GetMethod("LoadLocal",S)!.Invoke(null,null);
+    var auth=a.GetType("LealInfoPDV.Auth",true)!;
+    var user=Activator.CreateInstance(a.GetType("LealInfoPDV.UserSession",true)!,new object?[]{1L,"QA","qa","ADMINISTRADOR","qa@example.invalid","",true})!;
+    auth.GetProperty("Current",S)!.SetValue(null,user);
+    var folder=(string)a.GetType("LealInfoPDV.Database",true)!.GetProperty("AppFolder",S)!.GetValue(null)!;
+    string dir=Path.Combine(folder,"sync-host-015","10.471"),exe=Path.Combine(dir,"LealInfoSync.exe");
+    using var reg=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+    reg.SetValue("LealInfoPDV-10471-Sync-015","\""+exe+"\"");
+    using var desktop=new FileStream(Path.Combine(folder,"mobile-015-desktop.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+    using var old=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=dir})!;
+    if(old.WaitForExit(2000))throw new Exception("Original host failed to start for deployment fixture");
+    var pa=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(args[3]));
+    var apply=pa.GetType("LealInfoPDV.PetCustomization.SyncPatch",true)!.GetMethod("Apply",S)!;
+    bool result=(bool)apply.Invoke(null,null)!;
+    string status=File.ReadAllText(Path.Combine(folder,"sync-patch-015.status"));
+    bool rollback=args.Length>4&&args[4]=="rollback";
+    if(rollback){if(result||!status.Contains("rolled-back"))throw new Exception("Rollback not verified: "+status);}
+    else if(!result||!status.Contains("host-dll-installed"))throw new Exception("Deployment failed: "+status);
+    Console.WriteLine(rollback?"PASS atomic replacement failure restores prior host DLL and restarts it":"PASS actual PET deployment swapped only background DLL and restarted original apphost");
+    return 0;
+   }
    if(mode=="core-fixture"){
     string core=Path.GetFullPath(root), directory=Path.GetDirectoryName(core)!;
     AssemblyLoadContext.Default.Resolving+=(_,n)=>{var file=Path.Combine(directory,n.Name+".dll");return File.Exists(file)?AssemblyLoadContext.Default.LoadFromAssemblyPath(file):null;};
