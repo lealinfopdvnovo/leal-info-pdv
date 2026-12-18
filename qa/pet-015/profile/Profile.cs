@@ -26,7 +26,7 @@ public sealed class Profile : IPetExtension
     public void Customize(Form form)
     {
         if (form.GetType().Assembly != typeof(IPetExtension).Assembly) return;
-        if (form.GetType().FullName == "LealInfoPDV.MainForm") { if(Allowed()) SyncPatch.Attach(form); return; }
+        if (form.GetType().FullName == "LealInfoPDV.MainForm") { if(Allowed()) { SyncPatch.Attach(form); PhoneGoldSkin.Attach(form); } return; }
         if (form.GetType().FullName == "LealInfoPDV.LoginForm") return;
         if (form.GetType().FullName is not ("LealInfoPDV.Licensing.HotmartBrandSplashForm" or "LealInfoPDV.Licensing.BrandSplashForm")) return;
         if (!Allowed() || bridge is { Finished: false }) return;
