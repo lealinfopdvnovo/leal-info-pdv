@@ -7,7 +7,7 @@ using LealInfoPDV;
 
 namespace LealInfoPDV.PetCustomization;
 
-// Preserve the original presentation bridge; separately repair only the 015 sync host.
+// PET 015 only: keep the approved sync and Gold skin; repair the visual handoff.
 public sealed class Profile : IPetExtension
 {
     private Bridge? bridge;
@@ -47,6 +47,10 @@ internal sealed class Bridge : IDisposable
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 20 };
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private int opaqueTicks;
+    private bool raised;
+    private long revealAt = -1;
+    private const int RevealMs = 360;
+    private static readonly IntPtr HwndTopmost = new(-1);
     private Bitmap? frame;
     internal bool HasFrame => frame != null;
     internal bool Finished { get; private set; }
@@ -68,6 +72,7 @@ internal sealed class Bridge : IDisposable
             if (!SetWindowPos(curtain.Handle, splash.Handle, b.X, b.Y, b.Width, b.Height, 0x0010))
                 throw new InvalidOperationException("Could not position the visual bridge");
             curtain.Update();
+            splash.FormClosing += SplashClosing;
             timer.Tick += Tick;
             Application.ThreadExit += ThreadExit;
             timer.Start();
@@ -75,6 +80,22 @@ internal sealed class Bridge : IDisposable
         catch { Dispose(); throw; }
     }
     private void ThreadExit(object? sender, EventArgs e) => Dispose();
+    private void SplashClosing(object? sender, FormClosingEventArgs e)
+    {
+        // A modal dialog can restore the previous foreground window as it closes.
+        // Hold the actual opening frame above normal windows BEFORE that happens.
+        if (!e.Cancel && frame is not null)
+            try { RaiseCover(); } catch { Dispose(); }
+    }
+    private void RaiseCover()
+    {
+        if (raised || Finished) return;
+        var b = splash.RectangleToScreen(splash.ClientRectangle);
+        if (!SetWindowPos(curtain.Handle, HwndTopmost, b.X, b.Y, b.Width, b.Height, 0x0010))
+            throw new InvalidOperationException("Could not protect the modal handoff");
+        raised = true;
+        curtain.Update();
+    }
     private void Tick(object? sender, EventArgs e)
     {
         try
@@ -110,16 +131,31 @@ internal sealed class Bridge : IDisposable
                     catch { if (frame != snapshot) snapshot.Dispose(); throw; }
                 }
             }
+            // Lift only after the original fade-in and hold have completed.
+            // The visible pixels are still the opening artwork, not a black screen.
+            if (frame is not null && !splash.IsDisposed && splash.Visible && splash.Opacity < 0.999)
+                RaiseCover();
             var login = findLogin();
             if (login is null || login.IsDisposed || !login.Visible || !login.IsHandleCreated) return;
-            var b = login.Bounds;
-            if (!SetWindowPos(curtain.Handle, login.Handle, b.X, b.Y, b.Width, b.Height, 0x0010))
-            { Dispose(); return; }
-            if (login.Opacity >= 0.999)
+            if (!raised) { Dispose(); return; }
+            // Keep the same opening frame above the modal login until it has
+            // rendered opaquely. Then crossfade directly into the real login.
+            if (login.Opacity < 0.999)
             {
-                if (++opaqueTicks >= 2) Dispose();
+                opaqueTicks = 0;
+                revealAt = -1;
+                curtain.Opacity = 1;
+                return;
             }
-            else opaqueTicks = 0;
+            if (revealAt < 0)
+            {
+                if (++opaqueTicks < 2) return;
+                login.Update();
+                revealAt = elapsed.ElapsedMilliseconds;
+            }
+            double fraction = Math.Min(1, (elapsed.ElapsedMilliseconds - revealAt) / (double)RevealMs);
+            if (fraction >= 1) { Dispose(); return; }
+            curtain.Opacity = 1 - fraction;
         }
         catch { Dispose(); }
     }
@@ -127,6 +163,7 @@ internal sealed class Bridge : IDisposable
     {
         if (Finished) return;
         Finished = true;
+        splash.FormClosing -= SplashClosing;
         Application.ThreadExit -= ThreadExit;
         timer.Stop();
         timer.Tick -= Tick;
