@@ -52,3 +52,10 @@ Console IAM retornou HTTP 403. Firebase CLI 16.0.1 reinstalado no ambiente tempo
 Referência oficial: https://developers.cloudflare.com/workers/configuration/federated-credentials/google-cloud/ .
 
 GLOBAL 10.474 e 10.470, clientes antigos, PET 015 1.4, APK, Hotmart, 34/37 e reservas 016/017 preservados. Nenhuma liberação de produção, nenhuma migração.
+
+
+## 18/12/2026 — acesso pelo Edge e criação real do provedor
+
+Extensão ChatGPT no Edge conectada após atualização da conversa. Console Google Cloud abriu, eliminando o bloqueio de navegador remoto. A conta inicialmente selecionada (lealinfoconectado) não tinha as permissões de listagem; seleção da conta proprietária lealinfopdvnovo abriu o projeto exclusivo 474. Pool workers-474 estava inativo/desativado, sem provedores. O provedor OIDC cloudflare-474 (nome de exibição Cloudflare 474) foi criado pela interface oficial com emissor /federated, público padrão no projeto numérico 295223016253, mapeamento google.subject=assertion.sub e condição CEL exata acima; edição posterior confirmou a condição persistida. A interface criou o provedor inicialmente ativado dentro do pool desativado; em seguida, foi desativado e salvo; confirmação visual: Cloudflare 474 — OIDC — desativado. Pool continuou Inativo. Desativado, 1 provedor. Nenhuma conta de serviço conectada. Nenhuma atribuição IAM, chave, token, publicação, alteração Cloudflare ou migração de cliente efetuada nesta sessão. O acesso administrativo pelo Edge foi restabelecido; o CLI permanece distinto e não autenticado.
+
+Pendência: verificar suporte efetivo do binding GCP no Worker, obter aprovação específica para habilitação temporária e atribuição exclusivamente ao principal 474, realizar prova real de leitura e negação, reverter acesso se falhar. Não é homologação do 474 nem autorização para produção. GLOBAL, PET, APK e ambientes anteriores preservados.
