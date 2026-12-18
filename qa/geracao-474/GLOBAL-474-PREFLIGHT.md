@@ -19,3 +19,6 @@
 5. Só após homologação e autorização separada, distribuir por canal 474. Não alterar 34/37, 10.470, R4/Hotmart, clientes legados, GLOBAL 10.474 ou APK produtivo nesta etapa. Não aprovar 49675781108.
 
 Nenhuma produção alterada por este preflight. O aviso na instalação 015 continuará até que exista solução compatível homologada e autorizada.
+
+## Validação GitHub Actions
+Run [50312283458](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/50312283458), commit 676887329ec2399291a52a282e5b83a019c2353c: SUCCESS em Ubuntu (job 155193342495) e Windows (job 155193343013). Cada job confirmou 75/75 testes Node, 10 testes Python e interoperabilidade Node/Java. A regressão de faixa exclusiva 10.475 foi aprovada nos dois ambientes; sem build EXE/APK, sem credenciais ou deploy. Os testes são sintéticos/offline, não comprovam migração de instalação física.
