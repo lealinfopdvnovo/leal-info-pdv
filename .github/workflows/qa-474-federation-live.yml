@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: github.ref == 'refs/heads/qa/geracao-474-marco-zero'
+    if: github.ref == 'refs/heads/qa/geracao-474-marco-zero' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[qa-474-live-authorized]'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: pdv-474-prod
@@ -25,7 +25,7 @@ jobs:
       - name: Validate the isolated probe before using credentials
         run: |
           node --test qa/geracao-474/worker-474-probe.test.mjs qa/geracao-474/iam-probe.test.mjs qa/geracao-474/federated-474.test.mjs
-          npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.102.0
+          npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.176.0
       - name: Generate explicit closed Worker configuration
         run: |
           node --input-type=module <<'NODE'
@@ -39,14 +39,20 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Exact UTC probe slot: '+when.toISOString()+'\n');
           console.log('Exact UTC probe slot:',when.toISOString());
           NODE
-          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-live-probe.json --outdir "$RUNNER_TEMP/474-dry"
+          set -euo pipefail
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-live-probe.json --outdir "$RUNNER_TEMP/474-dry" 2>&1 | tee "$RUNNER_TEMP/474-live-preflight.log"
+          if grep -qiE 'unexpected fields|unknown field|unrecognized field' "$RUNNER_TEMP/474-live-preflight.log"; then exit 1; fi
+          grep -E 'env\.GCP_474 .*Federated Credential' "$RUNNER_TEMP/474-live-preflight.log"
       - name: Deploy only private 474 one-slot probe
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
-          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-live-probe.json
+          set -euo pipefail
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-live-probe.json 2>&1 | tee "$RUNNER_TEMP/474-live-deploy.log"
+          if grep -qiE 'unexpected fields|unknown field|unrecognized field' "$RUNNER_TEMP/474-live-deploy.log"; then exit 1; fi
+          grep -E 'env\.GCP_474 .*Federated Credential' "$RUNNER_TEMP/474-live-deploy.log"
       - name: Await exact UTC slot plus log delivery grace
         if: steps.deploy.outcome == 'success'
         run: sleep 1500
