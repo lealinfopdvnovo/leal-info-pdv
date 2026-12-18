@@ -1,0 +1,48 @@
+name: 474 - Preflight Wrangler sem credenciais
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths: ['.github/workflows/qa-474-federation-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/qa/geracao-474-marco-zero'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Synthetic regression tests (NOT live evidence)
+        run: node --test qa/geracao-474/worker-474-probe.test.mjs qa/geracao-474/iam-probe.test.mjs qa/geracao-474/federated-474.test.mjs
+      - name: Install and verify pinned Wrangler
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.176.0
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const root=process.env.RUNNER_TEMP+'/wrangler-474/node_modules/wrangler/';
+          assert.equal(JSON.parse(fs.readFileSync(root+'package.json')).version,'4.176.0');
+          const schema=JSON.stringify(JSON.parse(fs.readFileSync(root+'config-schema.json')));
+          for(const key of ['federated_credentials','workload_identity_provider']) assert.ok(schema.includes('"'+key+'"'), 'Missing schema field '+key);
+          console.log('Pinned Wrangler schema recognizes federated credentials.');
+          NODE
+      - name: Dry-run private Worker (no credentials or deployment)
+        run: |
+          set -euo pipefail
+          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config={name:'leal-pdv-474',main:'worker-474-probe.mjs',compatibility_date:'2026-12-18',compatibility_flags:['nodejs_compat'],workers_dev:false,preview_urls:false,routes:[],observability:{enabled:true},vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'false'},triggers:{crons:[]},federated_credentials:[{binding:'GCP_474',provider:'gcp',workload_identity_provider:'projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474'}]};
+          fs.writeFileSync('qa/geracao-474/wrangler-preflight.json',JSON.stringify(config));
+          NODE
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-preflight.json --outdir "$RUNNER_TEMP/474-dry" 2>&1 | tee "$RUNNER_TEMP/474-preflight.log"
+          if grep -qiE 'unexpected fields|unknown field|unrecognized field' "$RUNNER_TEMP/474-preflight.log"; then echo 'Configuration contains unsupported fields'; exit 1; fi
+          grep -F 'GCP_474' "$RUNNER_TEMP/474-preflight.log"
+          echo 'OFFLINE PREFLIGHT ONLY: binding explicitly listed; no remote test, deploy or authentication performed.'
