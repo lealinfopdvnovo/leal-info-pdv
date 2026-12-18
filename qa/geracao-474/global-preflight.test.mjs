@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {preflightGlobal} from './global-preflight.mjs';
+const dll=Buffer.from('synthetic PET fixture (not a production file)');
+const fixture=()=>({client:'015',core:'10.474',target:'10.474.1',pet:{state:'verified-present',dll,manifest:{Identity:'015',TargetClientCode:'015',Version:'1.4',ApiVersion:1,Assembly:'Pet.dll',Sha256:createHash('sha256').update(dll).digest('hex'),MinGlobalVersion:'10.474',MaxGlobalVersionExclusive:'10.475'}}});
+test('nothing offered for equal or older core',()=>{for(const target of ['10.474','10.474.0.0','10.463'])assert.equal(preflightGlobal({...fixture(),target}).eligible,false);});
+test('verified empty PET can receive compatible newer signed GLOBAL',()=>assert.equal(preflightGlobal({...fixture(),pet:{state:'verified-empty'}}).eligible,true));
+test('compatible personal PET may be preserved',()=>assert.equal(preflightGlobal(fixture()).eligible,true));
+test('exclusive 10.475 bounds block update without overwriting PET',()=>assert.deepEqual(preflightGlobal({...fixture(),target:'10.475'}),{eligible:false,reason:'preserve-pet-compatibility'}));
+test('unknown, missing and incomplete PET rejected',()=>{for(const pet of [null,{}, {state:'incomplete'}, {state:'verified-present'}])assert.throws(()=>preflightGlobal({...fixture(),pet}));});
+test('PET cannot be reused for another client',()=>assert.throws(()=>preflightGlobal({...fixture(),client:'016'}),/identity/));
+test('altered DLL rejected',()=>{const f=fixture();f.pet.dll=Buffer.from('altered');assert.throws(()=>preflightGlobal(f),/integrity/);});
+test('legacy 10.470 and lower codes rejected',()=>{assert.throws(()=>preflightGlobal({...fixture(),core:'10.470'}),/generation/);assert.throws(()=>preflightGlobal({...fixture(),client:'014'}),/identity/);});
+test('invalid target and manifest range rejected',()=>{assert.throws(()=>preflightGlobal({...fixture(),target:'1.4'}));const f=fixture();f.pet.manifest.MaxGlobalVersionExclusive='10.474';assert.throws(()=>preflightGlobal(f),/incompatible/);});
