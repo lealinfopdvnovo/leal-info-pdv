@@ -8,15 +8,18 @@ const firestore='https://firestore.googleapis.com/v1/projects/'+project+'/databa
 const allow='datastore.entities.get';
 const deny=['datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','datastore.entities.allocateIds','datastore.databases.update','datastore.databases.delete','resourcemanager.projects.setIamPolicy','iam.serviceAccountKeys.create'];
 const failure=()=>{throw Error('474 IAM probe failed');};
-export async function probe({accessToken,fetchImpl=fetch}){
- if(typeof accessToken!=='string'||accessToken.length<10||/[\r\n]/.test(accessToken))failure();
- const headers={authorization:'Bearer '+accessToken,'content-type':'application/json'};
+export async function probe({accessToken,federatedBinding,fetchImpl=fetch}){
+ const federated=typeof federatedBinding?.fetch==='function';
+ if(federated ? accessToken!==undefined : (federatedBinding!==undefined||typeof accessToken!=='string'||accessToken.length<10||/[\r\n]/.test(accessToken)))failure();
+ const headers={'content-type':'application/json'};
+ if(!federated)headers.authorization='Bearer '+accessToken;
  const options={headers,redirect:'error',signal:AbortSignal.timeout(15000)};
- const r=await fetchImpl(permissionTest,{...options,method:'POST',body:JSON.stringify({permissions:[allow,...deny]})});
+ const transport=federated ? (url,opts)=>federatedBinding.fetch(url,opts) : fetchImpl;
+ const r=await transport(permissionTest,{...options,method:'POST',body:JSON.stringify({permissions:[allow,...deny]})});
  if(!r.ok)failure();
  const j=await r.json();
  if(!Array.isArray(j.permissions)||j.permissions.length!==1||j.permissions[0]!==allow)failure();
- const doc=await fetchImpl(firestore,{...options,method:'GET'});
+ const doc=await transport(firestore,{...options,method:'GET'});
  // The predefined path is intentionally nonexistent; a 200 could indicate
  // accidental production data, and we do NOT read or log the response body.
  if(doc.status!==404)failure();

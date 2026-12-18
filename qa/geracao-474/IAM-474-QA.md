@@ -13,3 +13,15 @@ iam-probe.mjs: verifica permissões IAM do próprio token via projects.testIamPe
 iam-probe.test.mjs: 8 novos testes simulados, incluindo excesso de privilégio, ausência de autorização, erro de serviço, documento inesperado. Testes combinados locais: 53/53. CI QA configurada sem acesso ao Firebase. Não confundir com homologação.
 
 015 LEAL INFO LOJA continua ativo no ambiente anterior; 016 GELAMAQ e 017 ANGRA VIDROS continuam reservados. Nenhum cliente, GLOBAL, ambiente antigo, APK, Hotmart ou Worker ativo alterado.
+
+
+## 18/12/2026 — candidato federado, ainda offline
+
+O console IAM retornou HTTP 403 novamente. Nenhum recurso remoto foi criado ou alterado.
+Alternativa proposta: binding nativo de credenciais federadas Cloudflare para GCP (recurso beta; disponibilidade na conta e compatibilidade real com Firestore ainda não verificadas). A identidade do Worker é trocada por credencial curta fora do código, sem chave JSON de serviço. Referência: https://developers.cloudflare.com/workers/configuration/federated-credentials/google-cloud/ .
+
+- worker-474-federated.mjs: novo entrypoint QA desativado por padrão, exige binding GCP_474 e ARTIFACTS_474, sem fallback para token provider legado.
+- firestore-adapter.mjs e iam-probe.mjs: transportes mutuamente exclusivos; modo federado não recebe access token, nem inclui Authorization no código. O caminho de leitura permanece fixo à geração 474. A validação IAM continua sendo uma consulta limitada, não uma auditoria completa de papéis.
+- federated-474.test.mjs: seis testes adicionais com binding simulado. Total local Node 81/81; nenhum acesso real.
+- Antes de qualquer deploy: confirmar projeto numérico e identificador exato do Worker isolado, confiança OIDC restrita à execução implantada desse Worker, papel customizado de leitura apenas no projeto 474, revisar todos os papéis efetivos, validar suporte Firestore e escopos do binding (consulta IAM pode requerer cloud-platform; escopo OAuth não concede permissões IAM). Manter GATEWAY_ENABLED desativado durante preparação. Nenhum endpoint de prova IAM exposto ao público.
+- Não configurar credenciais, recursos, publicação ou migração do 015 até acesso administrativo legítimo e autorização específica do escopo final. A alternativa anterior permanece apenas como candidata offline. Não altera GLOBAL, APK de produção, PETs existentes, Hotmart, R4, 34/37 ou reservas 016/017.

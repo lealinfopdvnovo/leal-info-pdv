@@ -32,14 +32,22 @@ function version(s,major){
  return [...v,0,0].slice(0,4);
 }
 const compare=(a,b)=>a.reduce((n,v,i)=>n||Math.sign(v-b[i]),0);
-export function makeFirestoreStorage({tokenProvider,artifactBinding,fetchImpl=fetch,maxArtifactBytes=32*1024*1024}){
- if(typeof tokenProvider!=='function'||typeof artifactBinding?.get!=='function'||!Number.isSafeInteger(maxArtifactBytes)||maxArtifactBytes<1)fail();
+export function makeFirestoreStorage({tokenProvider,federatedBinding,artifactBinding,fetchImpl=fetch,maxArtifactBytes=32*1024*1024}){
+ const federated=typeof federatedBinding?.fetch==='function';
+ if(federated ? tokenProvider!==undefined : (federatedBinding!==undefined||typeof tokenProvider!=='function'))fail();
+ if(typeof artifactBinding?.get!=='function'||!Number.isSafeInteger(maxArtifactBytes)||maxArtifactBytes<1)fail();
  async function get(collection,id){
   if(!['sessions474','licences474','catalog474'].includes(collection)||!/^[-a-zA-Z0-9]{1,100}$/.test(id))fail();
   const path='generations/474/'+collection+'/'+id;
-  const token=await tokenProvider();
-  if(typeof token!=='string'||!token||/[\r\n]/.test(token))fail();
-  const res=await fetchImpl(ROOT+path,{method:'GET',redirect:'error',headers:{authorization:'Bearer '+token,accept:'application/json'},signal:AbortSignal.timeout(10000)});
+  const options={method:'GET',redirect:'error',headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)};
+  let res;
+  if(federated){
+   res=await federatedBinding.fetch(ROOT+path,options);
+  }else{
+   const token=await tokenProvider();
+   if(typeof token!=='string'||!token||/[\r\n]/.test(token))fail();
+   res=await fetchImpl(ROOT+path,{...options,headers:{...options.headers,authorization:'Bearer '+token}});
+  }
   if(res.status===404)return null;
   if(!res.ok)fail();
   const doc=await res.json();
