@@ -25,3 +25,19 @@ Alternativa proposta: binding nativo de credenciais federadas Cloudflare para GC
 - federated-474.test.mjs: seis testes adicionais com binding simulado. Total local Node 81/81; nenhum acesso real.
 - Antes de qualquer deploy: confirmar projeto numérico e identificador exato do Worker isolado, confiança OIDC restrita à execução implantada desse Worker, papel customizado de leitura apenas no projeto 474, revisar todos os papéis efetivos, validar suporte Firestore e escopos do binding (consulta IAM pode requerer cloud-platform; escopo OAuth não concede permissões IAM). Manter GATEWAY_ENABLED desativado durante preparação. Nenhum endpoint de prova IAM exposto ao público.
 - Não configurar credenciais, recursos, publicação ou migração do 015 até acesso administrativo legítimo e autorização específica do escopo final. A alternativa anterior permanece apenas como candidata offline. Não altera GLOBAL, APK de produção, PETs existentes, Hotmart, R4, 34/37 ou reservas 016/017.
+
+
+## 18/12/2026 — preparação administrativa real 474, autorizada
+
+A autenticação Firebase CLI 16.0.1 foi concluída por OAuth com consentimento do proprietário. Consulta real projects:list confirmou projeto leal-info-pdv-474, número 295223016253, ACTIVE. Firestore (default) existe, STANDARD, FIRESTORE_NATIVE, southamerica-east1, freeTier=true. Nenhum documento foi consultado, criado ou alterado.
+
+Teste IAM real, somente nesse projeto: 11/11 permissões consultadas presentes no **usuário administrador** (não é o principal do Worker). A política tinha 7 bindings e não havia papel customizado nem principal federado. Consulta ao papel retornou 404 e lista de pools vazia.
+
+Com autorização de prosseguir exclusivamente em 474:
+- Criado papel customizado projects/leal-info-pdv-474/roles/pdv474DocumentReader, BETA, com a única permissão datastore.entities.get. GET posterior confirmou exatamente essa permissão. Nenhuma atribuição ao papel: 0 bindings; política do projeto após criação igual à anterior.
+- Criado pool projects/295223016253/locations/global/workloadIdentityPools/workers-474, desativado. Consulta posterior confirmou state=ACTIVE e disabled=true. Não foi criado provedor, chave ou conta de serviço, nem concedida permissão a uma identidade federada.
+- Consulta visual somente leitura do Cloudflare: conta proprietária confirmada, Worker leal-pdv-474 existe, sem rotas, workers.dev desabilitado, zero bindings, nenhuma variável/segredo configurado na produção do Worker. Nenhuma publicação ou configuração Cloudflare alterada. O identificador imutável do Worker ainda não está verificado; o nome não substitui esse ID.
+
+Gate restante: obter identidade imutável via acesso oficial Cloudflare escopado; confirmar disponibilidade do binding GCP; configurar provedor exclusivamente para esse subject e execução deployed, com emissor /federated; manter sem rota pública durante ensaios; rever papéis efetivos e testar IAM e Firestore reais antes de migrar 015. Não usar chave JSON ou credencial de ambientes antigos. Referências oficiais: https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.roles/create ; https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools/create ; https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-identity/ .
+
+GLOBAL 10.474 e 10.470, PET 015 v1.4, APK, Hotmart, R4 e demais clientes preservados. 016/017 continuam reservados. Não é homologação Worker-Firestore.
