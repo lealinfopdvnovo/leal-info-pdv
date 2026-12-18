@@ -55,6 +55,23 @@ class Test
                     Assert((bool)guard.Invoke(null,null)! == (code=="015" && plan!="standard"),"Guard mismatch");
                 }
                 Console.WriteLine("PASS signed synthetic license guard: only 015 Plus/Pro, Standard untouched");
+                var hostType=a.GetType("LealInfoPDV.IPetToolbarHost",true)!;
+                var proxy=DispatchProxy.Create(hostType,typeof(ToolbarRecorder));
+                var capture=(ToolbarRecorder)proxy;
+                var skin=pet.GetType("LealInfoPDV.PetCustomization.PhoneGoldSkin",true)!;
+                Assert((bool)skin.GetMethod("Apply",S)!.Invoke(null,new[]{proxy})!,"Appearance update failed");
+                Assert(capture.Count==1 && capture.Method=="UpdatePetToolbarButton" && (string)capture.Args![0]! =="pet.015.sync.apk","Appearance must only update the existing sync button");
+                var appearance=capture.Args[1]!;
+                var at=appearance.GetType();
+                Assert((string)at.GetProperty("Label")!.GetValue(appearance)! =="SINCRONIZAR CELULAR","Caption mismatch");
+                Assert((Color)at.GetProperty("Top")!.GetValue(appearance)! ==Color.FromArgb(244,213,124),"Top color mismatch");
+                Assert((Color)at.GetProperty("Bottom")!.GetValue(appearance)! ==Color.FromArgb(142,86,9),"Bottom color mismatch");
+                Assert(at.GetProperty("Before")!.GetValue(appearance)==null,"Toolbar order cannot change");
+                using(var goldIcon=((Func<Image>)at.GetProperty("Icon")!.GetValue(appearance)!)()){
+                    Assert(goldIcon.Width==128 && goldIcon.Height==128,"Invalid approved icon resolution");
+                }
+                Console.WriteLine("PASS PET 015 appearance-only update, exact label and gold icon; no new shortcut or action");
+
                 var realType=a.GetType("LealInfoPDV.Licensing.HotmartBrandSplashForm",true)!;
                 var instance=Activator.CreateInstance(profile)!;
                 using(var real=(Form)Activator.CreateInstance(realType,true)!){
@@ -116,4 +133,10 @@ class Test
         };
         Application.Idle+=start;Application.Run();return status;
     }
+}
+
+public class ToolbarRecorder : DispatchProxy
+{
+    public int Count; public string? Method; public object?[]? Args;
+    protected override object? Invoke(MethodInfo? targetMethod,object?[]? args){Count++;Method=targetMethod?.Name;Args=args;return true;}
 }
