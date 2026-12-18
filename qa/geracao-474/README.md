@@ -1,5 +1,5 @@
 # LEAL INFO PDV — geração 474 / marco zero
-Estado 17/12/2026: **QA isolado; NÃO é produção, NÃO é autorização de deploy.**
+Estado 18/12/2026: **ambiente novo 474 ainda em QA isolado; NÃO é produção, NÃO é autorização de deploy.** 015 LEAL INFO LOJA confirmou PET 1.4 e fade no PC físico, sobre o transporte anterior. Consultar [homologação física](HOMOLOGACAO-FISICA-015-20261218.md) e [preflight GLOBAL](GLOBAL-474-PREFLIGHT.md). 016 GELAMAQ e 017 ANGRA VIDROS são reservas administrativas. Abaixo, os registros de 17/12 permanecem como histórico da preparação.
 ## Decisões do proprietário
 - Uma GLOBAL de referência 10.474, congelada após homologação integral. Alteração global apenas com autorização específica do proprietário e somente para funcionalidade/correção comum. Nenhuma personalização particular.
 - PET por licença e cliente, versões 1.0, 1.1, 1.2... Independentes, entregues pela bandeirinha mesmo com PDV fechado e após reiniciar Windows se habilitada.
@@ -35,3 +35,7 @@ policy.test.mjs: 21 testes locais executados em Node, 21 passaram. Workflow excl
 3. Adaptar licença, gateway, helper e aplicador ao perfil de geração assinada; provisionamento zero sem manifesto fictício; revalidar assinatura, identidade, compatibilidade e hash antes de download/aplicação; preservar rollback e dados. Integrar contrato real do APK e atualizar via app. Sem código antigo em produção.
 4. Testar Windows limpo Standard/Plus/Pro, códigos sintéticos 016/017, ativação, primeiro PET, upgrade, rejeição cruzada de geração/cliente/serial, rollback, bandeirinha com PDV fechado/reboot, fade/ESC e APK Android (senha, biometria, QR, Wi-Fi/4G/5G, PDV fechado, reboot). Testar também que o ambiente antigo não recebe pacote novo. Registrar build separado de testes e evidência física.
 5. Só com aprovação específica: provisionar infraestrutura 474 vazia/protegida; testes de integração com identidades exclusivamente QA; plano de migração do 015; ativação real do 016 somente após verificar disponibilidade. Não aprovar execução antiga. Não trocar instalador comercial ou Hotmart sem novo OK.
+
+## Atualização 18/12 — continuidade
+- Marco 015 registrado no Baú de Ouro, branch bau-de-ouro, commit df868d0e00d0b1662a0aff1595bf5a4e2943b94e.
+- 75/75 testes Node locais de QA (66 anteriores + 9 de pré-validação GLOBAL/PET). CI Windows/Linux iniciada. IAM 474 e transporte real independentes continuam pendentes; não alterar feed legado ou GLOBAL para esconder o aviso.
