@@ -44,5 +44,5 @@ jobs:
           NODE
           "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-preflight.json --outdir "$RUNNER_TEMP/474-dry" 2>&1 | tee "$RUNNER_TEMP/474-preflight.log"
           if grep -qiE 'unexpected fields|unknown field|unrecognized field' "$RUNNER_TEMP/474-preflight.log"; then echo 'Configuration contains unsupported fields'; exit 1; fi
-          grep -F 'GCP_474' "$RUNNER_TEMP/474-preflight.log"
+          grep -E 'env\.GCP_474 .*Federated Credential' "$RUNNER_TEMP/474-preflight.log"
           echo 'OFFLINE PREFLIGHT ONLY: binding explicitly listed; no remote test, deploy or authentication performed.'
