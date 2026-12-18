@@ -13,6 +13,7 @@ class Test
     [DllImport("user32.dll",SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
     static void Assert(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -74,21 +75,67 @@ class Test
 
                 var realType=a.GetType("LealInfoPDV.Licensing.HotmartBrandSplashForm",true)!;
                 var instance=Activator.CreateInstance(profile)!;
+                // Reproduce the actual two consecutive ShowDialog calls used by Program.
+                // These are the real 10.474 forms, with only isolated runner data.
+                Set("015","plus");
+                var db=a.GetType("LealInfoPDV.Database",true)!;
+                db.GetMethod("Initialize",S)!.Invoke(null,null);
+                var auth=a.GetType("LealInfoPDV.Auth",true)!;
+                if((int)auth.GetMethod("UserCount",S)!.Invoke(null,null)! == 0)
+                    auth.GetMethod("CreateUser",S)!.Invoke(null,new object[]{"QA Visual","qa_visual","LocalFixtureOnly!","ADMINISTRADOR","","",false});
+                var loginType=a.GetType("LealInfoPDV.LoginForm",true)!;
+                using var realDesktop=new Form{FormBorderStyle=FormBorderStyle.None,WindowState=FormWindowState.Maximized,BackColor=Color.Magenta,ShowInTaskbar=false};
+                realDesktop.Show();
+                object? realBridge=null;
+                IntPtr realH=IntPtr.Zero;
                 using(var real=(Form)Activator.CreateInstance(realType,true)!){
-                    Set("015","plus"); real.Show(); await Task.Delay(100);
-                    profile.GetMethod("Customize",I)!.Invoke(instance,new object[]{real});
-                    var b=profile.GetField("bridge",I)!.GetValue(instance);
-                    Assert(b!=null,"Actual splash was not customized");
-                    var hwnd=(IntPtr)bridge.GetProperty("Handle",I)!.GetValue(b)!;
-                    Assert(IsWindow(hwnd)&&Behind(real.Handle,hwnd),"Actual splash not above visual bridge");
-                    await Task.Delay(1200);
-                    Assert((bool)bridge.GetProperty("HasFrame",I)!.GetValue(b)!,"Actual full-opacity splash frame not captured");
-                    var captured=(Bitmap)bridge.GetField("frame",I)!.GetValue(b)!;
-                    Assert(captured.Width==real.ClientSize.Width && captured.Height==real.ClientSize.Height,"Wrong actual frame dimensions");
-                    ((IDisposable)b!).Dispose();
-                    real.Close();
+                    EventHandler? attach=null;
+                    attach=(_,_)=>{
+                        if(!real.Visible)return;
+                        Application.Idle-=attach;
+                        profile.GetMethod("Customize",I)!.Invoke(instance,new object[]{real});
+                        realBridge=profile.GetField("bridge",I)!.GetValue(instance);
+                    };
+                    Application.Idle+=attach;
+                    try { real.ShowDialog(); } finally { Application.Idle-=attach; }
+                    Assert(realBridge!=null,"Actual modal splash was not customized");
+                    realH=(IntPtr)bridge.GetProperty("Handle",I)!.GetValue(realBridge)!;
+                    Assert(IsWindow(realH)&&IsWindowVisible(realH),"Actual opening frame vanished after modal close");
+                    Assert((GetWindowLong(realH,-20)&8)!=0,"Gap not protected by opening frame");
+                    Assert((bool)bridge.GetProperty("HasFrame",I)!.GetValue(realBridge)!,"Actual full-opacity splash frame absent");
                 }
-                Console.WriteLine("PASS actual reference core splash frame captured at full opacity; behind splash");
+                // Explicitly raise an unrelated ordinary window in the inter-dialog gap.
+                realDesktop.BringToFront();
+                Assert(Behind(realH,realDesktop.Handle),"Foreground window can cover the opening frame");
+                using(var realLogin=(Form)Activator.CreateInstance(loginType,true)!){
+                    bool partial=false,done=false; Exception? monitorError=null;
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    using var monitor=new System.Windows.Forms.Timer{Interval=16};
+                    monitor.Tick+=(_,_)=>{
+                        try{
+                            if(watch.ElapsedMilliseconds>8000)throw new Exception("Actual login handoff timed out");
+                            if(!IsWindow(realH)){
+                                Assert(realLogin.Opacity>=.999 && partial,"Opening lost before actual login was opaque and crossfaded");
+                                done=true;monitor.Stop();realLogin.Close();return;
+                            }
+                            Assert(Behind(realH,realDesktop.Handle),"Desktop above opening frame during handoff");
+                            Assert(!IsWindowEnabled(realH),"Cover can accept input");
+                            var cover=(Form)bridge.GetField("curtain",I)!.GetValue(realBridge)!;
+                            Assert(cover.BackgroundImage!=null,"Opening artwork absent");
+                            if(cover.Opacity<.999){
+                                Assert(realLogin.Visible && realLogin.Opacity>=.999,"Fade exposes an unpainted login");
+                                partial=true;
+                            }
+                        }catch(Exception ex){monitorError=ex;monitor.Stop();realLogin.Close();}
+                    };
+                    realLogin.Shown+=(_,_)=>monitor.Start();
+                    realLogin.ShowDialog();
+                    if(monitorError!=null)throw monitorError;
+                    Assert(done&&!IsWindow(realH),"Real modal transition or cleanup failed");
+                }
+                realDesktop.Close();
+                ((IDisposable)realBridge!).Dispose();
+                Console.WriteLine("PASS actual 10.474 modal opening and modal login, desktop sentinel behind artwork, natural crossfade and release; isolated synthetic user only");
                 using var splash=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Bounds=new Rectangle(50,50,640,440),Opacity=.6,BackColor=Color.FromArgb(35,100,180)};
                 using var login=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,Bounds=splash.Bounds,Opacity=0};
                 Form? current=null;
@@ -112,12 +159,12 @@ class Test
                 splash.Opacity=0; splash.Close(); await Task.Delay(150);
                 Assert(IsWindow(h),"Bridge lost in inter-form gap");
                 login.Show(); current=login; await Task.Delay(150);
-                Assert(IsWindow(h)&&Behind(login.Handle,h),"Transparent login not above bridge");
+                Assert(IsWindow(h)&&Behind(h,login.Handle),"Opening frame not above transparent login");
                 Assert(ReferenceEquals(cover.BackgroundImage,shot),"Opening image lost when login begins");
                 login.Opacity=.5;await Task.Delay(150);Assert(IsWindow(h)&&ReferenceEquals(cover.BackgroundImage,shot),"Opening image removed prematurely");
-                login.Opacity=1;await Task.Delay(250);Assert(!IsWindow(h),"Bridge not released after opaque login");
+                login.Opacity=1;await Task.Delay(180);Assert(IsWindow(h)&&cover.Opacity>0&&cover.Opacity<1,"Crossfade did not begin");await Task.Delay(500);Assert(!IsWindow(h),"Bridge not released after opaque login");
                 login.Close();
-                Console.WriteLine("PASS real HWND transition with synthetic login: original opening frame survives gap and blends under login; disabled, non-topmost, no activation; released at opaque login");
+                Console.WriteLine("PASS additional synthetic HWND transition: opening frame survives gap and crossfades only into opaque login; disabled, no activation; temporary topmost released");
                 using var delayed=new Form{FormBorderStyle=FormBorderStyle.None,Bounds=new Rectangle(50,50,640,440),StartPosition=FormStartPosition.Manual,BackColor=Color.DarkBlue};
                 delayed.Show();await Task.Delay(80);
                 using var timeout=(IDisposable)ctor.Invoke(new object[]{delayed,(Func<Form?>)(()=>null)});
