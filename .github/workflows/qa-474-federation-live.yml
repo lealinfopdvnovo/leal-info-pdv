@@ -1,4 +1,5 @@
 name: 474 - Prova federada temporaria e isolada
+# Authorized second attempt; temporary read-only QA 474 credentials; no other environment.
 on:
   push:
     branches: [qa/geracao-474-marco-zero]
