@@ -1,5 +1,5 @@
 name: 474 - Prova federada temporaria e isolada
-# QA 474 only. Keep redirect rejection enabled for authenticated requests.
+# QA 474 only. Fourth isolated probe, 2026-12-19. Keep redirect rejection enabled for authenticated requests.
 on:
   push:
     branches: [qa/geracao-474-marco-zero]
