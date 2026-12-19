@@ -1,12 +1,10 @@
-# PROMPT — IDENTIDADE VISUAL INTELIGENTE E SINCRONIZADA | LEAL INFO PDV 474
+PROMPT — IDENTIDADE VISUAL INTELIGENTE E SINCRONIZADA | LEAL INFO PDV 474
 
-**Ideia 09 • 19/12/2026 • Proposta de Adriano para análise e planejamento.**
-
-## OBJETIVO
+OBJETIVO
 
 Implementar no novo ambiente 474 uma funcionalidade integrada de criação de identidade visual empresarial com inteligência artificial, permitindo que cada comprador da Hotmart personalize seu próprio PDV e APK, utilizando um único instalador oficial e um único aplicativo Android.
 
-## 1. CADASTRO INICIAL DA EMPRESA
+1. CADASTRO INICIAL DA EMPRESA
 
 Durante o primeiro cadastro, disponibilizar os seguintes campos:
 
@@ -17,9 +15,9 @@ Durante o primeiro cadastro, disponibilizar os seguintes campos:
 - Cores de preferência.
 - Estilo visual desejado.
 
-Adicionar o botão **✨ CRIAR MINHA IDENTIDADE VISUAL COM IA**.
+Adicionar o botão ✨ CRIAR MINHA IDENTIDADE VISUAL COM IA.
 
-## 2. CRIAÇÃO DE SLOGAN COM IA
+2. CRIAÇÃO DE SLOGAN COM IA
 
 Abrir uma janela flutuante dentro do próprio PDV, permitindo:
 
@@ -29,7 +27,7 @@ Abrir uma janela flutuante dentro do próprio PDV, permitindo:
 - Visualizar o resultado.
 - Aprovar e adotar o slogan escolhido.
 
-## 3. CRIAÇÃO DE LOGOMARCA COM IA
+3. CRIAÇÃO DE LOGOMARCA COM IA
 
 Disponibilizar na mesma janela:
 
@@ -42,7 +40,7 @@ Disponibilizar na mesma janela:
 
 A geração deverá ser simples, rápida e acessível, sem exigir conhecimentos de design.
 
-## 4. PERSONALIZAÇÃO AUTOMÁTICA DO PDV
+4. PERSONALIZAÇÃO AUTOMÁTICA DO PDV
 
 Após a aprovação, aplicar a identidade visual da empresa em:
 
@@ -55,7 +53,7 @@ Após a aprovação, aplicar a identidade visual da empresa em:
 
 Preservar a organização, a legibilidade e as funcionalidades originais do sistema.
 
-## 5. SINCRONIZAÇÃO AUTOMÁTICA COM O APK
+5. SINCRONIZAÇÃO AUTOMÁTICA COM O APK
 
 Após o vínculo pelo QR Code, sincronizar automaticamente:
 
@@ -67,17 +65,17 @@ Após o vínculo pelo QR Code, sincronizar automaticamente:
 
 A tela inicial do APK deverá apresentar a marca da empresa vinculada, substituindo a apresentação genérica do LEAL INFO PDV após a identificação do cliente.
 
-**Exemplo de abertura**
+Exemplo de abertura
 
-🍽️ **SABOR DA CASA**
+🍽️ SABOR DA CASA
 
-*O sabor de casa em cada refeição.*
+O sabor de casa em cada refeição.
 
 Logomarca centralizada, animação suave de entrada e saída (fade), acabamento profissional e assinatura discreta no rodapé:
 
-**Tecnologia Leal Info**
+Tecnologia Leal Info
 
-## 6. ATUALIZAÇÃO E SINCRONIZAÇÃO PERMANENTE
+6. ATUALIZAÇÃO E SINCRONIZAÇÃO PERMANENTE
 
 Sempre que o proprietário alterar sua identidade visual no PDV, o APK deverá receber automaticamente as alterações.
 
@@ -88,7 +86,7 @@ Sempre que o proprietário alterar sua identidade visual no PDV, o APK deverá r
 - Armazenamento local da última identidade aprovada para funcionamento offline.
 - Atualização automática ao recuperar a conexão.
 
-## 7. ESTRUTURA UNIVERSAL E ISOLAMENTO
+7. ESTRUTURA UNIVERSAL E ISOLAMENTO
 
 Manter obrigatoriamente:
 
@@ -104,7 +102,7 @@ Nenhuma personalização deverá exigir recompilação do PDV ou do APK.
 
 Ao desvincular ou trocar de empresa, remover do dispositivo a identidade visual anterior antes de carregar a nova.
 
-## 8. ESTRATÉGIA COMERCIAL
+8. ESTRATÉGIA COMERCIAL
 
 Proposta inicial de disponibilizar a personalização desde o plano Standard, respeitando as permissões comerciais de acesso ao APK.
 
@@ -119,7 +117,7 @@ Antes da implementação, apresentar:
 
 Nenhuma contratação ou despesa deverá ser realizada sem autorização prévia.
 
-## 9. HOMOLOGAÇÃO — PROVA DOS 30
+9. HOMOLOGAÇÃO — PROVA DOS 30
 
 Realizar testes exclusivamente no ambiente 474, utilizando duas empresas fictícias com identidades visuais completamente diferentes.
 
@@ -135,7 +133,7 @@ Validar:
 - Isolamento absoluto entre empresas.
 - Preservação após atualizações e recuperação de backup.
 
-## 10. RESTRIÇÕES OBRIGATÓRIAS
+10. RESTRIÇÕES OBRIGATÓRIAS
 
 - Aproveitar as funcionalidades já homologadas do PDV e do APK.
 - Preservar a GLOBAL e o instalador comercial vigente.
@@ -145,14 +143,15 @@ Validar:
 - Não modificar os canais comerciais de atualização.
 - Não declarar homologação sem evidências reais.
 
-**PRIMEIRA ETAPA EXCLUSIVAMENTE DE ANÁLISE E PLANEJAMENTO. AGUARDAR AUTORIZAÇÃO EXPRESSA DO ADRIANO ANTES DE IMPLEMENTAR.**
+PRIMEIRA ETAPA EXCLUSIVAMENTE DE ANÁLISE E PLANEJAMENTO. AGUARDAR AUTORIZAÇÃO EXPRESSA DO ADRIANO ANTES DE IMPLEMENTAR.
+
 
 ---
 
-## VISÃO COMERCIAL DO PROJETO
+VISÃO COMERCIAL DO PROJETO
 
-> **Seu negócio. Sua marca. Seu sistema.**
->
-> Com o LEAL INFO PDV, o empreendedor poderá criar sua identidade visual com inteligência artificial e ter seu próprio sistema de gestão e aplicativo personalizados com a marca da sua empresa, desde o primeiro cadastro.
->
-> **Tecnologia Leal Info. A identidade é sua.**
+> Seu negócio. Sua marca. Seu sistema.
+
+Com o LEAL INFO PDV, o empreendedor poderá criar sua identidade visual com inteligência artificial e ter seu próprio sistema de gestão e aplicativo personalizados com a marca da sua empresa, desde o primeiro cadastro.
+
+Tecnologia Leal Info. A identidade é sua.
