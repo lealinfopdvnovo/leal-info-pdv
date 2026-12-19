@@ -42,10 +42,34 @@ jobs:
           unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const config={name:'leal-pdv-474',main:'worker-474-probe.mjs',compatibility_date:'2026-12-18',compatibility_flags:['nodejs_compat'],workers_dev:false,preview_urls:false,routes:[],observability:{enabled:true},vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'false'},triggers:{crons:[]},federated_credentials:[{binding:'GCP_474',provider:'gcp',workload_identity_provider:'projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474'}]};
+          const config={name:'leal-pdv-474',main:'worker-474-probe.mjs',compatibility_date:'2026-12-18',compatibility_flags:['nodejs_compat','fetch_redirect_error'],workers_dev:false,preview_urls:false,routes:[],observability:{enabled:true},vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'false'},triggers:{crons:[]},federated_credentials:[{binding:'GCP_474',provider:'gcp',workload_identity_provider:'projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474'}]};
           fs.writeFileSync('qa/geracao-474/wrangler-preflight.json',JSON.stringify(config));
           NODE
           "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-preflight.json --outdir "$RUNNER_TEMP/474-dry" 2>&1 | tee "$RUNNER_TEMP/474-preflight.log"
           if grep -qiE 'unexpected fields|unknown field|unrecognized field' "$RUNNER_TEMP/474-preflight.log"; then echo 'Configuration contains unsupported fields'; exit 1; fi
           grep -E 'env\.GCP_474 .*Federated Credential' "$RUNNER_TEMP/474-preflight.log"
           echo 'OFFLINE PREFLIGHT ONLY: binding explicitly listed; no remote test, deploy or authentication performed.'
+
+      - name: Check redirect protection in local workerd (no external requests)
+        run: |
+          node --input-type=module <<'NODE'
+          import {createRequire} from 'node:module';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const require=createRequire(process.env.RUNNER_TEMP+'/wrangler-474/node_modules/wrangler/package.json');
+          const {Miniflare}=require('miniflare');
+          const cfg=JSON.parse(fs.readFileSync('qa/geracao-474/wrangler-preflight.json'));
+          for(const [name,flags] of [['baseline',['nodejs_compat']],['corrected',cfg.compatibility_flags]]){
+            const mf=new Miniflare({modules:true,compatibilityDate:cfg.compatibility_date,compatibilityFlags:flags,
+              script:`export default {async fetch(){
+                try { const r=new Request('https://example.invalid/',{method:'POST',body:'{}',redirect:'error',signal:AbortSignal.timeout(15000)});
+                  return new Response(r.redirect); }
+                catch(e){return new Response(e.name+' '+e.message);}
+              }}`});
+            try {
+              const result=await (await mf.dispatchFetch('http://localhost/')).text();
+              console.log('474 runtime',name,result);
+              if(name==='corrected')assert.equal(result,'error');
+            } finally {await mf.dispose();}
+          }
+          NODE
