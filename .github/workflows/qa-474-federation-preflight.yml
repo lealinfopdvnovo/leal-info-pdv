@@ -53,23 +53,30 @@ jobs:
       - name: Check redirect protection in local workerd (no external requests)
         run: |
           node --input-type=module <<'NODE'
-          import {createRequire} from 'node:module';
-          import assert from 'node:assert/strict';
           import fs from 'node:fs';
-          const require=createRequire(process.env.RUNNER_TEMP+'/wrangler-474/node_modules/wrangler/package.json');
-          const {Miniflare}=require('miniflare');
           const cfg=JSON.parse(fs.readFileSync('qa/geracao-474/wrangler-preflight.json'));
+          const dir=process.env.RUNNER_TEMP+'/wrangler-474';
           for(const [name,flags] of [['baseline',['nodejs_compat']],['corrected',cfg.compatibility_flags]]){
-            const mf=new Miniflare({workers:[{name:'qa474',modules:true,compatibilityDate:cfg.compatibility_date,compatibilityFlags:flags,
-              script:`export default {async fetch(){
-                try { const r=new Request('https://example.invalid/',{method:'POST',body:'{}',redirect:'error',signal:AbortSignal.timeout(15000)});
-                  return new Response(r.redirect); }
-                catch(e){return new Response(e.name+' '+e.message);}
-              }}`}]});
-            try {
-              const result=await (await mf.dispatchFetch('http://localhost/')).text();
-              console.log('474 runtime',name,result);
-              if(name==='corrected')assert.equal(result,'error');
-            } finally {await mf.dispose();}
+            fs.writeFileSync(dir+'/'+name+'.json',JSON.stringify({name:'qa474-local',main:'check.mjs',compatibility_date:cfg.compatibility_date,compatibility_flags:flags}));
           }
           NODE
+          cd "$RUNNER_TEMP/wrangler-474"
+          cat >check.mjs <<'JS'
+          export default {async fetch(){
+            try {const r=new Request('https://example.invalid/',{method:'POST',body:'{}',redirect:'error',signal:AbortSignal.timeout(15000)});return new Response(r.redirect);}
+            catch(e){return new Response(e.name+' '+e.message);}
+          }}
+          JS
+          export WRANGLER_SEND_METRICS=false
+          port=8874
+          for mode in baseline corrected; do
+            port=$((port+1))
+            ./node_modules/.bin/wrangler dev --local --config "$mode.json" --port "$port" --ip 127.0.0.1 >"$mode.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" || true' EXIT
+            result=$(curl -fs --retry 15 --retry-connrefused --retry-delay 1 --max-time 3 "http://127.0.0.1:$port/") || { cat "$mode.log"; exit 1; }
+            echo "474 runtime $mode $result"
+            kill "$pid" || true
+            trap - EXIT
+            if [ "$mode" = corrected ]; then test "$result" = error; fi
+          done
