@@ -1,5 +1,5 @@
 name: 474 - Prova federada temporaria e isolada
-# Authorized third attempt; corrected minute window; temporary read-only QA 474 credentials; no other environment.
+# QA 474 only. Keep redirect rejection enabled for authenticated requests.
 on:
   push:
     branches: [qa/geracao-474-marco-zero]
@@ -34,7 +34,7 @@ jobs:
           const name='leal-pdv-474';
           const when=new Date(Math.floor(Date.now()/60000)*60000+22*60000);
           const cron=[when.getUTCMinutes(),when.getUTCHours(),when.getUTCDate(),when.getUTCMonth()+1,'*'].join(' ');
-          const config={name,main:'worker-474-probe.mjs',compatibility_date:'2026-12-18',compatibility_flags:['nodejs_compat'],account_id:'ae33c41dc4b2b697c601c2442ce0cdba',workers_dev:false,preview_urls:false,routes:[],observability:{enabled:true},vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'true',PROBE_SLOT_UTC:when.toISOString()},triggers:{crons:[cron]},federated_credentials:[{binding:'GCP_474',provider:'gcp',workload_identity_provider:'projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474'}]};
+          const config={name,main:'worker-474-probe.mjs',compatibility_date:'2026-12-18',compatibility_flags:['nodejs_compat','fetch_redirect_error'],account_id:'ae33c41dc4b2b697c601c2442ce0cdba',workers_dev:false,preview_urls:false,routes:[],observability:{enabled:true},vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'true',PROBE_SLOT_UTC:when.toISOString()},triggers:{crons:[cron]},federated_credentials:[{binding:'GCP_474',provider:'gcp',workload_identity_provider:'projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474'}]};
           fs.writeFileSync('qa/geracao-474/wrangler-live-probe.json',JSON.stringify(config));
           fs.writeFileSync('qa/geracao-474/wrangler-live-closed.json',JSON.stringify({...config,vars:{GENERATION:'474',GATEWAY_ENABLED:'false',PROBE_ENABLED:'false'},triggers:{crons:[]},federated_credentials:[]}));
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Exact UTC probe slot: '+when.toISOString()+'\n');
