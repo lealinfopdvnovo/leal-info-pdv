@@ -2,7 +2,10 @@ name: 474 - Preflight Wrangler sem credenciais
 on:
   push:
     branches: [qa/geracao-474-marco-zero]
-    paths: ['.github/workflows/qa-474-federation-preflight.yml']
+    paths:
+      - '.github/workflows/qa-474-federation-preflight.yml'
+      - 'qa/geracao-474/worker-474-probe.mjs'
+      - 'qa/geracao-474/worker-474-probe.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
