@@ -47,6 +47,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
         run: |
           "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-gateway-live-proof.json
+      - name: Wait for first route propagation before a single proof attempt
+        run: sleep 45
       - name: Make actual deployed HTTPS calls, no retries
         env:
           QA_PROOF: ${{ secrets.QA_474_PROOF_SECRET }}
