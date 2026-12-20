@@ -8,7 +8,7 @@ Registrar o que os clientes pediram e a loja não tinha para vender. Quando esti
 
 ## No PDV: registrar no balcão
 
-- Adicionar o botão **Lista de Falta** na barra superior, junto a Produtos, Clientes e Fornecedores.
+- Adicionar o botão **Lista de Falta** na barra superior, junto a Produtos, Clientes e Fornecedores. O botão no PDV é um **recurso GLOBAL, previsto para todos os clientes**, não uma personalização por PET.
 - Quando o cliente pedir algo indisponível, registrar o nome do produto, mesmo que ele ainda não exista no cadastro.
 - Se o mesmo item já estiver na lista, a sugestão é oferecer **+1 pedido**, sem redigitar nem separar a contagem por grafias diferentes.
 - O registro não é venda, reserva ou pedido de compra. Não altera estoque nem interrompe o atendimento.
