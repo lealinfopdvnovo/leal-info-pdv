@@ -28,3 +28,10 @@ Aplicativo Android **independente do LEAL INFO PDV**, personalizado com a identi
 Concluir primeiro as etapas 6 e 7 do ambiente PDV 37 e a homologação/backup histórico do 34, conforme planejamento vigente. Depois levantar necessidades reais do possível cliente de pintura automotiva e definir escopo, preço e testes.
 
 **Proteções:** GLOBAL e PETs de produção intocados; este registro é somente documental.
+
+## Revisão de Adriano em 20/12/2026 — prévia e prova física
+
+- Para lojas de pintura automotiva que usam o PDV, prever um botão exclusivo do segmento para abrir o simulador, sem exibi-lo a outros segmentos. O aplicativo independente permanece como conceito anterior.
+- Adicionar **Imprimir ficha de mistura**: registrar a base, as tintas utilizadas (nomes ou códigos), as quantidades ou proporções e a sequência. A prévia do carro pode acompanhar a ficha, identificada como simulação.
+- Usar os dados da ficha para preparar e testar uma amostra na máquina de tintas da oficina. Registrar separadamente a prévia escolhida pelo cliente e a fórmula que foi ajustada e comprovada na amostra física. Não converter automaticamente a cor da tela em fórmula confiável nem prometer correspondência exata.
+- Manter como ideia futura, para retomar após a homologação do 474 e com autorização específica. Este registro não inicia desenvolvimento.
