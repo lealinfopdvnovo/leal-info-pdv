@@ -1,1 +1,2 @@
 20/12/2026 — prova funcional real autenticada da geração isolada 474, somente fixtures fictícias, fechamento automático.
+Segundo ensaio: aguardar propagação antes da primeira chamada, sem retries.
