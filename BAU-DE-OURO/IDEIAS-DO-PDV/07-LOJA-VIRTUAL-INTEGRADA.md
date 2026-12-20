@@ -24,3 +24,6 @@ Isolamento por cliente e loja, autenticação e permissões, domínio/hospedagem
 
 ## Proteções
 Não alterar o GLOBAL, PETs, licenças, versões, banco de produção ou funcionalidades homologadas sem autorização expressa. Planejar e testar separadamente antes de qualquer implantação. Esta anotação não autoriza desenvolvimento nem atualização do PDV.
+
+## Revisão de Adriano em 20/12/2026
+A loja virtual é o site próprio que o comerciante cria dentro do PDV para vender os produtos dele; não é a Hotmart, que vende o Leal Info PDV. Na vitrine, avaliar vínculos e integrações com **Facebook, Instagram, TikTok e Kwai**. Separar links para os perfis, que servem para divulgação, de integrações de catálogo, anúncios ou pedidos, que só entram se a plataforma oferecer os recursos e a conta for elegível. A inclusão de TikTok e Kwai é uma ideia para avaliação, não uma confirmação de suporte, plano ou prazo.
