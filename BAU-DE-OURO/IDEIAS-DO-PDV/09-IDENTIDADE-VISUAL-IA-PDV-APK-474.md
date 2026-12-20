@@ -1,3 +1,19 @@
+## Ideia 09 — Criar a logo no ChatGPT e importar no PDV
+
+**20/12/2026 · Planejamento para depois da finalização do instalador.** A implementação depende de autorização expressa de Adriano.
+
+Para a criação da logo, esta proposta passa a ter prioridade sobre o gerador interno descrito abaixo. O cliente usa o ChatGPT uma vez durante o cadastro e continua trabalhando no PDV.
+
+1. Após o primeiro login, mostrar no cadastro da empresa a pergunta **“Quer criar a sua logo?”** e, ao lado, um botão vermelho **“Clique aqui”**. Manter os dados já preenchidos.
+2. Abrir [ChatGPT](https://chatgpt.com/) no navegador do computador. O cliente descreve a empresa com as próprias palavras, pede ajustes e baixa a arte escolhida. Usa a própria conta, inclusive gratuita, conforme os limites disponíveis. Esse fluxo dispensa a API de geração de imagens e preserva a cota da Leal Info.
+3. Ao abrir o link, iniciar a detecção temporária de novas imagens na pasta Downloads. Esperar o download terminar e mostrar a prévia no PDV com a pergunta **“Usar esta logo?”**. Se houver várias imagens, deixar o cliente escolher.
+4. Após a confirmação, salvar uma cópia local vinculada à empresa ativa, mantendo o original no computador. Exibir a logo no cadastro e permitir que o cliente continue de onde parou. Encerrar a detecção ao confirmar, cancelar ou expirar o prazo.
+5. Manter **“Escolher arquivo”** para quem já tem uma logo ou baixou em outra pasta. Permitir concluir o cadastro sem logo e adicioná-la depois.
+
+Na validação futura, conferir que um download não relacionado nunca substitua a logo sem confirmação e que a marca permaneça no PDV mesmo se o original sair da pasta Downloads.
+
+## Proposta anterior preservada para consulta
+
 PROMPT — IDENTIDADE VISUAL INTELIGENTE E SINCRONIZADA | LEAL INFO PDV 474
 
 OBJETIVO
