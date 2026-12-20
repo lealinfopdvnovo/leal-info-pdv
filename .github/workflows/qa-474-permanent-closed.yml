@@ -1,0 +1,36 @@
+name: 474 - permanent closed deployment
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths: [qa/geracao-474/execute-permanent-closed.txt]
+permissions:
+  contents: read
+concurrency:
+  group: pdv-474-permanent-closed
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/geracao-474-marco-zero'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pdv-474-prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test isolated code
+        run: node --test qa/geracao-474/*.test.mjs
+      - name: Install Wrangler pinned version
+        run: npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.176.0
+      - name: Validate scope and dry run
+        run: |
+          node -e 'const c=require("./qa/geracao-474/wrangler-permanent-closed.json");if(c.name!=="leal-pdv-474"||c.account_id!=="ae33c41dc4b2b697c601c2442ce0cdba"||c.workers_dev!==false||c.preview_urls!==false||c.routes.length||c.triggers.crons.length||c.vars.GENERATION!=="474"||c.vars.GATEWAY_ENABLED!=="false"||c.vars.PROBE_ENABLED!=="false"||c.kv_namespaces.length!==1||c.kv_namespaces[0].id!=="a36bfa7973254df1b08626e4ae86df87"||c.federated_credentials.length!==1||c.federated_credentials[0].workload_identity_provider!=="projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474")process.exit(1)'
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-permanent-closed.json --outdir "$RUNNER_TEMP/474-dry"
+      - name: Deploy closed Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+          CLOUDFLARE_ACCOUNT_ID: ae33c41dc4b2b697c601c2442ce0cdba
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-permanent-closed.json
