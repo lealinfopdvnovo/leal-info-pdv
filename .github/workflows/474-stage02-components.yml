@@ -1,0 +1,48 @@
+name: 474 etapa 02 - componentes isolados
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-stage02-components.yml']
+permissions:
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test qa/geracao-474/etapa-02/segmented.test.mjs qa/geracao-474/etapa-02/features/commerce.test.mjs
+  desktop-components:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP '474-components'
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item qa/geracao-474/etapa-02/features/*.cs $dir
+          @'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net8.0-windows</TargetFramework>
+              <UseWindowsForms>true</UseWindowsForms>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+            </PropertyGroup>
+          </Project>
+          '@ | Set-Content (Join-Path $dir 'QA474.csproj')
+          @'
+          namespace LealInfoPDV;
+          public sealed class MainForm : System.Windows.Forms.Form {}
+          '@ | Set-Content (Join-Path $dir 'Stub.cs')
+          dotnet build (Join-Path $dir 'QA474.csproj') -c Release
+          if ($LASTEXITCODE) { throw 'Component compilation failed' }
+          Write-Host 'QA474_COMPONENTS_COMPILED_ONLY_NO_INSTALLER'
