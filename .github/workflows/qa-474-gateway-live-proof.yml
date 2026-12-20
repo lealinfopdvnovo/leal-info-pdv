@@ -1,0 +1,82 @@
+name: 474 - authenticated live gateway proof
+on:
+  push:
+    branches: [qa/geracao-474-marco-zero]
+    paths: [qa/geracao-474/execute-gateway-live-proof.txt]
+permissions:
+  contents: read
+concurrency:
+  group: pdv-474-permanent-closed
+  cancel-in-progress: false
+jobs:
+  proof:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/geracao-474-marco-zero'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pdv-474-prod
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ae33c41dc4b2b697c601c2442ce0cdba
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Offline isolated tests
+        run: node --test qa/geracao-474/*.test.mjs
+      - name: Install pinned Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.176.0
+      - name: Prepare exact isolated proof configuration
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p='qa/geracao-474/',c=JSON.parse(fs.readFileSync(p+'wrangler-permanent-closed.json'));
+          if(c.name!=='leal-pdv-474'||c.account_id!=='ae33c41dc4b2b697c601c2442ce0cdba'||c.workers_dev||c.preview_urls||c.routes.length||c.triggers.crons.length||c.vars.GENERATION!=='474'||c.vars.GATEWAY_ENABLED!=='false'||c.vars.PROBE_ENABLED!=='false'||c.kv_namespaces.length!==1||c.kv_namespaces[0].id!=='a36bfa7973254df1b08626e4ae86df87'||c.federated_credentials.length!==1||c.federated_credentials[0].workload_identity_provider!=='projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474')throw Error('scope');
+          fs.writeFileSync(p+'wrangler-gateway-live-proof.json',JSON.stringify({...c,main:'gateway-live-proof.mjs',workers_dev:true,vars:{...c.vars,QA_474_GATEWAY_PROOF:'true'}}));
+          JS
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-gateway-live-proof.json --outdir "$RUNNER_TEMP/474-proof-dry"
+      - name: Install ephemeral proof secret on closed dedicated Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+          QA_PROOF: ${{ secrets.QA_474_PROOF_SECRET }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          node -e 'const d=JSON.parse(process.env.QA_PROOF);if(d.expires<Date.now()+120000||typeof d.challenge!=="string"||d.challenge.length!==43)process.exit(1)'
+          printf '%s' "$QA_PROOF" | "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" secret put QA_474_PROOF_SECRET --config qa/geracao-474/wrangler-permanent-closed.json
+      - name: Deploy bounded authenticated test endpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-gateway-live-proof.json
+      - name: Make actual deployed HTTPS calls, no retries
+        env:
+          QA_PROOF: ${{ secrets.QA_474_PROOF_SECRET }}
+        run: |
+          node --input-type=module <<'JS'
+          const d=JSON.parse(process.env.QA_PROOF), origin='https://leal-pdv-474.lealinfopdvnovo.workers.dev';
+          const base=origin+'/474/qa/live-proof/';
+          const bad=await fetch(base+'iam',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000)});
+          if(bad.status!==503)throw Error('unauthenticated not denied: '+bad.status);
+          console.log('QA474_EXTERNAL_UNAUTHENTICATED_DENIED=503');
+          let checks=0;
+          for(const batch of ['iam','pet-a','pet-b','global','apk']){
+            const r=await fetch(base+batch,{method:'POST',headers:{authorization:'Bearer '+d.challenge},redirect:'error',signal:AbortSignal.timeout(25000)});
+            if(!r.ok)throw Error(batch+' HTTP '+r.status);
+            const j=await r.json();
+            if(j.event!=='qa-474-gateway-live-pass'||j.batch!==batch||j.project!=='leal-info-pdv-474'||!Array.isArray(j.checks)||(batch==='iam'&&j.deniedPermissions!==9))throw Error(batch+' evidence mismatch');
+            console.log(JSON.stringify(j));checks+=j.checks.length;
+          }
+          if(checks!==11)throw Error('unexpected check count');
+          console.log('QA474_LIVE_GATEWAY_PASS=11');
+          JS
+      - name: Always restore permanent closed Worker
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-permanent-closed.json
+      - name: Always remove ephemeral proof secret after closing
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          printf 'y\n' | "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" secret delete QA_474_PROOF_SECRET --config qa/geracao-474/wrangler-permanent-closed.json
