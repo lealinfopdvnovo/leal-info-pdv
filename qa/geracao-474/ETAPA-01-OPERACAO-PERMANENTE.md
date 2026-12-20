@@ -32,3 +32,12 @@ Estado: **Etapa 01 parcialmente executada: IAM permanente configurado, gateway f
 - Configuração versionada `wrangler-permanent-closed.json` inclui apenas o KV e a federação já aprovada, sem rotas públicas/cron. Ainda não implantada. Próximo passo: deploy fechado via credencial de implantação restrita ao Worker 474, preparar fixtures fictícias assinadas com chaves distintas, executar prova real de leitura, download e isolamento e retirar a credencial de implantação temporária.
 
 Estado atualizado: **armazenamento privado KV provisionado, adaptação de código e configuração concluídas; implantação federada e prova real do gateway pendentes.**
+
+## Implantação permanente fechada — 20/12/2026
+
+- Run [50689924389](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/50689924389), job 156414562555: **success**, horário 19:41:56 BRT. Testes CI completos 96/96; workflows paralelos de contrato e gateway também passaram.
+- Worker implantado: versão `08afed81-8c89-4f0c-b2bc-59d86592d643`. Painel real após deploy confirmou `ARTIFACTS_KV_474` e `GCP_474` com provedor exclusivo do projeto 474. GATEWAY_ENABLED=false, PROBE_ENABLED=false, sem cron; configuração sem rotas públicas, workers.dev e preview desativados. Isto é evidência real de implantação, não de execução do gateway.
+- Token exclusivo Individual Workers Editor “QA 474 temporario 2026-12-20 KV deploy fechado” revogado: painel Cloudflare passou de três para dois tokens, e o token nominal não consta mais. Exclusão do secret CF_474_TEMP_DEPLOY solicitada, mas GitHub exige confirmação de acesso (GitHub Mobile/autenticador). O secret remanescente não tem token válido; remoção precisa ser confirmada após autenticação.
+- Pendências reais: credenciais QA de assinatura por finalidade, documentos fictícios no Firestore, fixture privada no KV, execução autenticada do gateway e isolamento de duas empresas, medição de limite de CPU/memória e tamanho de artefato no Workers Free. Não avançar à etapa 02.
+
+Estado mais recente: **infraestrutura permanente 474 implantada fechada, sem homologação funcional do gateway.**
