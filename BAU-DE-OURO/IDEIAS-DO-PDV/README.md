@@ -23,4 +23,4 @@ Banco de ideias do proprietário para evolução futura do LEAL INFO PDV.
 Atualizar este índice sempre que surgir uma nova ideia. A animação inicial do menu AJUDA já está em desenvolvimento no QA; os demais desdobramentos são futuros.
 
 ## Arquivadas — fora da lista ativa
-- **04. [Papel de parede personalizado](04-FUNDO-PERSONALIZADO.md)** — Retirada da lista ativa por Adriano em 20/12/2026. O fundo da tela principal fica contemplado em dois caminhos: personalização no primeiro cadastro, com a imagem vinda do ChatGPT no fluxo previsto, e troca posterior pelas Configurações. A transferência automática do ChatGPT não está validada.
+- **04. [Papel de parede personalizado](04-FUNDO-PERSONALIZADO.md)** — **OK — já contemplada.** Retirada da lista ativa por Adriano em 20/12/2026. O fundo da tela principal fica contemplado em dois caminhos: personalização no primeiro cadastro, com a imagem vinda do ChatGPT no fluxo previsto, e troca posterior pelas Configurações. A transferência automática do ChatGPT não está validada.
