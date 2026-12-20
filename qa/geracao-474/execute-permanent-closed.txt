@@ -1,0 +1,1 @@
+20/12/2026 — implantação fechada 474 autorizada pelo proprietário; somente config permanente KV e GCP, sem rotas, cron ou prova comercial.
