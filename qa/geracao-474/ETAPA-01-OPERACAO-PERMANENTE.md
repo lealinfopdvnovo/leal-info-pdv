@@ -22,3 +22,13 @@
 4. Validar leitura real e negativas de acesso, sessão válida exclusivamente de teste, rejeição de sessão inválida e de identidade cruzada, catálogos separados e ausência de publicação comercial. Registrar logs reais e versões implantadas. A execução de testes offline não comprova os itens anteriores.
 
 Estado: **Etapa 01 parcialmente executada: IAM permanente configurado, gateway fechado; armazenamento privado sem cobrança, implantação e prova real permanente pendentes.** Não avançar à etapa 02. Nenhum recurso de produção modificado nesta sessão.
+
+## Complemento — KV dedicado (20/12/2026)
+
+- Painel da conta confirmado: Workers Gratuito, US$ 0, plano atual. Antes da criação, painel KV mostrou 0 B e zero operações no dia.
+- Namespace real `leal-pdv-474-artifacts` (`a36bfa7973254df1b08626e4ae86df87`) criado vazio e associado exclusivamente ao Worker `leal-pdv-474` por `ARTIFACTS_KV_474`. R2 permanece desativado. Gateway e probe continuam false e nenhum cron configurado.
+- Código candidato KV: partes de 8 MiB, manifesto restrito a geração/componente/identidade/digest, hash por parte e SHA-256 do arquivo final; leitura apenas, sem fallback. Limite atual de artefato 32 MiB para respeitar o contrato de memória existente; arquivos comerciais maiores exigem protocolo de streaming/partes verificadas e ensaio de CPU/memória no Workers Free. Não afirmar capacidade de entregar o instalador antes de medir.
+- Testes locais: 83/83, incluindo montagem, corrupção, parte ausente, manifesto inválido, hash final incorreto e isolamento de PET por cliente/ativação. Não são testes reais de execução na Cloudflare.
+- Configuração versionada `wrangler-permanent-closed.json` inclui apenas o KV e a federação já aprovada, sem rotas públicas/cron. Ainda não implantada. Próximo passo: deploy fechado via credencial de implantação restrita ao Worker 474, preparar fixtures fictícias assinadas com chaves distintas, executar prova real de leitura, download e isolamento e retirar a credencial de implantação temporária.
+
+Estado atualizado: **armazenamento privado KV provisionado, adaptação de código e configuração concluídas; implantação federada e prova real do gateway pendentes.**
