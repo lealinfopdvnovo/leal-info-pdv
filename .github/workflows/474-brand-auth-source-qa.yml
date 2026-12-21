@@ -26,3 +26,69 @@ jobs:
       - run: python qa/geracao-474/etapa-02/features/prepare-brand-auth.py candidate
       - run: dotnet build candidate/LealInfoPDV.csproj -c Release --nologo
       - run: echo "QA474_NATIVE_AUTH_FULL_WINDOWS_COMPILED_NO_INSTALLER"
+      - name: Test local branding across two processes without a session or network
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP "brand474-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item candidate/Licensing/CompanyBranding.cs $dir
+          @'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0-windows</TargetFramework>
+              <UseWindowsForms>true</UseWindowsForms>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+            </PropertyGroup>
+            <ItemGroup><PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.12" /></ItemGroup>
+          </Project>
+          '@ | Set-Content "$dir/BrandTest.csproj"
+          @'
+          using Microsoft.Data.Sqlite;
+          using System.Drawing.Imaging;
+          using LealInfoPDV.Licensing;
+          if(args.Length!=1) throw new ArgumentException();
+          using var fixture=new Bitmap(47,41);
+          using(var g=Graphics.FromImage(fixture)) g.Clear(Color.Gold);
+          fixture.SetPixel(12,13,Color.DarkBlue);
+          using var png=new MemoryStream();
+          fixture.Save(png,ImageFormat.Png);
+          if(args[0]=="write"){
+              using(var db=Database.Open()){
+                  using var cmd=db.CreateCommand();
+                  cmd.CommandText="CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)";
+                  cmd.ExecuteNonQuery();
+              }
+              if(CompanyBranding.LoadLogo(false)!=null) throw new Exception("Expected empty database");
+              CompanyBranding.SetApprovedLogo474(png.ToArray());
+              try { CompanyBranding.SetApprovedLogo474(new byte[2]); throw new Exception("Invalid image accepted"); }
+              catch(InvalidDataException){}
+              File.WriteAllBytes("expected.png",png.ToArray());
+              Console.WriteLine("QA474_WRITE_AND_INVALID_INPUT_OK");
+          } else if(args[0]=="read"){
+              if(!Convert.FromBase64String(CompanyBranding.Get("company_logo_base64")).SequenceEqual(File.ReadAllBytes("expected.png"))) throw new Exception("Stored bytes changed");
+              using var img=CompanyBranding.LoadLogo(false) ?? throw new Exception("Reload failed");
+              using var actual=new Bitmap(img);
+              if(actual.Size!=fixture.Size) throw new Exception("Size changed");
+              for(int y=0;y<fixture.Height;y++) for(int x=0;x<fixture.Width;x++)
+                  if(actual.GetPixel(x,y).ToArgb()!=fixture.GetPixel(x,y).ToArgb()) throw new Exception("Pixel changed");
+              Console.WriteLine("QA474_RELOAD_BYTES_PIXELS_OK_NOT_UI");
+          } else throw new ArgumentException();
+          internal static class Database {
+              public static SqliteConnection Open(){
+                  var cn=new SqliteConnection("Data Source=local-test.db;Pooling=False");
+                  cn.Open();return cn;
+              }
+          }
+          '@ | Set-Content "$dir/Program.cs"
+          Push-Location $dir
+          try {
+            dotnet build BrandTest.csproj -c Release --nologo
+            if ($LASTEXITCODE) { throw 'Test build failed' }
+            foreach ($phase in 'write','read') {
+              dotnet ./bin/Release/net8.0-windows/BrandTest.dll $phase
+              if ($LASTEXITCODE) { throw "Local logo test failed at $phase" }
+            }
+          } finally { Pop-Location }
