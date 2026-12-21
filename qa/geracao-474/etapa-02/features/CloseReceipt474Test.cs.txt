@@ -1,0 +1,17 @@
+using System;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.Sqlite;
+using LealInfoPDV.Generation474;
+using var db=new SqliteConnection("Data Source=:memory:");db.Open();
+using var cmd=db.CreateCommand();cmd.CommandText="CREATE TABLE sales(id INTEGER PRIMARY KEY,sold_at TEXT,total REAL); INSERT INTO sales VALUES(1,'2026-12-20 12:00:00',10.12),(2,'2026-12-20 19:00:00',42.37)";cmd.ExecuteNonQuery();
+const string company="fictional-company-A",activation="fictional-activation-A",user="fictional-operator-A",terminal="fictional-terminal-A";
+var close=DailyClose474.Commit(db,company,activation,new DateOnly(2026,12,20));
+using var key=ECDsa.Create(ECCurve.NamedCurves.nistP256);
+var receipt=CloseReceiptSigner474.SignCommitted(db,company,activation,user,terminal,close.ClosureId,key);
+if(receipt.TotalSoldCents!=5249||receipt.ClosureId!=close.ClosureId)throw new Exception("incorrect receipt");
+var msg=Encoding.ASCII.GetBytes(string.Join("\n","474:committed-close:v1",company,activation,user,terminal,close.ClosureId,"2026-12-20","5249"));
+if(!key.VerifyData(msg,Convert.FromBase64String(receipt.Signature),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation))throw new Exception("bad signature");
+bool denied=false;try{CloseReceiptSigner474.SignCommitted(db,"fictional-company-B",activation,user,terminal,close.ClosureId,key);}catch(InvalidOperationException){denied=true;}
+if(!denied)throw new Exception("cross scope");
+Console.WriteLine("QA474_COMMITTED_RECEIPT_NATIVE_SIGN_OK_NOT_SENT");
