@@ -23,6 +23,17 @@ jobs:
         with: {python-version: '3.12'}
       - run: python qa/geracao-474/etapa-02/features/prepare-features.py candidate
       - run: dotnet build candidate/LealInfoPDV.csproj -c Release --nologo
+      - name: Verify local real SQLite closing transaction
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $test=Join-Path $env:RUNNER_TEMP 'close474'
+          dotnet new console -o $test --framework net8.0
+          dotnet add "$test/close474.csproj" package Microsoft.Data.Sqlite --version 8.0.12
+          Copy-Item qa/geracao-474/etapa-02/features/DailyClose474.cs $test
+          Copy-Item qa/geracao-474/etapa-02/features/DailyClose474Test.cs.txt "$test/Program.cs"
+          dotnet run --project "$test/close474.csproj" -c Release
+          if ($LASTEXITCODE) { throw 'Daily close test failed' }
       - run: echo "QA474_SOURCE_TOOLBAR_COMPILE_ONLY_NO_INSTALLER"
   http-domain:
     runs-on: ubuntu-latest
