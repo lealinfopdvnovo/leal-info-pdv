@@ -1,0 +1,12 @@
+import {generateKeyPairSync,randomBytes,createHash,sign} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+const rand=()=>randomBytes(32).toString('base64url'),id=()=>'QA474_'+rand();
+const expires=Date.now()+45*60000, {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const company=id(),activation=id(),ownerUser=id(),terminalId=id(),client='900000474',serialHash=createHash('sha256').update(rand()).digest('hex');
+const payload=Buffer.from(JSON.stringify({generation:'474',profile:'universal-474-v1',binding:'email-serial-v1',active:true,client,company,activation,ownerUser,serialHash,plan:'plus',expires}));
+const signature=sign('sha256',Buffer.concat([Buffer.from('474:licence\0'),payload]),privateKey).toString('base64');
+const desktop=rand(),apk=rand(),challenge=rand();
+const data={expires,challenge,publicKey:publicKey.export({type:'spki',format:'pem'}),company,activation,ownerUser,terminalId,client,serialHash,payload:payload.toString('base64'),signature,desktop,apk};
+if(!process.argv[2]||!process.argv[3])throw Error('private temp outputs required');
+writeFileSync(process.argv[2],JSON.stringify(data),{mode:0o600,flag:'wx'});
+writeFileSync(process.argv[3],JSON.stringify({generation:'474',expires:new Date(expires).toISOString(),desktop,apk}),{mode:0o600,flag:'wx'});
