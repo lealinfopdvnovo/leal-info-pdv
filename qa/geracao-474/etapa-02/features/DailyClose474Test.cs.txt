@@ -1,0 +1,14 @@
+using System;
+using Microsoft.Data.Sqlite;
+using LealInfoPDV.Generation474;
+using var db=new SqliteConnection("Data Source=:memory:");db.Open();
+using var sql=db.CreateCommand();sql.CommandText="CREATE TABLE sales(id INTEGER PRIMARY KEY,sold_at TEXT,total REAL); INSERT INTO sales VALUES(1,'2026-12-20 12:00:00',10.12),(2,'2026-12-20 19:00:00',42.37),(3,'2026-12-21 00:00:00',99.99)";sql.ExecuteNonQuery();
+const string company="fictional-company-474",activation="fictional-activation-474";
+var day=new DateOnly(2026,12,20);var c=DailyClose474.Commit(db,company,activation,day);
+if(c.TotalSoldCents!=5249||c.SaleCount!=2||c!=DailyClose474.Commit(db,company,activation,day))throw new Exception("not idempotent or invalid total");
+// Subsequent sale must not overwrite the closed event or send another.
+sql.CommandText="INSERT INTO sales VALUES(4,'2026-12-20 20:30:00',1.01)";sql.ExecuteNonQuery();
+bool blocked=false;try{DailyClose474.Commit(db,company,activation,day);}catch(InvalidOperationException){blocked=true;}
+if(!blocked)throw new Exception("late sale was not detected");
+sql.CommandText="SELECT COUNT(*) FROM close_outbox_474";if(Convert.ToInt64(sql.ExecuteScalar())!=1)throw new Exception("duplicate event");
+Console.WriteLine("QA474_DAILY_CLOSE_SQLITE_COMMIT_OK_NO_NOTIFICATION_SENT");
