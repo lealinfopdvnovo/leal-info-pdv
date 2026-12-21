@@ -1,0 +1,42 @@
+name: 474 committed close receipt source QA
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-close-receipt-qa.yml']
+permissions:
+  contents: read
+jobs:
+  windows-source:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test=Join-Path $env:RUNNER_TEMP 'close-receipt-474'
+          dotnet new console -o $test --framework net8.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet add "$test/close-receipt-474.csproj" package Microsoft.Data.Sqlite --version 8.0.12
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item qa/geracao-474/etapa-02/features/DailyClose474.cs $test
+          Copy-Item qa/geracao-474/etapa-02/features/CloseReceipt474.cs $test
+          Copy-Item qa/geracao-474/etapa-02/features/CloseReceipt474Test.cs.txt "$test/Program.cs"
+          dotnet run --project "$test/close-receipt-474.csproj" -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  server-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test qa/geracao-474/etapa-02/features/close-receipt.test.mjs
