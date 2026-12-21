@@ -1,0 +1,27 @@
+name: 474 marca - compilar fonte Windows completa (sem instalador)
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-brand-source-qa.yml']
+permissions:
+  contents: read
+jobs:
+  brand-source:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python qa/geracao-474/etapa-02/features/prepare-features.py candidate
+      - run: python qa/geracao-474/etapa-02/features/prepare-brand.py candidate
+      - run: dotnet build candidate/LealInfoPDV.csproj -c Release --nologo
+      - run: echo "QA474_BRAND_DESKTOP_FULL_SOURCE_COMPILED_NO_INSTALLER_NO_DEPLOY"
