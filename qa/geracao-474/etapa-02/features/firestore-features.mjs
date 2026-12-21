@@ -70,7 +70,7 @@ export function makeFirestoreFeatureAuth({binding,licenceKey,clock=Date.now}){
   if(signed.generation!=='474'||signed.profile!=='universal-474-v1'||signed.active!==true||signed.binding!=='email-serial-v1'||signed.activation!==activation||signed.company!==company||signed.client!==client||signed.serialHash!==serialHash||!id(signed.ownerUser)||!['standard','plus','pro'].includes(signed.plan)||!Number.isSafeInteger(signed.expires)||signed.expires<=now||(role==='owner'&&signed.ownerUser!==user)||(role==='operator'&&signed.ownerUser===user))return null;
   const terminalId=d.fields?.terminalId?.stringValue;
   if(terminalId!==undefined&&(!id(terminalId)||device!=='desktop'))return null;
-  return {generation:'474',active:true,company,activation,user,plan:signed.plan,device,role,ownerUser:signed.ownerUser,expires:Math.min(int(d,'expires'),signed.expires),...(terminalId?{terminalId}:{})};
+  return {generation:'474',active:true,company,activation,user,client:signed.client,plan:signed.plan,device,role,ownerUser:signed.ownerUser,expires:Math.min(int(d,'expires'),signed.expires),...(terminalId?{terminalId}:{})};
  }catch{return null;}};
 }
 
