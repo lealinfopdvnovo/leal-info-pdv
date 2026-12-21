@@ -1,0 +1,28 @@
+// 474 candidate composition. No live deployment, no secrets in repository.
+// Existing stage01 worker is unchanged; this is an independent entrypoint.
+import {createPublicKey} from 'node:crypto';
+import {makeGateway} from '../gateway.mjs';
+import {makeKvArtifacts} from '../kv-artifacts.mjs';
+import {makeFirestoreStorage} from '../firestore-adapter.mjs';
+import {segmentedGateway} from './segmented.mjs';
+import {makeFeatureHttp} from './features/feature-http.mjs';
+import {makeFirestoreFeatureAuth,makeFirestoreFeatureStore} from './features/firestore-features.mjs';
+const unavailable=()=>Response.json({error:'unavailable'},{status:503,headers:{'cache-control':'no-store'}});
+export default {async fetch(request,env){
+ if(env?.GENERATION!=='474'||env?.GATEWAY_ENABLED!=='true'||env?.PROBE_ENABLED!=='false')return unavailable();
+ try{
+  if(typeof env.GCP_474?.fetch!=='function'||typeof env.ARTIFACTS_KV_474?.get!=='function')return unavailable();
+  const path=new URL(request.url).pathname;
+  if(path.startsWith('/474/v1/features/')){
+   if(env.FEATURES_ENABLED!=='true')return unavailable();
+   const auth=makeFirestoreFeatureAuth({binding:env.GCP_474,licenceKey:createPublicKey(env.PUBLIC_KEY_LICENCE_474)});
+   return await makeFeatureHttp({auth,store:makeFirestoreFeatureStore(env.GCP_474)})(request);
+  }
+  const keys=Object.fromEntries(['licence','PET','GLOBAL','APK'].map(k=>[k,createPublicKey(env['PUBLIC_KEY_'+k.toUpperCase()+'_474'])]));
+  const config={storage:makeFirestoreStorage({federatedBinding:env.GCP_474,artifactBinding:makeKvArtifacts(env.ARTIFACTS_KV_474)}),keys,expectedPackage:env.APK_PACKAGE_474,expectedCert:env.APK_CERT_SHA256_474};
+  if(path.startsWith('/474/v2/part/')){
+   if(env.SEGMENTED_ENABLED!=='true')return unavailable();return await segmentedGateway(config,env.ARTIFACTS_KV_474)(request);
+  }
+  return await makeGateway(config)(request);
+ }catch{return unavailable();}
+}};
