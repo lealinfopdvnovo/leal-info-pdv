@@ -1,7 +1,7 @@
 // 474-only Firestore REST adapter. No service-account keys, no legacy fallback.
 // Reads and writes are constrained to explicit paths. Atomic commit uses
 // server preconditions; a conflicting/uncertain request is never retried here.
-import {createHash,verify} from 'node:crypto';
+import {createHash,createPublicKey,verify} from 'node:crypto';
 const DB='projects/leal-info-pdv-474/databases/(default)';
 const DOC=DB+'/documents/';
 const ROOT='https://firestore.googleapis.com/v1/'+DOC;
@@ -70,7 +70,7 @@ export function makeFirestoreFeatureAuth({binding,licenceKey,clock=Date.now}){
   if(signed.generation!=='474'||signed.profile!=='universal-474-v1'||signed.active!==true||signed.binding!=='email-serial-v1'||signed.activation!==activation||signed.company!==company||signed.client!==client||signed.serialHash!==serialHash||!id(signed.ownerUser)||!['standard','plus','pro'].includes(signed.plan)||!Number.isSafeInteger(signed.expires)||signed.expires<=now||(role==='owner'&&signed.ownerUser!==user)||(role==='operator'&&signed.ownerUser===user))return null;
   const terminalId=d.fields?.terminalId?.stringValue;
   if(terminalId!==undefined&&(!id(terminalId)||device!=='desktop'))return null;
-  return {generation:'474',active:true,company,activation,user,plan:signed.plan,device,role,ownerUser:signed.ownerUser,...(terminalId?{terminalId}:{})};
+  return {generation:'474',active:true,company,activation,user,plan:signed.plan,device,role,ownerUser:signed.ownerUser,expires:Math.min(int(d,'expires'),signed.expires),...(terminalId?{terminalId}:{})};
  }catch{return null;}};
 }
 
@@ -123,5 +123,24 @@ export function makeFirestorePushRegistry(binding,clock=Date.now){
    await commit([update(path,scoped(scope,{owner:s.ownerUser,closureId,claimedAt:clock()}),null)]);
    return {token};
   }
+ };
+}
+
+// QA terminal enrollment: only a server-provisioned fictional owner session
+// with preassigned terminal ID. First valid public key is immutable; no
+// replacement or caller-selected tenant. This does not create a licence.
+export function makeQaTerminalEnrollment(binding){
+ const {get,commit,update}=remote(binding);
+ return async(s,publicKey)=>{
+  if(s?.generation!=='474'||s.active!==true||s.device!=='desktop'||s.role!=='owner'||
+    !['plus','pro'].includes(s.plan)||!s.company.startsWith('QA474_')||!s.activation.startsWith('QA474_')||
+    !id(s.terminalId)||typeof publicKey!=='string'||publicKey.length>512)fail();
+  const key=createPublicKey(publicKey);if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1')fail();
+  const canonical=key.export({type:'spki',format:'pem'}).toString();
+  const scope=[s.company,s.activation],path=scopePath(scope)+'/terminals/'+sha(s.terminalId);
+  const old=await get(path);
+  if(old){checkScope(old,scope);if(str(old,'terminalId')!==s.terminalId||!bool(old,'active')||str(old,'publicKey')!==canonical)fail();return {registered:true};}
+  await commit([update(path,scoped(scope,{terminalId:s.terminalId,active:true,publicKey:canonical}),null)]);
+  return {registered:true};
  };
 }
