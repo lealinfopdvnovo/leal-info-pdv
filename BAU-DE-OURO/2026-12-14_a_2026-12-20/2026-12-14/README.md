@@ -15,3 +15,8 @@
 A auditoria arquivada neste dia registra **PET 006 1.15 + APK 0.2.20** como o conjunto homologado segundo o proprietário. O candidato 006 1.16 compilou e passou nos testes automatizados descritos no relatório. Assinatura, entrega do candidato e homologação física seguem pendentes no registro. [Auditoria](../../2026-12-14/APK-GLOBAL-PETS/AUDITORIA.md) · [Relatório da Fase 2](../../2026-12-14/APK-GLOBAL-PETS/RELATORIO-FASE-2.md)
 
 [Semana](../README.md) · [Consolidação dos projetos](../CONSOLIDACAO-PROJETOS.md)
+
+## Complemento registrado em 21/12
+
+- **Teste posterior.** O carregador original da GLOBAL rejeitou o PET 2.1 por incompatibilidade de contrato e aceitou a revisão 1.20. O teste incluiu isolamento por licença, backup e leitura do vínculo. **Publicação.** PET 1.20 no catálogo exclusivo do 009, com download e hash confirmados. A bandeirinha e o QR no PC físico 009 continuavam pendentes no relatório. [Evidência e publicação](../../2026-12-14/APK-GLOBAL-PETS/PET-1.20-CAUSA-REPARO-E-TESTES.md)
+- **Ação e análise.** A comparação estática detectou diferenças entre binários 10.470 no acesso por licença e no tratamento de erros da instalação PET. Uma terceira variante instalada ainda precisava ser identificada naquele momento. A comparação não era autorização para usar qualquer uma como base. [Comparação de base](../../2026-12-14/GLOBAL-10.471/BASE-E-BLOQUEIO.md)

@@ -88,3 +88,11 @@ Inclui universal R3, Hotmart/Cloudflare com emissão ainda bloqueada, Agenda da 
 - [Complemento de 07 a 13/12/2026](./2026-12-14_a_2026-12-20/CONTINUIDADE-07-A-13-DEZEMBRO.md)
 
 Inclui a correção de acesso PET por licença, o teste de download do 009, o reparo do manifesto em fixture Windows e o estado da homologação móvel.
+
+## Organização de 21/12/2026
+
+- [Semana 21 a 27/12/2026](./2026-12-21_a_2026-12-27/README.md)
+- [Consolidação dos projetos](./2026-12-21_a_2026-12-27/CONSOLIDACAO-PROJETOS.md)
+- [Diários atualizados de 14 a 20/12/2026](./2026-12-14_a_2026-12-20/README.md)
+
+Registra a homologação do PET 015, o gateway 474 testado em ambiente isolado e o alerta de fechamento recebido no celular segundo o proprietário.
