@@ -18,6 +18,10 @@ export default {async fetch(req,env){
  try{
   const d=JSON.parse(env.QA474_PHYSICAL_ALERT_SECRET),now=Date.now(),url=new URL(req.url),token=tokenFrom(req);
   if(req.method!=='POST'||url.search||!Number.isSafeInteger(d.expires)||d.expires<=now||d.expires>now+45*60000||d.client!=='900000474'||![d.company,d.activation,d.ownerUser,d.terminalId].every(qaId))return unavailable();
+  if(url.pathname==='/474/qa/alert/ready'){
+   if(!same(token,d.challenge))return unavailable();
+   return Response.json({ready:true,generation:'474'},{headers:{'cache-control':'no-store'}});
+  }
   if(url.pathname==='/474/qa/alert/seed'){
    if(!same(token,d.challenge))return unavailable();
    const common={generation:'474',company:d.company,activation:d.activation,client:d.client,serialHash:d.serialHash,user:d.ownerUser,actorRole:'owner',revoked:false,expires:d.expires};
