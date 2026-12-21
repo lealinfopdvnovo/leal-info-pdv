@@ -19,6 +19,7 @@ Banco de ideias do proprietário para evolução futura do LEAL INFO PDV.
 8\. [Biblioteca de catálogos por segmento](08-CATALOGOS-POR-SEGMENTO.md)
 9\. [Identidade visual com IA sincronizada entre PDV e APK — 474](09-IDENTIDADE-VISUAL-IA-PDV-APK-474.md)
 10\. [Lista de Falta no PDV e no APK](10-LISTA-DE-FALTA-PDV-APK.md)
+11\. [Assinatura dos serviços no celular — Plus e Pro](11-ASSINATURA-SERVICOS-MOBILE-PLUS-PRO.md)
 
 Atualizar este índice sempre que surgir uma nova ideia. A animação inicial do menu AJUDA já está em desenvolvimento no QA; os demais desdobramentos são futuros.
 
