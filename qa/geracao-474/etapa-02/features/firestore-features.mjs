@@ -84,3 +84,44 @@ export function makeFirestoreFeatureAuth({binding,licenceKey,clock=Date.now}){
    return {generation:'474',company,activation,terminalId,active:bool(d,'active'),publicKey:str(d,'publicKey')};
   };
  }
+
+// One current owner device per activation. Registration requires an already
+// authenticated APK owner; delivery claims are bound to the committed event.
+// No secret registration token is ever placed in logs or returned to clients.
+export function makeFirestorePushRegistry(binding,clock=Date.now){
+ const {get,commit,update}=remote(binding);
+ const sessionPath=h=>'generations/474/sessions474/'+h;
+ async function checkSession(hash,s){
+  const d=await get(sessionPath(hash));
+  if(!d||str(d,'generation')!=='474'||bool(d,'revoked')||int(d,'expires')<=clock()||
+      str(d,'company')!==s.company||str(d,'activation')!==s.activation||str(d,'user')!==s.ownerUser||
+      str(d,'role')!=='apk'||str(d,'actorRole')!=='owner')return null;
+  return d;
+ }
+ return {
+  async register(s,credential,token){
+   const scope=[s.company,s.activation],h=sha(credential),d=await checkSession(h,s);
+   if(!d||s.user!==s.ownerUser||!/^[A-Za-z0-9_:-]{40,2048}$/.test(token))fail();
+   const path=scopePath(scope)+'/pushOwners/'+sha(s.ownerUser),old=await get(path);
+   if(old){checkScope(old,scope);if(str(old,'owner')!==s.ownerUser)fail();}
+   await commit([update(path,scoped(scope,{owner:s.ownerUser,sessionHash:h,token}),old)]);
+  },
+  async claim(s,closureId){
+   const scope=[s.company,s.activation],root=scopePath(scope);
+   const event=await get(root+'/closures/'+sha(closureId));
+   if(!event)return null;
+   checkScope(event,scope);
+   if(str(event,'closureId')!==closureId||str(event,'owner')!==s.ownerUser)fail();
+   const path=root+'/pushClaims/'+sha(closureId);
+   if(await get(path))return null;
+   const device=await get(root+'/pushOwners/'+sha(s.ownerUser));
+   if(!device)return null;
+   checkScope(device,scope);
+   const h=str(device,'sessionHash'),token=str(device,'token');
+   if(str(device,'owner')!==s.ownerUser||!hex(h)||!/^[A-Za-z0-9_:-]{40,2048}$/.test(token)||!(await checkSession(h,s)))return null;
+   // Concurrent claims are rejected by exists:false. Never resend automatically.
+   await commit([update(path,scoped(scope,{owner:s.ownerUser,closureId,claimedAt:clock()}),null)]);
+   return {token};
+  }
+ };
+}
