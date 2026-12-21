@@ -91,7 +91,7 @@ auth=once(auth,anchor,'''    internal static void Bind474(global::LealInfoPDV.Ge
 # No local-password fallback in this temporary proof variant.
 a=auth.index('    public static UserSession? Login(string username,string password)')
 b=auth.index('    internal static void Bind474',a)
-auth=auth[:a]+'    public static UserSession? Login(string username,string password)=>null;\\n\\n'+auth[b:]
+auth=auth[:a]+'    public static UserSession? Login(string username,string password)=>null;\n\n'+auth[b:]
 write('Auth.cs',auth)
 s=read('MainForm.cs')
 s=once(s,'        FormClosing += MainForm_FormClosing;','        // No automatic remote backup in the brand-only proof.')
