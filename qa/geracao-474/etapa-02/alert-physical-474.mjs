@@ -30,9 +30,37 @@ export default {async fetch(req,env){
      ['generations/474/sessions474/'+sha(d.desktop),{...common,role:'desktop',terminalId:d.terminalId}],
      ['generations/474/sessions474/'+sha(d.apk),{...common,role:'apk'}]
    ];
-   const writes=items.map(([path,x])=>({update:{name:DOC+path,fields:fields(x)},currentDocument:{exists:false}}));
+   let licensePrecondition={exists:false};
+   if(d.recovery===true){
+    const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+    if(!hex(d.oldDesktopHash)||!hex(d.oldApkHash)||d.oldDesktopHash===d.oldApkHash)return unavailable();
+    const read=async path=>{const r=await env.GCP_474.fetch('https://firestore.googleapis.com/v1/'+DOC+path,{method:'GET',redirect:'error'});if(!r.ok)throw Error('recovery lookup');const j=await r.json();if(j.name!==DOC+path||typeof j.updateTime!=='string')throw Error('recovery identity');return j;};
+    const str=(j,k)=>j.fields?.[k]?.stringValue;
+    const bool=(j,k)=>j.fields?.[k]?.booleanValue;
+    const fixed=(j)=>str(j,'generation')==='474'&&str(j,'company')===d.company&&str(j,'activation')===d.activation;
+    for(const [role,h] of [['desktop',d.oldDesktopHash],['apk',d.oldApkHash]]){
+     const j=await read('generations/474/sessions474/'+h);
+     if(!fixed(j)||str(j,'client')!==d.client||str(j,'serialHash')!==d.serialHash||str(j,'user')!==d.ownerUser||str(j,'role')!==role||str(j,'actorRole')!=='owner'||bool(j,'revoked')!==false||(role==='desktop'&&str(j,'terminalId')!==d.terminalId))return unavailable();
+    }
+    const lic=await read('generations/474/licences474/'+sha(d.activation));
+    const old=JSON.parse(Buffer.from(str(lic,'payload'),'base64').toString('utf8'));
+    if(str(lic,'generation')!=='474'||str(lic,'activation')!==d.activation||bool(lic,'active')!==true||old.generation!=='474'||old.profile!=='universal-474-v1'||old.binding!=='email-serial-v1'||old.active!==true||old.company!==d.company||old.activation!==d.activation||old.ownerUser!==d.ownerUser||old.serialHash!==d.serialHash||old.client!==d.client||old.plan!=='plus')return unavailable();
+    const root='generations/474/commerce474/'+sha(JSON.stringify([d.company,d.activation]));
+    const terminal=await read(root+'/terminals/'+sha(d.terminalId));
+    if(!fixed(terminal)||str(terminal,'terminalId')!==d.terminalId||bool(terminal,'active')!==true||!str(terminal,'publicKey'))return unavailable();
+    const key=createPublicKey(str(terminal,'publicKey'));if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1')return unavailable();
+    // Prior incident has no committed remote close or claim. Never reopen a
+    // confirmed alert: require the two collections to remain empty.
+    for(const col of ['closures','pushClaims']){
+     const r=await env.GCP_474.fetch('https://firestore.googleapis.com/v1/'+DOC+root+'/'+col+'?pageSize=1',{method:'GET',redirect:'error'});
+     if(!r.ok)return unavailable();const j=await r.json();if((j.documents??[]).length||j.nextPageToken)return unavailable();
+    }
+    licensePrecondition={updateTime:lic.updateTime};
+   }
+   const writes=items.map(([path,x],i)=>({update:{name:DOC+path,fields:fields(x)},currentDocument:i===0?licensePrecondition:{exists:false}}));
    const r=await env.GCP_474.fetch('https://firestore.googleapis.com/v1/'+DOC.slice(0,-1)+':commit',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({writes})});
-   if(!r.ok||(await r.json()).writeResults?.length!==3)return unavailable();
+   if(!r.ok){console.info(JSON.stringify({event:'qa474_seed_commit_failed',status:r.status,recovery:d.recovery===true}));return unavailable();}if((await r.json()).writeResults?.length!==3)return unavailable();
+   console.info(JSON.stringify({event:'qa474_seed_success',recovery:d.recovery===true}));
    return Response.json({seeded:true,generation:'474'},{headers:{'cache-control':'no-store'}});
   }
   if(!allowed.has(url.pathname)||!same(token,url.pathname.includes('/desktop/')?d.desktop:d.apk))return unavailable();
