@@ -28,8 +28,9 @@ export function makeOwnerPush({auth,registry,binding}){
         android:{priority:'HIGH',ttl:'300s'}}})
     });
     if(r.ok){const answer=await r.json();if(typeof answer.name==='string'&&answer.name.startsWith('projects/leal-info-pdv-474/messages/'))status='accepted_by_fcm';}
-    else status='rejected_by_fcm';
+    else {status='rejected_by_fcm';let code='unknown';try{const x=await r.json();if(['PERMISSION_DENIED','INVALID_ARGUMENT','UNREGISTERED','UNAUTHENTICATED','QUOTA_EXCEEDED','NOT_FOUND','SENDER_ID_MISMATCH','UNAVAILABLE','INTERNAL'].includes(x?.error?.status))code=x.error.status;}catch{}console.info(JSON.stringify({event:'qa474_fcm_rejected',status:r.status,code}));}
    }catch{/* preserve uncertainty, do not retry */}
+   console.info(JSON.stringify({event:'qa474_fcm_result',status}));
    return {push:status};
   }
  };
