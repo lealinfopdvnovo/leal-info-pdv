@@ -6,7 +6,7 @@ import {makeKvArtifacts} from '../kv-artifacts.mjs';
 import {makeFirestoreStorage} from '../firestore-adapter.mjs';
 import {segmentedGateway} from './segmented.mjs';
 import {makeFeatureHttp} from './features/feature-http.mjs';
-import {makeFirestoreFeatureAuth,makeFirestoreFeatureStore,makeFirestoreTerminalRegistry,makeFirestorePushRegistry} from './features/firestore-features.mjs';
+import {makeFirestoreFeatureAuth,makeFirestoreFeatureStore,makeFirestoreTerminalRegistry,makeFirestorePushRegistry,makeQaTerminalEnrollment} from './features/firestore-features.mjs';
 import {makeCloseReceipt} from './features/close-receipt.mjs';
 import {makeOwnerPush} from './features/owner-push.mjs';
 const unavailable=()=>Response.json({error:'unavailable'},{status:503,headers:{'cache-control':'no-store'}});
@@ -21,7 +21,8 @@ export default {async fetch(request,env){
    const store=makeFirestoreFeatureStore(env.GCP_474);
    const closeReceipt=env.CLOSE_RECEIPT_ENABLED==='true'?makeCloseReceipt({auth,store,enrolledTerminal:makeFirestoreTerminalRegistry(env.GCP_474)}):undefined;
    const ownerPush=env.OWNER_PUSH_ENABLED==='true'&&closeReceipt?makeOwnerPush({auth,registry:makeFirestorePushRegistry(env.GCP_474),binding:env.FCM_474}):undefined;
-   return await makeFeatureHttp({auth,store,closeReceipt,ownerPush})(request);
+   const qaEnrollment=env.QA474_DEVICE_ENROLLMENT==='true'&&ownerPush?makeQaTerminalEnrollment(env.GCP_474):undefined;
+   return await makeFeatureHttp({auth,store,closeReceipt,ownerPush,qaEnrollment})(request);
   }
   const keys=Object.fromEntries(['licence','PET','GLOBAL','APK'].map(k=>[k,createPublicKey(env['PUBLIC_KEY_'+k.toUpperCase()+'_474'])]));
   const config={storage:makeFirestoreStorage({federatedBinding:env.GCP_474,artifactBinding:makeKvArtifacts(env.ARTIFACTS_KV_474)}),keys,expectedPackage:env.APK_PACKAGE_474,expectedCert:env.APK_CERT_SHA256_474};
