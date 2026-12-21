@@ -68,6 +68,19 @@ export function makeFirestoreFeatureAuth({binding,licenceKey,clock=Date.now}){
   const bytes=Buffer.from(payload,'base64');if(bytes.toString('base64')!==payload||!verify('sha256',Buffer.concat([Buffer.from('474:licence\0'),bytes]),licenceKey,Buffer.from(signature,'base64')))return null;
   const signed=JSON.parse(bytes.toString('utf8'));
   if(signed.generation!=='474'||signed.profile!=='universal-474-v1'||signed.active!==true||signed.binding!=='email-serial-v1'||signed.activation!==activation||signed.company!==company||signed.client!==client||signed.serialHash!==serialHash||!id(signed.ownerUser)||!['standard','plus','pro'].includes(signed.plan)||!Number.isSafeInteger(signed.expires)||signed.expires<=now||(role==='owner'&&signed.ownerUser!==user)||(role==='operator'&&signed.ownerUser===user))return null;
-  return {generation:'474',active:true,company,activation,user,plan:signed.plan,device,role};
+  const terminalId=d.fields?.terminalId?.stringValue;
+  if(terminalId!==undefined&&(!id(terminalId)||device!=='desktop'))return null;
+  return {generation:'474',active:true,company,activation,user,plan:signed.plan,device,role,ownerUser:signed.ownerUser,...(terminalId?{terminalId}:{})};
  }catch{return null;}};
 }
+
+ // Registry is written only by the dedicated 474 activation service.
+ export function makeFirestoreTerminalRegistry(binding){
+  const {get}=remote(binding);
+  return async(company,activation,terminalId)=>{
+   if(![company,activation,terminalId].every(id))fail();
+   const d=await get(scopePath([company,activation])+'/terminals/'+sha(terminalId));if(!d)return null;
+   checkScope(d,[company,activation]);if(str(d,'terminalId')!==terminalId)return null;
+   return {generation:'474',company,activation,terminalId,active:bool(d,'active'),publicKey:str(d,'publicKey')};
+  };
+ }
