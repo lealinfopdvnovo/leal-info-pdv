@@ -39,7 +39,7 @@ export function makeBrandQaHttp({auth,binding,expected,clock=Date.now}){
  const ticketScope=t=>({company:str(t,'company'),activation:str(t,'activation'),user:str(t,'owner')});
  async function actor(token,device){const s=await auth(token);if(!s||s.generation!=='474'||s.active!==true||s.device!==device||s.role!=='owner'||s.ownerUser!==s.user||!qa(s.company)||!qa(s.activation)||!id(s.user)||!['standard','plus','pro'].includes(s.plan)||(device==='apk'&&s.plan==='standard'))fail();return s;}
  function state(d,s){if(!d)return{pending:'',active:'',version:0};same(d,s);return{pending:str(d,'pending'),active:str(d,'active'),version:num(d,'version')};}
- function descriptor(s){return {generation:'474',company:s.company,activation:s.activation,user:s.user,plan:s.plan,role:s.role,device:s.device,active:true,expires:s.expires};}
+ function descriptor(s){return {generation:'474',company:s.company,activation:s.activation,user:s.user,client:s.client,plan:s.plan,role:s.role,device:s.device,active:true,expires:s.expires};}
  async function stillValid(t,s){const d=await get(sessionPath(str(t,'sessionHash')));if(!d||str(d,'generation')!=='474'||bool(d,'revoked')||num(d,'expires')<=clock()||str(d,'company')!==s.company||str(d,'activation')!==s.activation||str(d,'user')!==s.user||str(d,'role')!=='desktop'||str(d,'actorRole')!=='owner')fail();}
  async function image(s,d){if(!digest(d)||d!==expected)fail();const out=[];for(let i=0;i<3;i++){const p=await get(root(s)+'/images/'+d+'-'+i);if(!p)break;same(p,s);if(str(p,'digest')!==d||num(p,'index')!==i)fail();const bytes=Buffer.from(getField(p,'data','bytesValue'),'base64');if(!bytes.length||bytes.length>PART)fail();out.push(bytes);}const bytes=Buffer.concat(out);png(bytes,d);return bytes;}
  return async req=>{
