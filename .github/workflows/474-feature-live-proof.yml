@@ -1,0 +1,78 @@
+name: 474 etapa 02 - temporary live feature Firestore proof
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: [qa/geracao-474/etapa-02/execute-feature-proof.txt]
+permissions:
+  contents: read
+concurrency:
+  group: pdv-474-permanent-closed
+  cancel-in-progress: false
+jobs:
+  proof:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/geracao-474-etapa-02'
+    runs-on: ubuntu-latest
+    environment: pdv-474-prod
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ae33c41dc4b2b697c601c2442ce0cdba
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Test offline contracts
+        run: node --test qa/geracao-474/etapa-02/worker-stage02.test.mjs qa/geracao-474/etapa-02/features/firestore-features.test.mjs
+      - name: Prepare verified scope
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p='qa/geracao-474/',c=JSON.parse(fs.readFileSync(p+'wrangler-permanent-closed.json'));
+          if(c.name!=='leal-pdv-474'||c.account_id!=='ae33c41dc4b2b697c601c2442ce0cdba'||c.workers_dev||c.preview_urls||c.routes.length||c.triggers.crons.length||c.vars.GENERATION!=='474'||c.vars.GATEWAY_ENABLED!=='false'||c.vars.PROBE_ENABLED!=='false'||c.kv_namespaces.length!==1||c.kv_namespaces[0].id!=='a36bfa7973254df1b08626e4ae86df87'||c.federated_credentials.length!==1||c.federated_credentials[0].workload_identity_provider!=='projects/295223016253/locations/global/workloadIdentityPools/workers-474/providers/cloudflare-474')throw Error('scope');
+          fs.writeFileSync(p+'wrangler-feature-live-proof.json',JSON.stringify({...c,main:'etapa-02/feature-live-proof.mjs',workers_dev:true,vars:{...c.vars,QA_474_FEATURE_PROOF:'true'}}));
+          JS
+          npm install --prefix "$RUNNER_TEMP/wrangler-474" --no-audit --no-fund wrangler@4.176.0
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --dry-run --config qa/geracao-474/wrangler-feature-live-proof.json --outdir "$RUNNER_TEMP/474-feature-dry"
+      - name: Generate ephemeral fictional sessions and install proof secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          node qa/geracao-474/etapa-02/prepare-feature-live-proof.mjs "$RUNNER_TEMP/qa474-feature-secret.json"
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" secret put QA_474_FEATURE_PROOF_SECRET --config qa/geracao-474/wrangler-permanent-closed.json < "$RUNNER_TEMP/qa474-feature-secret.json"
+      - name: Deploy only bounded temporary proof
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-feature-live-proof.json
+      - name: Confirm real Worker and Firestore requests
+        run: |
+          sleep 45
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qa474-feature-secret.json')),base='https://leal-pdv-474.lealinfopdvnovo.workers.dev/474/qa/feature-proof/';
+          const bad=await fetch(base+'seed',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000)});
+          if(bad.status!==503)throw Error('unauthenticated proof not denied');
+          console.log('QA474_FEATURE_UNAUTHENTICATED_DENIED');
+          for(const step of ['seed','record','duplicate','read','cross','close','alert','operator','ack','empty']){
+            const r=await fetch(base+step,{method:'POST',headers:{authorization:'Bearer '+d.challenge},redirect:'error',signal:AbortSignal.timeout(25000)});
+            if(!r.ok)throw Error(step+' HTTP '+r.status);
+            const j=await r.json();if(j.event!=='qa-474-feature-firestore-pass'||j.step!==step||j.project!=='leal-info-pdv-474')throw Error('evidence');
+            console.log(JSON.stringify(j));
+          }
+          console.log('QA474_REAL_FIRESTORE_FEATURE_PROOF=10; fictional closure only; no Android device test');
+          JS
+      - name: Always restore closed Worker
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" deploy --config qa/geracao-474/wrangler-permanent-closed.json
+      - name: Remove proof secret after restore
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_474_TEMP_DEPLOY }}
+        run: |
+          printf 'y\n' | "$RUNNER_TEMP/wrangler-474/node_modules/.bin/wrangler" secret delete QA_474_FEATURE_PROOF_SECRET --config qa/geracao-474/wrangler-permanent-closed.json
+          rm -f "$RUNNER_TEMP/qa474-feature-secret.json"
