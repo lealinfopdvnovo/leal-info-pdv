@@ -18,18 +18,26 @@ async function body(req){
  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid');return obj;
 }
 const exact=(v,keys)=>Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
-export function makeFeatureHttp({auth,store,closeReceipt,ownerPush}){
+export function makeFeatureHttp({auth,store,closeReceipt,ownerPush,qaEnrollment}){
  if(typeof auth!=='function'||typeof store?.transaction!=='function')throw Error('missing 474 dependencies');
  const domain=commerce({auth,store});
  return async request=>{
-  const url=new URL(request.url),route=paths.get(url.pathname)??(ownerPush&&url.pathname==='/474/v1/features/apk/push/register'?['apk','push']:null)??(typeof closeReceipt==='function'&&url.pathname==='/474/v1/features/desktop/close/receipt'?['desktop','receipt']:null);
+  const url=new URL(request.url),route=paths.get(url.pathname)??(qaEnrollment&&url.pathname==='/474/v1/features/desktop/terminal/register'?['desktop','terminal']:null)??(qaEnrollment&&url.pathname==='/474/v1/features/desktop/session'?['desktop','session']:null)??(qaEnrollment&&url.pathname==='/474/v1/features/apk/session'?['apk','session']:null)??(ownerPush&&url.pathname==='/474/v1/features/apk/push/register'?['apk','push']:null)??(typeof closeReceipt==='function'&&url.pathname==='/474/v1/features/desktop/close/receipt'?['desktop','receipt']:null);
   if(!route||request.method!=='POST'||url.search)return json(404,{error:'not_found'});
   const credential=request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43,128})$/)?.[1];
   if(!credential)return json(401,{error:'unauthorized'});
   try{
    const [device,action]=route,b=await body(request);
-   const keys=action==='push'?['token']:action==='receipt'?['terminalId','closureId','businessDay','totalSoldCents','signature']:action==='record'?['requestId','name','quantity']:action==='ack'?['closureId']:[];
+   const keys=action==='terminal'?['publicKey']:action==='push'?['token']:action==='receipt'?['terminalId','closureId','businessDay','totalSoldCents','signature']:action==='record'?['requestId','name','quantity']:action==='ack'?['closureId']:[];
    if(!exact(b,keys))return json(400,{error:'invalid_request'});
+   if(action==='session'||action==='terminal'){
+    const s=await auth(credential);
+    if(!s||s.generation!=='474'||s.active!==true||s.device!==device||s.role!=='owner'||!['plus','pro'].includes(s.plan)||
+      !s.company.startsWith('QA474_')||!s.activation.startsWith('QA474_')||!Number.isSafeInteger(s.expires))return json(403,{error:'denied'});
+    if(action==='terminal')return json(200,await qaEnrollment(s,b.publicKey));
+    if(device==='desktop'&&!s.terminalId)return json(403,{error:'denied'});
+    return json(200,{generation:'474',active:true,company:s.company,activation:s.activation,user:s.user,plan:s.plan,role:s.role,device:s.device,expires:s.expires,...(s.terminalId?{terminalId:s.terminalId}:{})});
+   }
    if(action==='push')return json(200,await ownerPush.register(credential,b.token));
    if(action==='receipt'){
     const closed=await closeReceipt(credential,b);
