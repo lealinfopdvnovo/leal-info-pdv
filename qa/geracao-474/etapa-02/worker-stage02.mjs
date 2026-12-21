@@ -9,9 +9,19 @@ import {makeFeatureHttp} from './features/feature-http.mjs';
 import {makeFirestoreFeatureAuth,makeFirestoreFeatureStore,makeFirestoreTerminalRegistry,makeFirestorePushRegistry,makeQaTerminalEnrollment} from './features/firestore-features.mjs';
 import {makeCloseReceipt} from './features/close-receipt.mjs';
 import {makeOwnerPush} from './features/owner-push.mjs';
+import {makeBrandQaHttp} from './features/brand-qa-http.mjs';
 const unavailable=()=>Response.json({error:'unavailable'},{status:503,headers:{'cache-control':'no-store'}});
 export default {async fetch(request,env){
- if(env?.GENERATION!=='474'||env?.GATEWAY_ENABLED!=='true'||env?.PROBE_ENABLED!=='false')return unavailable();
+ if(env?.GENERATION!=='474'||env?.PROBE_ENABLED!=='false')return unavailable();
+ // Brand proof has its own closed-by-default gate. Never reopen alert/gateway.
+ if(new URL(request.url).pathname.startsWith('/474/v1/brand-qa/')){
+  if(env.BRAND_QA_ENABLED!=='true'||env.GATEWAY_ENABLED!=='false')return unavailable();
+  try{
+   const auth=makeFirestoreFeatureAuth({binding:env.GCP_474,licenceKey:createPublicKey(env.PUBLIC_KEY_LICENCE_474)});
+   return await makeBrandQaHttp({auth,binding:env.GCP_474,expected:env.BRAND_QA_SHA256})(request);
+  }catch{return unavailable();}
+ }
+ if(env.GATEWAY_ENABLED!=='true')return unavailable();
  try{
   if(typeof env.GCP_474?.fetch!=='function'||typeof env.ARTIFACTS_KV_474?.get!=='function')return unavailable();
   const path=new URL(request.url).pathname;
