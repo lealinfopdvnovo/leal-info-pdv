@@ -17,12 +17,20 @@ if (root/login).exists():raise SystemExit('already composed')
 shutil.copyfile(Path(__file__).with_name(login),root/login)
 write('Program.cs', '''using System;
 using System.Windows.Forms;
+using System.Net;
+using System.Net.Http;
 using LealInfoPDV.Generation474;
 namespace LealInfoPDV;
 internal static class Program
 {
+    sealed class Qa474Proxy : IWebProxy {
+        public ICredentials? Credentials {get;set;}
+        public bool IsBypassed(Uri uri)=>uri.Scheme=="https"&&uri.Port==443&&uri.Host=="leal-pdv-474.lealinfopdvnovo.workers.dev";
+        public Uri GetProxy(Uri uri)=>IsBypassed(uri)?uri:throw new UnauthorizedAccessException("Origem de rede fora do 474.");
+    }
     [STAThread]
     static void Main(){
+        HttpClient.DefaultProxy=new Qa474Proxy();
         ApplicationConfiguration.Initialize();
         try{
             if(!WindowsBrandLogin474.Ask())return;
@@ -81,7 +89,9 @@ auth=once(auth,anchor,'''    internal static void Bind474(global::LealInfoPDV.Ge
     }
 '''+anchor)
 # No local-password fallback in this temporary proof variant.
-auth=once(auth,'public static UserSession? Login(string username,string password)\n    {','public static UserSession? Login(string username,string password)\n    {\n        return null;\n#pragma warning disable CS0162')
+a=auth.index('    public static UserSession? Login(string username,string password)')
+b=auth.index('    internal static void Bind474',a)
+auth=auth[:a]+'    public static UserSession? Login(string username,string password)=>null;\\n\\n'+auth[b:]
 write('Auth.cs',auth)
 s=read('MainForm.cs')
 s=once(s,'        FormClosing += MainForm_FormClosing;','        // No automatic remote backup in the brand-only proof.')
