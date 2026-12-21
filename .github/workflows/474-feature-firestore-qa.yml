@@ -1,0 +1,18 @@
+name: 474 etapa 02 - Firestore transport and gateway composition
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-feature-firestore-qa.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test qa/geracao-474/etapa-02/worker-stage02.test.mjs qa/geracao-474/etapa-02/features/firestore-features.test.mjs qa/geracao-474/etapa-02/features/feature-http.test.mjs qa/geracao-474/etapa-02/features/commerce.test.mjs qa/geracao-474/etapa-02/segmented.test.mjs
+      - run: echo "QA474_FIRESTORE_PROTOCOL_CONTRACT_ONLY_NO_DEPLOY"
