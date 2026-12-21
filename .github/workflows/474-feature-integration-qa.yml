@@ -1,0 +1,35 @@
+name: 474 etapa 02 - HTTP and toolbar source
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-feature-integration-qa.yml']
+permissions:
+  contents: read
+jobs:
+  windows-source:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python qa/geracao-474/etapa-02/features/prepare-features.py candidate
+      - run: dotnet build candidate/LealInfoPDV.csproj -c Release --nologo
+      - run: echo "QA474_SOURCE_TOOLBAR_COMPILE_ONLY_NO_INSTALLER"
+  http-domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: node --test qa/geracao-474/etapa-02/segmented.test.mjs qa/geracao-474/etapa-02/features/commerce.test.mjs qa/geracao-474/etapa-02/features/feature-http.test.mjs
