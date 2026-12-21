@@ -1,0 +1,28 @@
+name: 474 marca - autenticação Windows exclusiva (compile QA)
+on:
+  push:
+    branches: [qa/geracao-474-etapa-02]
+    paths: ['.github/workflows/474-brand-auth-source-qa.yml']
+permissions:
+  contents: read
+jobs:
+  auth-source:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          ref: 98915ae5a9eb02825d77f74bb179e0ce27d65bd9
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python qa/geracao-474/etapa-02/features/prepare-features.py candidate
+      - run: python qa/geracao-474/etapa-02/features/prepare-brand.py candidate
+      - run: python qa/geracao-474/etapa-02/features/prepare-brand-auth.py candidate
+      - run: dotnet build candidate/LealInfoPDV.csproj -c Release --nologo
+      - run: echo "QA474_NATIVE_AUTH_FULL_WINDOWS_COMPILED_NO_INSTALLER"
