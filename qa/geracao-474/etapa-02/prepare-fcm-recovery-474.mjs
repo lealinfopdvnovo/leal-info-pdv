@@ -1,0 +1,14 @@
+import {generateKeyPairSync,randomBytes,createHash,sign} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+const old=JSON.parse(readFileSync(process.argv[2],'utf8'));
+const fixed=JSON.parse(readFileSync(process.argv[3],'utf8'));
+const {company,activation,ownerUser,terminalId,serialHash}=fixed,client='900000474';
+const sha=x=>createHash('sha256').update(x).digest('hex');
+if(old.generation!=='474'||!['desktop','apk'].every(k=>/^[A-Za-z0-9_-]{43}$/.test(old[k]))||old.desktop===old.apk||![company,activation,ownerUser,terminalId].every(x=>/^QA474_[A-Za-z0-9_-]{43}$/.test(x))||!/^[a-f0-9]{64}$/.test(serialHash))throw Error('scope');
+const expires=Math.min(Date.now()+30*60000,Date.parse('2026-12-21T04:55:00Z'));
+if(expires-Date.now()<10*60000)throw Error('insufficient window');
+const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const payload=Buffer.from(JSON.stringify({generation:'474',profile:'universal-474-v1',binding:'email-serial-v1',active:true,client,company,activation,ownerUser,serialHash,plan:'plus',expires}));
+const signature=sign('sha256',Buffer.concat([Buffer.from('474:licence\0'),payload]),privateKey).toString('base64');
+const data={expires,challenge:randomBytes(32).toString('base64url'),publicKey:publicKey.export({type:'spki',format:'pem'}),company,activation,ownerUser,terminalId,client,serialHash,payload:payload.toString('base64'),signature,apk:old.apk,oldDesktopHash:sha(old.desktop),oldApkHash:sha(old.apk)};
+writeFileSync(process.argv[4],JSON.stringify(data),{mode:0o600,flag:'wx'});
