@@ -18,18 +18,19 @@ async function body(req){
  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid');return obj;
 }
 const exact=(v,keys)=>Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
-export function makeFeatureHttp({auth,store}){
+export function makeFeatureHttp({auth,store,closeReceipt}){
  if(typeof auth!=='function'||typeof store?.transaction!=='function')throw Error('missing 474 dependencies');
  const domain=commerce({auth,store});
  return async request=>{
-  const url=new URL(request.url),route=paths.get(url.pathname);
+  const url=new URL(request.url),route=paths.get(url.pathname)??(typeof closeReceipt==='function'&&url.pathname==='/474/v1/features/desktop/close/receipt'?['desktop','receipt']:null);
   if(!route||request.method!=='POST'||url.search)return json(404,{error:'not_found'});
   const credential=request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43,128})$/)?.[1];
   if(!credential)return json(401,{error:'unauthorized'});
   try{
    const [device,action]=route,b=await body(request);
-   const keys=action==='record'?['requestId','name','quantity']:action==='ack'?['closureId']:[];
+   const keys=action==='receipt'?['terminalId','closureId','businessDay','totalSoldCents','signature']:action==='record'?['requestId','name','quantity']:action==='ack'?['closureId']:[];
    if(!exact(b,keys))return json(400,{error:'invalid_request'});
+   if(action==='receipt')return json(200,await closeReceipt(credential,b));
    if(action==='record')return json(200,await domain.recordMissing(credential,b));
    if(action==='list')return json(200,{rows:await domain.listMissing(credential,device)});
    if(action==='alerts')return json(200,{rows:await domain.ownerAlerts(credential)});
