@@ -29,3 +29,33 @@ internal static class CloseReceiptSigner474
         return new(terminalId,closureId,day,cents,Convert.ToBase64String(signature));
     }
 }
+
+// Explicit send after a committed close, never retries automatically.
+// Caller supplies only the verified native 474 session and enrolled key.
+internal sealed class CloseReceiptHttp474
+{
+    static readonly System.Net.Http.HttpClient Http=new(new System.Net.Http.HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(20)};
+    static readonly Uri Endpoint=new("https://leal-pdv-474.lealinfopdvnovo.workers.dev/474/v1/features/desktop/close/receipt");
+    readonly Func<string?> currentSession;
+    internal CloseReceiptHttp474(Func<string?> currentSession)=>this.currentSession=currentSession??throw new ArgumentNullException(nameof(currentSession));
+    internal async System.Threading.Tasks.Task<string> SendAsync(CloseReceipt474 receipt,System.Threading.CancellationToken cancellationToken)
+    {
+        var token=currentSession();
+        if(token==null||!Regex.IsMatch(token,"^[A-Za-z0-9_-]{43,128}$"))throw new InvalidOperationException("Sessão 474 indisponível");
+        using var req=new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post,Endpoint);
+        req.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token);
+        req.Content=System.Net.Http.Json.JsonContent.Create(new {terminalId=receipt.TerminalId,closureId=receipt.ClosureId,businessDay=receipt.BusinessDay,totalSoldCents=receipt.TotalSoldCents,signature=receipt.Signature});
+        using var response=await Http.SendAsync(req,System.Net.Http.HttpCompletionOption.ResponseHeadersRead,cancellationToken);
+        response.EnsureSuccessStatusCode();
+        if(response.Content.Headers.ContentType?.MediaType!="application/json")throw new System.IO.InvalidDataException();
+        using var input=await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var output=new System.IO.MemoryStream();var bytes=new byte[1024];
+        for(int count;(count=await input.ReadAsync(bytes.AsMemory(),cancellationToken))>0;){if(output.Length+count>4096)throw new System.IO.InvalidDataException();output.Write(bytes,0,count);}
+        if(!String.Equals(token,currentSession(),StringComparison.Ordinal))throw new InvalidOperationException("Sessão alterada");
+        using var json=System.Text.Json.JsonDocument.Parse(output.ToArray());var root=json.RootElement;
+        if(root.TryGetProperty("duplicate",out var duplicate)&&duplicate.ValueKind==System.Text.Json.JsonValueKind.True)return "Fechamento já registrado; nenhum novo envio.";
+        if(!root.TryGetProperty("queued",out var queued)||queued.ValueKind!=System.Text.Json.JsonValueKind.True)throw new System.IO.InvalidDataException();
+        var state=root.TryGetProperty("push",out var push)?push.GetString():null;
+        return state=="accepted_by_fcm"?"Alerta aceito pelo Firebase; recebimento no celular ainda não confirmado.":"Alerta registrado; envio não confirmado.";
+    }
+}
