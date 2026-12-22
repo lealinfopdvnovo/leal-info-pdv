@@ -8,8 +8,14 @@ O teste integrado das APIs confirmou a mesma identidade fictícia na marca e nos
 
 Evidência no repositório privado, execução 51116097981, registro e82f48a. Binários e dados de acesso ficam fora deste Baú público.
 
-## Etapa 03 autorizada
+## Etapa 03 • Aceite limitado à simulação isolada
 
-Simular a compra Hotmart no ambiente isolado 474, com comprador fictício, entrega de licença e validação da ativação por e-mail e serial. Sem cobrança, compra real, recompilação, publicação ou alteração da GLOBAL e da produção. A etapa 04 aguarda novo aceite.
+Em 22/12/2026 o proprietário aprovou exclusivamente a simulação da compra Hotmart com comprador fictício, a entrega da mensagem na caixa SMTP local e a emissão de uma licença inédita de QA. Um pedido gerou uma mensagem e uma licença, sem cobrança ou envio externo. A ativação simulada no serviço não faz parte deste aceite. Não há homologação da ativação no Windows. Evidência privada no registro 8094777.
+
+## Etapa 04 • Verificação prévia autorizada e impedimento
+
+O instalador Windows 10.474.0.7 foi preservado. A receita 5772a49 inicia o aplicativo com um único campo para uma credencial temporária de sessão. Não há entrada direta de e-mail e serial nessa tela. O serviço local da etapa 03 não está integrado ao executável.
+
+A prova de instalação limpa, ativação pelo comprador e cadastro inicial está suspensa antes da instalação. A correção depende de autorização específica. Nenhuma alteração na GLOBAL, em produção ou nos binários. Etapa 05 não iniciada.
 
 [Semana](../README.md)
