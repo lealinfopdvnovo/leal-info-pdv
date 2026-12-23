@@ -1,0 +1,1 @@
+PASS QA13 manual logo registration + configuration, company_logo_base64 retained, experimental form absent, database folder QA-Logo12 retained, renewed catalog verified

@@ -1,0 +1,51 @@
+PE checksum   : 0523B9EF
+
+
+Signature Index: 0  (Primary Signature)
+
+Message digest algorithm  : SHA256
+Current message digest    : E1C00B4F0E756981C1B61947C13D589BA747584D6BB88FBAC773BB5D48EC54C7 
+Calculated message digest : E1C00B4F0E756981C1B61947C13D589BA747584D6BB88FBAC773BB5D48EC54C7 
+
+Signer's certificate:
+	------------------
+	Signer #0:
+		Subject: /CN=LEAL INFO PDV 474 QA ONLY - NAO COMERCIAL
+		Issuer : /CN=LEAL INFO PDV 474 QA ONLY - NAO COMERCIAL
+		Serial : 09E7965ED6ED46941B768870F3F8374442A9FCCB
+		Certificate expiration date:
+			notBefore : Dec 23 22:07:53 2026 GMT
+			notAfter : Jan 23 22:07:53 2027 GMT
+
+Message digest algorithm: SHA256
+
+Authenticated attributes:
+	Signing time: Dec 23 22:07:53 2026 GMT
+	Microsoft Individual Code Signing purpose
+	Message digest: 303F89571437B589E1083AE3EED7A91DE181E299AF640753BF0CC97A0829F98D 
+	Text description: LEAL INFO PDV 474 Integrado QA 10.474.0.13 - TESTE
+
+CAfile: /tmp/tmp.j73ksANbkM/pub
+TSA's certificates file: /etc/ssl/certs/ca-certificates.crt
+
+Timestamp is not available
+
+Signing certificate chain verified using:
+	------------------
+	Signer #0:
+		Subject: /CN=LEAL INFO PDV 474 QA ONLY - NAO COMERCIAL
+		Issuer : /CN=LEAL INFO PDV 474 QA ONLY - NAO COMERCIAL
+		Serial : 09E7965ED6ED46941B768870F3F8374442A9FCCB
+		Certificate expiration date:
+			notBefore : Dec 23 22:07:53 2026 GMT
+			notAfter : Jan 23 22:07:53 2027 GMT
+
+Signature verification: ok
+
+Number of verified signatures: 1
+Succeeded
+notBefore=Dec 23 22:07:53 2026 GMT
+notAfter=Jan 23 22:07:53 2027 GMT
+sha256 Fingerprint=64:11:2F:25:01:4D:5F:A5:85:2D:AA:5D:95:D1:96:47:94:3D:34:A5:53:C9:E2:A4:03:A8:29:C1:4D:F6:8E:BF
+ProductName: Leal Info PDV 474 QA 13                                      ProductVersion: 10.474.0.13                                        FileVersion:                     
+PE payload unchanged

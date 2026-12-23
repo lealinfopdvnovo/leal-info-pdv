@@ -1,0 +1,18 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Leal Info PDV Android QA
+V3.0 Signer: certificate SHA-256 digest: c9477b4a0a4155f718f9ab052d8df2858c5fb84b897fa2ccb9c089beaedacae5
+V3.0 Signer: certificate SHA-1 digest: 4d472aebba226415f8620d745877107516653228
+V3.0 Signer: certificate MD5 digest: 3a410546302976daab7068fedc6963db
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 3072
+V3.0 Signer: public key SHA-256 digest: c0462703b440064b3386420c66d03b96b7e585fc41593289cee12c7b6676a24d
+V3.0 Signer: public key SHA-1 digest: 36708d801a014a1e240a078e9c0a826ca21bb668
+V3.0 Signer: public key MD5 digest: c419cdfa47edbecb9e16683472ab4a65
