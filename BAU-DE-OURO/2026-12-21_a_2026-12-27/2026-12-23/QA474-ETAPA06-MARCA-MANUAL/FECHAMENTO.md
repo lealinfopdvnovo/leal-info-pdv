@@ -1,4 +1,4 @@
-# QA 474 — Etapa 06 | 23/12/2026 | Aguarda aceite do proprietário
+# QA 474 — Etapa 06 | 23/12/2026 | Encerrada com aceite oficial do proprietário
 
 Uso exclusivo em homologação privada. Não instalar no PDV da loja nem nos clientes. Nenhuma janela externa aberta. O par contém os catálogos, sem necessidade de importar arquivos de licença. A validade não mantém o gateway aberto. Não restaure nem substitua bancos.
 
@@ -32,4 +32,12 @@ Resultados anteriores preservados sem repetição, incluindo estoque em Wi-Fi e 
 - Histórico da prova parcial a48debfb012cba4b0603d2479b04048c2a3e63fa. PNG Aurora aprovado de 2.039.062 bytes, SHA-256 918977baec0472e8ea717afb8760f62f0c01b2243a39f145784d728fba549416. Recepção exercitada isoladamente. Prévia física pelo ChatGPT não concluída.
 - Encerramento da última janela https://github.com/lealinfopdvnovo/leal-info-apps-clientes/actions/runs/51441989431
 
-Sem publicação comercial, GLOBAL, produção, clientes ou transbordo. O fechamento da etapa 06 depende do aceite expresso do proprietário.
+Sem publicação comercial, GLOBAL, produção, clientes ou transbordo. O proprietário aprovou oficialmente o encerramento em 23/12/2026 no escopo consolidado.
+
+## Aceite oficial de 23/12/2026
+
+O proprietário aprovou o Windows QA 10.474.0.13 e o APK 0.474.11-qa, com personalização manual preservada, criação automática por IA retirada e licenças fictícias renovadas por 30 dias. As provas anteriores seguem válidas nos respectivos candidatos. Este registro encerra as pendências de aceite dos relatos anteriores.
+
+- **Par final.** As verificações automatizadas abrangeram remoção, cadastro manual no código, renovação, integridade, assinaturas e sincronização da marca em ambiente local isolado. O proprietário confirmou instalação e abertura do Windows .13 até a tela de ativação. Não se atribui ao par final uma nova execução física integral.
+- **Provas físicas anteriores.** Mantidas a instalação e ativação por e-mail e serial, o cadastro, o vínculo QR, o sincronismo por Wi-Fi e rede móvel com a janela do PDV fechada e o computador ligado, a troca de empresa e as [quatro recusas cruzadas](../QA474-ETAPA06-RECUSAS-CRUZADAS.md). A simulação de compra e e-mail da etapa 03 foi local. Nenhuma compra comercial foi feita.
+- **Limite da decisão.** A prova de IA foi cancelada. A etapa 07 fica em planejamento do pacote, assinatura e entrega ao comprador Hotmart. O aceite de QA não autoriza compilação comercial, publicação, troca de checkout, implantação, alteração da GLOBAL, produção, clientes ou transbordos.
