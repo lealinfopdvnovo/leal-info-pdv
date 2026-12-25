@@ -1,0 +1,5 @@
+# QA 474 · FCM após J6
+
+Security Token Service API aparecia desativada e foi habilitada apenas em leal-info-pdv-474. Conferidos emissor federado, público padrão, mapeamento e condição do Worker implantado. A API FCM não mostrou chamadas na última hora consultada. O registro histórico não prova a causa única. Não reenviar recibo. Sem janela nem alteração de Windows .32 ou APK .17.
+
+Código em lealinfopdvnovo/leal-info-apps-clientes, private/474-fcm-pos-j6, qa/474-fcm, 337c91735eadff4d0041bbeeb0c9696e79e1ae07. apply.py recebe o lab.mjs da J6 com hash conferido e arquivo de saída novo. Diagnóstico por categorias restritas, sem token ou corpo de resposta. test.mjs e guard-test.mjs (com caminho da saída) passaram localmente. preflight-only.mjs e preflight-test.mjs separam a prova técnica do PDV, usam somente validate_only, reserva única por janela e validade máxima de 180 segundos. probe.mjs é o cliente. Pré-verificação real pendente, sem implantação, acesso de envio ou nova prova física. Não usar o fechamento da J6 para novo teste.
