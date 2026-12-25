@@ -1,0 +1,5 @@
+# J3 • 25/12/2026 • Brasília
+
+Execução 51806717493. READY474 12h25m16s. O proprietário informou abertura direta da tela principal. No Windows, o diálogo local indicava celular vinculado e QR indisponível. No Android 5G, Minha assinatura pediu reconexão. METRIC474 permaneceu sem terminal, registro push, salas, hosts, quadros ou recibo. Sem evidência de latência ou envio FCM. Interrupção antecipada solicitada pelo commit d464ae3531242aae97adf7dbb8b6f3d76e4ac200. CLOSED474 12h32m22s e CLEAN474 12h32m23s. Os painéis confirmaram ausência do token, dos dois segredos temporários e da atribuição de envio. Leitor original preservado.
+
+A .32 compartilha a trava de instância e o perfil de laboratório da .31. Uma instância anterior ainda na bandeja pode voltar à frente. O programa também pode abrir a interface local sem a sessão online se Connect retornar nulo. Causa ainda não isolada no PC. Confirmar o processo em primeiro plano antes de outra prova. Não desvincular nem repetir ativações, vendas ou fechamento. Aguardar novo PRONTO para outra janela.
