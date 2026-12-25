@@ -1,0 +1,5 @@
+# 474 J4 • 25/12/2026
+
+Execução 51810772319. HTTPS pronto às 12h58m31s BRT. O terminal não foi registrado. O download não foi confirmado pelo proprietário. CLOSED474 às 13h17m21s e CLEAN474 às 13h17m22s. Conferência posterior no Chrome confirmou gateway desabilitado, remoção apenas do token J4, da condição de envio FCM J4 e dos dois segredos temporários J4 no ambiente protegido. Leitor original preservado. Sem prova adicional de reconexão ou notificação.
+
+Recuperado o artefato 17855588193 da execução 51805239069 sem recompilação. ZIP de 109078037 bytes SHA-256 d84216d8c3db8ed067ad42c7893c94921b05dae544304b85bcc19a00068ec72c, confirmado contra digest GitHub. EXE de 109077654 bytes SHA-256 3e6d4891e0ab303f6edcd7e0dc618b220edd0403fb27c60f93a5beff2bd14b63, confirmado contra windows.sha e Baú. Cópia privada novamente salva na Biblioteca. Preservar .31 e APK .16. Antes de abrir nova janela aguardar confirmação de download e PRONTO explícito. A nova janela deve comprovar versão .32, registro de terminal, registro FCM, leitura remota e reconexão, e no máximo um fechamento fictício. Não publicar ou modificar GLOBAL, produção, clientes ou Hotmart.
