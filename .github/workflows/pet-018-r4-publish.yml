@@ -127,3 +127,4 @@ jobs:
       - name: Clean sensitive temporary inputs
         if: always()
         run: rm -rf qa-input qa/global-unificada/homologation/sign-018-fix15.mjs
+# 018-only protected deployment retry after exact branch rule was restored.
