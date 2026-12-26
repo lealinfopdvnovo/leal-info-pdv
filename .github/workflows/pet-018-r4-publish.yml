@@ -1,4 +1,4 @@
-name: PET 018 - correções 1.2 R4 protegidas
+name: PET 018 - correções 1.3 R4 protegidas
 on:
   push:
     branches: [qa/pet-018-r4-bandeirinha]
@@ -36,10 +36,10 @@ jobs:
           import google.auth
           from google.auth.transport.requests import AuthorizedSession
           code="018"
-          expected_sha="c8134432314e94c6b5473b943cc8cfc97e5994be4b06c5e18f85ac0f6828477f"
+          expected_sha="c909a9a8065dda9a166815c4995fac7d73f3cbfb547274b21de4562cd6321c05"
           repo="lealinfopdvnovo/leal-info-pdv-pets"
-          tag="pet018-r4-fix-input-52009898176"
-          expected_commit="7b60497aeb9ee641342891532f131f4d078f3796"
+          tag="pet018-r4-fix-input-52013743076"
+          expected_commit="da77e06411751c637b0678c540f0d36055d3a9f8"
           def gh(*a):
               return subprocess.check_output(["gh",*a],text=True).strip()
           assert json.loads(gh("api","repos/"+repo))["private"] is True
@@ -58,7 +58,7 @@ jobs:
           with zipfile.ZipFile(package) as z:
               assert sorted(z.namelist())==["Extensions/PET/Pet.dll","Extensions/PET/manifest.json"]
               m=json.loads(z.read("Extensions/PET/manifest.json"))
-              assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.2","10.474","10.475",1,"Pet.dll")
+              assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.3","10.474","10.475",1,"Pet.dll")
               assert hashlib.sha256(z.read("Extensions/PET/Pet.dll")).hexdigest()==m["Sha256"]
           creds,_=google.auth.default(scopes=["https://www.googleapis.com/auth/datastore"])
           s=AuthorizedSession(creds)
@@ -89,18 +89,18 @@ jobs:
           assert val(prev,"suspended","booleanValue") is False
           pm=val(val(prev,"envelope","mapValue")["fields"],"manifest","mapValue")["fields"]
           assert val(pm,"clientCode","stringValue")==code and val(pm,"activationId","stringValue")==activation
-          assert val(pm,"petVersion","stringValue")=="1.1" and val(pm,"sha256","stringValue")=="e4f86c20c0133e761f8e283dcbb7b94f6965ff2fba892c151a71e3f08f62679b"
+          assert val(pm,"petVersion","stringValue")=="1.2" and val(pm,"sha256","stringValue")=="c8134432314e94c6b5473b943cc8cfc97e5994be4b06c5e18f85ac0f6828477f"
           assert previous["updateTime"]
-          print("PASS private package, active 018, exact previously signed PET 1.1; no other client read")
+          print("PASS private package, active 018, exact previously signed PET 1.2; no other client read")
           # Reuse the actual 015 protected signer, changing only explicit package pins.
-          meta={"clientCode":code,"activationId":activation,"version":"1.2","coreVersion":"10.474","sha256":expected_sha}
+          meta={"clientCode":code,"activationId":activation,"version":"1.3","coreVersion":"10.474","sha256":expected_sha}
           (folder/"metadata.json").write_text(json.dumps(meta))
           original=Path("qa/global-unificada/homologation/sign-015-v14.mjs")
           sor=original.read_text()
-          for old,new in [("assert.equal(input.clientCode,'015');","assert.equal(input.clientCode,'018');"),("assert.equal(input.version,'1.4');","assert.equal(input.version,'1.2');"),("642aec2672b45c6398c1ac15179b5e971ad68ecec6349c7036d4fe10e85dbbf4",expected_sha)]:
+          for old,new in [("assert.equal(input.clientCode,'015');","assert.equal(input.clientCode,'018');"),("assert.equal(input.version,'1.4');","assert.equal(input.version,'1.3');"),("642aec2672b45c6398c1ac15179b5e971ad68ecec6349c7036d4fe10e85dbbf4",expected_sha)]:
               assert sor.count(old)==1
               sor=sor.replace(old,new)
-          signer=original.with_name("sign-018-fix12.mjs")
+          signer=original.with_name("sign-018-fix13.mjs")
           signer.write_text(sor)
           subprocess.run(["node",str(signer),str(package),str(folder/"metadata.json"),str(folder/"envelope.json")],check=True)
           env=json.loads((folder/"envelope.json").read_text())
@@ -119,11 +119,11 @@ jobs:
           f=get("petProdHomologation/018")["fields"]
           assert val(f,"suspended","booleanValue") is False and val(f,"assetId","stringValue")==asset_id
           m=val(val(f,"envelope","mapValue")["fields"],"manifest","mapValue")["fields"]
-          assert val(m,"clientCode","stringValue")==code and val(m,"activationId","stringValue")==activation and val(m,"petVersion","stringValue")=="1.2"
+          assert val(m,"clientCode","stringValue")==code and val(m,"activationId","stringValue")==activation and val(m,"petVersion","stringValue")=="1.3"
           assert val(m,"minCoreVersion","stringValue")==val(m,"maxCoreVersion","stringValue")=="10.474"
           assert val(m,"sha256","stringValue")==expected_sha
-          print("PASS signed catalog ONLY 018 PET 1.2 core 10.474 SHA256 "+expected_sha)
+          print("PASS signed catalog ONLY 018 PET 1.3 core 10.474 SHA256 "+expected_sha)
           PY
       - name: Clean sensitive temporary inputs
         if: always()
-        run: rm -rf qa-input qa/global-unificada/homologation/sign-018-fix12.mjs
+        run: rm -rf qa-input qa/global-unificada/homologation/sign-018-fix13.mjs
