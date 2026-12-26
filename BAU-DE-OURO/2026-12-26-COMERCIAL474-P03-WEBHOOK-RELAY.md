@@ -1,0 +1,22 @@
+# 474 comercial — P03 webhook e relay, 26/12/2026
+
+## Preservação
+Windows 10.474.0.33 e APK 0.474.19, manifesto assinado e verificação R4 já aprovados, sem recompilar:
+- Windows: SHA-256 840d6070af3a500cc401c3b711eff557faa65bb12e2ae750378a03c4dc6298a9, run 51958893417.
+- APK: SHA-256 b91777151d29176c70b1272b921ccb97bd92799d10748653a6943c37deaedfc9, run 51958196512.
+- Manifesto original 5769fd7624f02ecc6c24b644ba6ed4231948b27b92ac02bdf49aaec6825914ed. R4 exato 51959611461. Provas anteriores preservadas.
+
+## P03
+Autorizado pelo titular: exclusivamente webhook autenticado, nenhuma credencial API Hotmart ampla. Produto 9427965, oferta 26alqaqv, R$100/30 dias, renovação manual. Adaptador privado valida HOTTOK em tempo constante, evento/status/version, produto/oferta, titular e pedido do portador autenticado via Firebase, preço BRL e valor total, transação, data de pagamento, quantidade, ausência de recorrência, idempotência e bloqueio por estorno/chargeback/expiração. O retorno do checkout nunca concede acesso. Nenhum pedido real ou cobrança.
+- [8/8 novas provas isoladas](https://github.com/lealinfopdvnovo/leal-info-apps-clientes/actions/runs/51962826064), 0 falhas. Fonte privada no branch private/hotmart474-commercial.
+- [Catálogo runtime idêntico ao já assinado](https://github.com/lealinfopdvnovo/leal-info-apps-clientes/actions/runs/51963676995) PASS; SHA-256 pack/public key conferidos sem alteração.
+- [Dry-run de implantação](https://github.com/lealinfopdvnovo/leal-info-apps-clientes/actions/runs/51963959156) PASS.
+- [Implantação autorizada exclusivamente dos dois novos Workers](https://github.com/lealinfopdvnovo/leal-info-apps-clientes/actions/runs/51964344088) PASS. FCM inicialmente sem rota pública (versão 1cef3682-9b4c-4a48-a0c5-7dc9549f6080); relay comercial inicialmente fechado (dd9edb70-1fb1-431b-ad9d-a5a4bf2f8656), Durable Objects SQLite STATE474, ROOM474, P03_LEDGER e service binding GCP_474 criados.
+- Token temporário CF474-COMERCIAL-RELAY-TEMP, somente edição de Scripts na conta, autorização específica do proprietário às 11:xx/26-12, revogado imediatamente após o deploy; ausência confirmada no painel Cloudflare. GitHub secret CF474_DEPLOY_TEMP já inválido, exclusão solicitada, bloqueada pelo Confirm access (autenticador); ambiente dedicado hotmart474-deploy restringe branch privado único. Não há token Cloudflare válido remanescente desta operação.
+- Segredos ANDROID_474 e HOTMART_P03_HOTTOK instalados diretamente no Worker exclusivo; HOTTOK existente não rotacionado.
+- Versão relay f1c116d7 promovida 100%; COMMERCIAL_ENABLED=true, P03_INTEGRATION_APPROVED=true, HOTMART_P03_MODE=webhook, P03_SALES_ENABLED=false, FCM_ENABLED=false. Portal https://leal-pdv-hotmart474.lealinfopdvnovo.workers.dev/p03 respondeu e explicitou contratação bloqueada, sem cobrança.
+- Hotmart: webhook P03 - LEAL INFO 474 - relay comercial cadastrado ativo, exclusivamente produto LEAL INFO PDV — P03 | 30 dias, versão 2.0.0, 7 eventos (compra cancelada, completa, aprovada, reembolsada, chargeback, expirada, pedido de reembolso). Endpoint próprio /p03/hotmart/webhook. Oferta específica é validada no código. Webhook original e checkout existentes intocados. Envio de teste Hotmart em 26/12 às 12:12:25: exemplos Produto test postback recusados 403 (compra completa/cancelada/chargeback observados); não pertencem ao produto/pedido do titular, portanto nenhum direito concedido. Não configura prova de pagamento real.
+
+## Pendência física real
+Conta de serviço fcm-commercial-474 no projeto exclusivo leal-info-hotmart-474 criada com papel Administrador da API Firebase Cloud Messaging (somente nesse projeto). Chave JSON baixada ao PC diretamente pelo Google, agente não tem acesso a URL local ou página Chrome Downloads (bloqueio explícito do browser). Proprietário instruído a abrir o JSON baixado no Bloco de Notas, copiar tudo, colar diretamente no campo protegido GCP_FCM_JSON do Worker FCM e implantar, sem enviar segredo ao chat. Aguardando confirmação. Após salvar: verificar segredo criptografado, habilitar FCM_PROXY_ENABLED, promover versão, FCM_ENABLED no relay, promover versão; manter P03_SALES_ENABLED=false até teste/aceite. Apagar arquivo local e limpar clipboard; nenhuma prova de nova notificação comercial física antes dessa configuração. Se necessário confirmar acesso GitHub para remover segredo de deploy já revogado.
+Sem GLOBAL, clientes, canais PET, checkout atual, publicação ou cobrança. Não tratar pacote como definitivamente pronto até concluir configuração FCM; não repetir QA aprovado.
