@@ -1,0 +1,123 @@
+name: PET 018 - oferta inicial neutra R4 protegida
+on:
+  push:
+    branches: [qa/pet-018-r4-bandeirinha]
+    paths: ['.github/workflows/pet-018-r4-publish.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-018-homologation
+  cancel-in-progress: false
+jobs:
+  catalog:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.run_attempt == 1
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Verify exact private neutral asset and active 018; sign and CREATE only 018 catalog
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          pip install --quiet google-auth requests
+          python - <<'PY'
+          import json,os,re,hashlib,zipfile,subprocess,base64,datetime
+          from pathlib import Path
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          code="018"
+          expected_sha="09f95bbea19f6f36b54295756fe7261b5dbdad34861da5e04223a84cbf6bb3a0"
+          repo="lealinfopdvnovo/leal-info-pdv-pets"
+          tag="pet018-r4-neutral-input-52003492268"
+          expected_commit="2af8df017806fefb07ea8a7406e78e3b43334379"
+          def gh(*a):
+              return subprocess.check_output(["gh",*a],text=True).strip()
+          assert json.loads(gh("api","repos/"+repo))["private"] is True
+          assert json.loads(gh("api","repos/"+repo+"/git/ref/tags/"+tag))["object"]["sha"]==expected_commit
+          rel=json.loads(gh("release","view",tag,"--repo",repo,"--json","assets,isDraft,isPrerelease"))
+          assert rel["isPrerelease"] and not rel["isDraft"]
+          asset=[a for a in rel["assets"] if a["name"]=="pet-018.zip"]
+          assert len(asset)==1
+          asset_id=asset[0]["apiUrl"].split("/")[-1]
+          assert re.fullmatch("[1-9][0-9]*",asset_id)
+          folder=Path("qa-input")
+          folder.mkdir()
+          gh("release","download",tag,"--repo",repo,"--pattern","pet-018.zip","--dir",str(folder))
+          package=folder/"pet-018.zip"
+          assert hashlib.sha256(package.read_bytes()).hexdigest()==expected_sha
+          with zipfile.ZipFile(package) as z:
+              assert sorted(z.namelist())==["Extensions/PET/Pet.dll","Extensions/PET/manifest.json"]
+              m=json.loads(z.read("Extensions/PET/manifest.json"))
+              assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.0","10.474","10.475",1,"Pet.dll")
+              assert hashlib.sha256(z.read("Extensions/PET/Pet.dll")).hexdigest()==m["Sha256"]
+          creds,_=google.auth.default(scopes=["https://www.googleapis.com/auth/datastore"])
+          s=AuthorizedSession(creds)
+          root="https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/"
+          def get(path,missing=False):
+              r=s.get(root+path,timeout=25)
+              if missing and r.status_code==404:return None
+              assert r.status_code==200,"Unexpected Firestore HTTP "+str(r.status_code)
+              return r.json()
+          def val(f,k,typ):return f.get(k,{}).get(typ)
+          f=get("clients/"+code)["fields"]
+          assert val(f,"active","booleanValue") is True
+          email=(val(f,"email","stringValue") or "").strip().lower()
+          activation=val(f,"publishedActivationId","stringValue")
+          assert email and activation and re.fullmatch("[a-f0-9]{64}",activation)
+          key=get("activationKeys/"+activation)["fields"]
+          assert val(key,"enabled","booleanValue") is True
+          signed=json.loads(val(key,"signedLicense","stringValue"))
+          payload=json.loads(base64.b64decode(signed["Payload"]))
+          assert str(payload["ClientCode"])==code and payload["Active"] is True
+          assert payload["LicensedEmail"].strip().lower()==email
+          assert payload["ServerSerial"]=="EMAIL1-"+activation
+          assert payload["Plan"].lower()=="pro" and payload["ActivationBinding"]=="email-serial-v1" and payload["DistributionProfile"]=="universal-v1"
+          until=datetime.datetime.fromisoformat(payload["ExpiresUtc"].replace("Z","+00:00"))
+          assert until>datetime.datetime.now(datetime.timezone.utc)
+          assert get("petProdHomologation/"+code,True) is None,"018 catalog already exists; do not overwrite"
+          print("PASS exact private checksum, active 018 Pro, first PET offer absent; no other client read")
+          # Reuse the actual 015 protected signer, changing only explicit package pins.
+          meta={"clientCode":code,"activationId":activation,"version":"1.0","coreVersion":"10.474","sha256":expected_sha}
+          (folder/"metadata.json").write_text(json.dumps(meta))
+          original=Path("qa/global-unificada/homologation/sign-015-v14.mjs")
+          sor=original.read_text()
+          for old,new in [("assert.equal(input.clientCode,'015');","assert.equal(input.clientCode,'018');"),("assert.equal(input.version,'1.4');","assert.equal(input.version,'1.0');"),("642aec2672b45c6398c1ac15179b5e971ad68ecec6349c7036d4fe10e85dbbf4",expected_sha)]:
+              assert sor.count(old)==1
+              sor=sor.replace(old,new)
+          signer=original.with_name("sign-018-neutral.mjs")
+          signer.write_text(sor)
+          subprocess.run(["node",str(signer),str(package),str(folder/"metadata.json"),str(folder/"envelope.json")],check=True)
+          env=json.loads((folder/"envelope.json").read_text())
+          assert env["manifest"]["clientCode"]==code and env["manifest"]["activationId"]==activation and env["manifest"]["sha256"]==expected_sha
+          def field(v):
+              if isinstance(v,bool):return {"booleanValue":v}
+              if isinstance(v,int):return {"integerValue":str(v)}
+              if isinstance(v,str):return {"stringValue":v}
+              if isinstance(v,dict):return {"mapValue":{"fields":{k:field(x) for k,x in v.items()}}}
+              raise TypeError(type(v))
+          doc={"suspended":False,"envelope":env,"assetId":asset_id}
+          write={"update":{"name":"projects/novo-91da7436/databases/(default)/documents/petProdHomologation/018","fields":{k:field(v) for k,v in doc.items()}},"currentDocument":{"exists":False}}
+          r=s.post(root.rstrip("/")+":commit",json={"writes":[write]},timeout=25)
+          assert r.status_code==200,"Create 018 catalog failed HTTP "+str(r.status_code)
+          assert len(r.json()["writeResults"])==1
+          f=get("petProdHomologation/018")["fields"]
+          assert val(f,"suspended","booleanValue") is False and val(f,"assetId","stringValue")==asset_id
+          m=val(val(f,"envelope","mapValue")["fields"],"manifest","mapValue")["fields"]
+          assert val(m,"clientCode","stringValue")==code and val(m,"activationId","stringValue")==activation and val(m,"petVersion","stringValue")=="1.0"
+          assert val(m,"minCoreVersion","stringValue")==val(m,"maxCoreVersion","stringValue")=="10.474"
+          assert val(m,"sha256","stringValue")==expected_sha
+          print("PASS signed catalog ONLY 018 PET 1.0 core 10.474 SHA256 "+expected_sha)
+          PY
+      - name: Clean sensitive temporary inputs
+        if: always()
+        run: rm -rf qa-input qa/global-unificada/homologation/sign-018-neutral.mjs
