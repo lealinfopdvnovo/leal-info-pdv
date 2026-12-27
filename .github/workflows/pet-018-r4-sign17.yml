@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          python - <<'PY' 2>/dev/null
+          python -u - <<'PY' 2>/dev/null
           if not __debug__: raise RuntimeError()
           import json,os,re,hashlib,zipfile,subprocess,base64,datetime
           from pathlib import Path
@@ -50,9 +50,11 @@ jobs:
           assert json.loads(gh("api","repos/"+repo))["private"] is True
           branch="qa/pet-018-r4-bandeirinha"
           assert json.loads(gh("api","repos/"+repo+"/git/ref/heads/"+branch))["object"]["sha"]==expected_commit
+          print("Checking frozen run")
           result=json.loads(gh("api","repos/"+repo+"/actions/runs/52134770288"))
           assert result["head_sha"]==expected_commit and result["head_branch"]==branch and result["conclusion"]=="success"
           assert result["path"]==".github/workflows/pet-018-windows17.yml"
+          print('Checking pinned package')
           job=json.loads(gh("api","repos/"+repo+"/contents/"+result["path"]+"?ref="+expected_commit))
           src=base64.b64decode(job["content"]).decode()
           data=base64.b64decode(re.search(r"UnpackInput \$new '([A-Za-z0-9+/=]+)'",src)[1],validate=True)
@@ -140,6 +142,47 @@ jobs:
              !verify('sha256',Buffer.from(JSON.stringify(m)),{key:pub,dsaEncoding:'ieee-p1363'},Buffer.from(s,'base64')))process.exit(1);
           console.log("PASS 018 1.7 signature verified; envelope digest",hash(e));
           JS
+      - name: Retain only verified envelope in unpublished private draft
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -u - <<'PY' 2>/dev/null
+          if not __debug__: raise RuntimeError()
+          import os,requests,hashlib,json
+          from pathlib import Path
+          repo="lealinfopdvnovo/leal-info-pdv-pets"
+          ref="4da7d75f7d138173d83206bc9a13f23a272faf13"
+          root="https://api.github.com/repos/"+repo
+          tag="pet018-r4-sign17-draft-"+os.environ["GITHUB_RUN_ID"]
+          data=Path("qa-input/envelope.json").read_bytes()
+          assert set(json.loads(data))=={"manifest","signature"}
+          s=requests.Session()
+          s.headers.update({"Authorization":"Bearer "+os.environ["GH_TOKEN"]})
+          def api(method,url,**kw):
+              r=s.request(method,url,timeout=25,allow_redirects=False,**kw)
+              if r.status_code not in (200,201):
+                  print("Private retention HTTP",r.status_code)
+                  raise RuntimeError()
+              return r.json()
+          info=api("GET",root)
+          assert info["private"] is True and info["full_name"]==repo
+          draft=api("POST",root+"/releases",json=dict(tag_name=tag,target_commitish=ref,name=tag,draft=True,generate_release_notes=False,make_latest="false"))
+          rid=str(int(draft["id"]))
+          def check(d):
+              assert d["draft"] is True and d["published_at"] is None and d["target_commitish"]==ref and d["tag_name"]==tag
+          check(draft)
+          assert not draft["assets"]
+          upload="https://uploads.github.com/repos/"+repo+"/releases/"+rid+"/assets"
+          assert draft["upload_url"].split("{")[0]==upload
+          asset=api("POST",upload+"?name=envelope.json",data=data,headers={"Content-Type":"application/json"})
+          saved=api("GET",root+"/releases/"+rid)
+          check(saved)
+          a,=saved["assets"]
+          assert a["id"]==asset["id"] and a["name"]=="envelope.json" and a["state"]=="uploaded" and a["size"]==len(data)
+          assert a["digest"]=="sha256:"+hashlib.sha256(data).hexdigest()
+          print("PASS private draft only, single verified envelope")
+          PY
       - name: Clean sensitive temporary inputs
         if: always()
         run: rm -rf qa-input qa/global-unificada/homologation/sign-018-fix17.mjs
