@@ -1,4 +1,5 @@
 name: PET 018 - 1.7 - assinatura e verificacao sem publicacao
+run-name: "PET 1.7 | 52134411329 parcial + 52134770288 | evidencia SHA256 30b227f74a1a6e58aa13e87c12609bb48dc3adc2c0ed5bf58af8814bff731d96"
 on:
   push:
     branches: [qa/pet-018-r4-bandeirinha]
@@ -11,6 +12,7 @@ concurrency:
 jobs:
   sign_only:
     if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/pet-018-r4-bandeirinha' && github.run_attempt == 1 && github.event.head_commit.message == 'PET 018 1.7 - sign and verify only'
+    name: "sign_only • revisar 2 PASS parciais + 2 PASS finais • ZIP 14440a6ef0c2"
     environment: pet-prod
     runs-on: windows-2022
     defaults:
@@ -44,20 +46,32 @@ jobs:
           expected_sha="14440a6ef0c2a680fd266b74f59cc9eeed9cafbda66b899159a915f6dc11e50e"
           repo="lealinfopdvnovo/leal-info-pdv-pets"
           expected_commit="4da7d75f7d138173d83206bc9a13f23a272faf13"
-          def gh(*a):
-              return subprocess.check_output(["gh",*a],text=True,stderr=subprocess.DEVNULL)
-          print("Checking exact private input and Windows evidence")
-          assert json.loads(gh("api","repos/"+repo))["private"] is True
+          import requests
           branch="qa/pet-018-r4-bandeirinha"
-          assert json.loads(gh("api","repos/"+repo+"/git/ref/heads/"+branch))["object"]["sha"]==expected_commit
-          print("Checking frozen run")
-          result=json.loads(gh("api","repos/"+repo+"/actions/runs/52134770288"))
-          assert result["head_sha"]==expected_commit and result["head_branch"]==branch and result["conclusion"]=="success"
-          assert result["path"]==".github/workflows/pet-018-windows17.yml"
-          print('Checking pinned package')
-          job=json.loads(gh("api","repos/"+repo+"/contents/"+result["path"]+"?ref="+expected_commit))
-          src=base64.b64decode(job["content"]).decode()
-          data=base64.b64decode(re.search(r"UnpackInput \$new '([A-Za-z0-9+/=]+)'",src)[1],validate=True)
+          workflow=".github/workflows/pet-018-windows17.yml"
+          pins=[(52134411329, 'c057ec0037dd28b88cf045951f146f62ac43299f', 'dc65078d3417442c5c36529c8dce3403c0dae0258248d23c97468e6f8db3ad0f'), (52134770288, '4da7d75f7d138173d83206bc9a13f23a272faf13', 'a10a517ed762b3466deaa3555dcea8aeefcdd912467118542c7fcea076f27720')]
+          def api(path,stage):
+              print("Checking",stage)
+              try:
+                  r=requests.get("https://api.github.com/repos/"+repo+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"]},allow_redirects=False,timeout=25)
+              except requests.RequestException:
+                  print("Transport failure")
+                  raise
+              if r.status_code!=200:
+                  print("Read HTTP",r.status_code)
+                  raise RuntimeError()
+              return r.json()
+          assert api("","visibility")["private"] is True
+          assert api("/git/ref/heads/"+branch,"ref")["object"]["sha"]==expected_commit==pins[-1][1]
+          for run,commit,digest in pins:
+              doc=api("/contents/"+workflow+"?ref="+commit,"frozen source "+str(run))
+              assert doc["type"]=="file" and doc["path"]==workflow and doc["encoding"]=="base64"
+              src=base64.b64decode(doc["content"])
+              assert hashlib.sha256(src).hexdigest()==digest
+              (encoded,)=re.findall(rb"UnpackInput \$new '([A-Za-z0-9+/=]+)'",src)
+              data=base64.b64decode(encoded,validate=True)
+              assert hashlib.sha256(data).hexdigest()==expected_sha
+          print("PASS both frozen package hashes")
           folder=Path("qa-input")
           folder.mkdir(mode=0o700)
           package=folder/"pet-018.zip"
@@ -69,7 +83,7 @@ jobs:
               assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.7","10.474","10.475",1,"Pet.dll")
               assert hashlib.sha256(z.read("Extensions/PET/Pet.dll")).hexdigest()==m["Sha256"]
               assert m["Sha256"]=="4e2ed7094100760305c219a108389fddc1b5191fe5d7e0624d1c7159c6c8178d"
-          print("PASS pinned input and Windows evidence. Checking 018 (read only).")
+          print("PASS pinned Windows inputs. Checking 018 (read only).")
           creds,_=google.auth.default(scopes=["https://www.googleapis.com/auth/datastore"])
           s=AuthorizedSession(creds)
           root="https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/"
@@ -79,6 +93,7 @@ jobs:
               assert r.status_code==200,"Unexpected Firestore HTTP "+str(r.status_code)
               return r.json()
           def val(f,k,typ):return f.get(k,{}).get(typ)
+          print("Checking identity")
           f=get("clients/"+code)["fields"]
           assert val(f,"active","booleanValue") is True
           email=(val(f,"email","stringValue") or "").strip().lower()
@@ -94,6 +109,7 @@ jobs:
           assert payload["Plan"].lower()=="pro" and payload["ActivationBinding"]=="email-serial-v1" and payload["DistributionProfile"]=="universal-v1"
           until=datetime.datetime.fromisoformat(payload["ExpiresUtc"].replace("Z","+00:00"))
           assert until>datetime.datetime.now(datetime.timezone.utc)
+          print("Checking predecessor")
           previous=get("petProdHomologation/"+code)
           prev=previous["fields"]
           assert val(prev,"suspended","booleanValue") is False
@@ -102,6 +118,7 @@ jobs:
           assert val(pm,"petVersion","stringValue")=="1.6" and val(pm,"sha256","stringValue")=="56c5018743ef08725e340c7417176b379b30b2dd77d31622f3bfc402ed4b1aa0"
           assert val(pm,"minCoreVersion","stringValue")==val(pm,"maxCoreVersion","stringValue")=="10.474"
           assert previous["updateTime"]
+          print("Checking official signer")
           assert subprocess.check_output(["git","rev-parse","HEAD:qa/global-unificada/homologation/sign-015-v14.mjs"],text=True).strip()=="4d2d52e973624573e1d7748bf462f8606ba3d2f2"
           # Reuse the actual 015 protected signer, changing only explicit package pins.
           meta={"clientCode":code,"activationId":activation,"version":"1.7","coreVersion":"10.474","sha256":expected_sha}
