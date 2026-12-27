@@ -1,0 +1,145 @@
+name: PET 018 - 1.7 - assinatura e verificacao sem publicacao
+on:
+  push:
+    branches: [qa/pet-018-r4-bandeirinha]
+    paths: ['.github/workflows/pet-018-r4-sign17.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-018-homologation
+  cancel-in-progress: false
+jobs:
+  sign_only:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/pet-018-r4-bandeirinha' && github.run_attempt == 1 && github.event.head_commit.message == 'PET 018 1.7 - sign and verify only'
+    environment: pet-prod
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: b8bb6be9f24919edf1f72ba9a13fbe91eff142bf}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - name: Dependencies before authentication
+        run: python -m pip install --quiet google-auth requests
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: novo-91da7436
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Verify private Windows input and read current catalog
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python - <<'PY' 2>/dev/null
+          if not __debug__: raise RuntimeError()
+          import json,os,re,hashlib,zipfile,subprocess,base64,datetime
+          from pathlib import Path
+          import google.auth
+          from google.auth.transport.requests import AuthorizedSession
+          code="018"
+          expected_sha="14440a6ef0c2a680fd266b74f59cc9eeed9cafbda66b899159a915f6dc11e50e"
+          repo="lealinfopdvnovo/leal-info-pdv-pets"
+          expected_commit="4da7d75f7d138173d83206bc9a13f23a272faf13"
+          def gh(*a):
+              return subprocess.check_output(["gh",*a],text=True,stderr=subprocess.DEVNULL)
+          print("Checking exact private input and Windows evidence")
+          assert json.loads(gh("api","repos/"+repo))["private"] is True
+          branch="qa/pet-018-r4-bandeirinha"
+          assert json.loads(gh("api","repos/"+repo+"/git/ref/heads/"+branch))["object"]["sha"]==expected_commit
+          result=json.loads(gh("api","repos/"+repo+"/actions/runs/52134770288"))
+          assert result["head_sha"]==expected_commit and result["head_branch"]==branch and result["conclusion"]=="success"
+          assert result["path"]==".github/workflows/pet-018-windows17.yml"
+          job=json.loads(gh("api","repos/"+repo+"/contents/"+result["path"]+"?ref="+expected_commit))
+          src=base64.b64decode(job["content"]).decode()
+          data=base64.b64decode(re.search(r"UnpackInput \$new '([A-Za-z0-9+/=]+)'",src)[1],validate=True)
+          folder=Path("qa-input")
+          folder.mkdir(mode=0o700)
+          package=folder/"pet-018.zip"
+          package.write_bytes(data)
+          assert hashlib.sha256(package.read_bytes()).hexdigest()==expected_sha
+          with zipfile.ZipFile(package) as z:
+              assert sorted(z.namelist())==["Extensions/PET/Pet.dll","Extensions/PET/manifest.json"]
+              m=json.loads(z.read("Extensions/PET/manifest.json"))
+              assert (m["Identity"],m["TargetClientCode"],m["Version"],m["MinGlobalVersion"],m["MaxGlobalVersionExclusive"],m["ApiVersion"],m["Assembly"])==(code,code,"1.7","10.474","10.475",1,"Pet.dll")
+              assert hashlib.sha256(z.read("Extensions/PET/Pet.dll")).hexdigest()==m["Sha256"]
+              assert m["Sha256"]=="4e2ed7094100760305c219a108389fddc1b5191fe5d7e0624d1c7159c6c8178d"
+          print("PASS pinned input and Windows evidence. Checking 018 (read only).")
+          creds,_=google.auth.default(scopes=["https://www.googleapis.com/auth/datastore"])
+          s=AuthorizedSession(creds)
+          root="https://firestore.googleapis.com/v1/projects/novo-91da7436/databases/(default)/documents/"
+          def get(path,missing=False):
+              r=s.get(root+path,timeout=25)
+              if missing and r.status_code==404:return None
+              assert r.status_code==200,"Unexpected Firestore HTTP "+str(r.status_code)
+              return r.json()
+          def val(f,k,typ):return f.get(k,{}).get(typ)
+          f=get("clients/"+code)["fields"]
+          assert val(f,"active","booleanValue") is True
+          email=(val(f,"email","stringValue") or "").strip().lower()
+          activation=val(f,"publishedActivationId","stringValue")
+          assert email and activation and re.fullmatch("[a-f0-9]{64}",activation)
+          key=get("activationKeys/"+activation)["fields"]
+          assert val(key,"enabled","booleanValue") is True
+          signed=json.loads(val(key,"signedLicense","stringValue"))
+          payload=json.loads(base64.b64decode(signed["Payload"]))
+          assert str(payload["ClientCode"])==code and payload["Active"] is True
+          assert payload["LicensedEmail"].strip().lower()==email
+          assert payload["ServerSerial"]=="EMAIL1-"+activation
+          assert payload["Plan"].lower()=="pro" and payload["ActivationBinding"]=="email-serial-v1" and payload["DistributionProfile"]=="universal-v1"
+          until=datetime.datetime.fromisoformat(payload["ExpiresUtc"].replace("Z","+00:00"))
+          assert until>datetime.datetime.now(datetime.timezone.utc)
+          previous=get("petProdHomologation/"+code)
+          prev=previous["fields"]
+          assert val(prev,"suspended","booleanValue") is False
+          pm=val(val(prev,"envelope","mapValue")["fields"],"manifest","mapValue")["fields"]
+          assert val(pm,"clientCode","stringValue")==code and val(pm,"activationId","stringValue")==activation
+          assert val(pm,"petVersion","stringValue")=="1.6" and val(pm,"sha256","stringValue")=="56c5018743ef08725e340c7417176b379b30b2dd77d31622f3bfc402ed4b1aa0"
+          assert val(pm,"minCoreVersion","stringValue")==val(pm,"maxCoreVersion","stringValue")=="10.474"
+          assert previous["updateTime"]
+          assert subprocess.check_output(["git","rev-parse","HEAD:qa/global-unificada/homologation/sign-015-v14.mjs"],text=True).strip()=="4d2d52e973624573e1d7748bf462f8606ba3d2f2"
+          # Reuse the actual 015 protected signer, changing only explicit package pins.
+          meta={"clientCode":code,"activationId":activation,"version":"1.7","coreVersion":"10.474","sha256":expected_sha}
+          (folder/"metadata.json").write_text(json.dumps(meta))
+          original=Path("qa/global-unificada/homologation/sign-015-v14.mjs")
+          sor=original.read_text(encoding="utf-8")
+          for old,new in [("assert.equal(input.clientCode,'015');","assert.equal(input.clientCode,'018');"),("assert.equal(input.version,'1.4');","assert.equal(input.version,'1.7');"),("642aec2672b45c6398c1ac15179b5e971ad68ecec6349c7036d4fe10e85dbbf4",expected_sha)]:
+              assert sor.count(old)==1
+              sor=sor.replace(old,new)
+          signer=original.with_name("sign-018-fix17.mjs")
+          signer.write_text(sor,encoding="utf-8")
+          print("PASS eligibility and signed predecessor pins")
+          PY
+      - name: Official protected signature
+        env:
+          PET_PROD_SIGNING_KEY_PEM: ${{ secrets.PET_PROD_SIGNING_KEY_PEM }}
+        run: |
+          set -eu
+          umask 077
+          node qa/global-unificada/homologation/sign-018-fix17.mjs qa-input/pet-018.zip qa-input/metadata.json qa-input/envelope.json >/dev/null 2>&1
+      - name: Independent verification without private key
+        run: |
+          set -eu
+          node --input-type=module - <<'JS' 2>/dev/null
+          import {readFileSync as read} from 'node:fs';
+          import {verify,createHash,createPublicKey} from 'node:crypto';
+          const hash=b=>createHash('sha256').update(b).digest('hex');
+          const root='qa/global-unificada/pet-prod-public/';
+          const pub=createPublicKey(read(root+'pet-prod-public.pem'));
+          const bytes=read('qa-input/pet-018.zip');
+          const e=read('qa-input/envelope.json');
+          const {manifest:m,signature:s}=JSON.parse(e);
+          const pin=JSON.parse(read('qa-input/metadata.json'));
+          if(hash(pub.export({format:'der',type:'spki'}))!==read(root+'pet-prod-spki-sha256.txt','utf8').trim().toLowerCase()||
+             m.clientCode!=='018'||m.petVersion!=='1.7'||m.activationId!==pin.activationId||
+             m.schemaVersion!==2||m.petApiVersion!==1||m.minCoreVersion!=='10.474'||m.maxCoreVersion!=='10.474'||
+             m.sha256!==hash(bytes)||m.sha256!==pin.sha256||m.size!==bytes.length||
+             !verify('sha256',Buffer.from(JSON.stringify(m)),{key:pub,dsaEncoding:'ieee-p1363'},Buffer.from(s,'base64')))process.exit(1);
+          console.log("PASS 018 1.7 signature verified; envelope digest",hash(e));
+          JS
+      - name: Clean sensitive temporary inputs
+        if: always()
+        run: rm -rf qa-input qa/global-unificada/homologation/sign-018-fix17.mjs
