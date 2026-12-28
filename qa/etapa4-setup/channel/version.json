@@ -1,8 +1,8 @@
 {
   "MaxGlobalVersionExclusive": "10.469",
-  "Sha256": "e14ef5b1cbf887d074b6205a51cc7e5cf11d65d4820255ff8124e56042055176",
-  "Version": "1.22",
-  "PackageUrl": "https://raw.githubusercontent.com/lealinfopdvnovo/leal-info-pdv/qa/angra-etapa4-setup-20261114/qa/etapa4-setup/channel/ANGRA_005_PET_1_22_QA37.zip",
+  "Sha256": "2dc5c1830b2df0ac7210b5462050d8d54b9c13d1a5f25d65cf2f8759223f5d2b",
+  "Version": "1.23",
+  "PackageUrl": "https://raw.githubusercontent.com/lealinfopdvnovo/leal-info-pdv/qa/angra-etapa4-setup-20261114/qa/etapa4-setup/channel/ANGRA_005_PET_1_23_QA37.zip",
   "Component": "PET",
   "TargetClientCode": "005",
   "SchemaVersion": 2,
