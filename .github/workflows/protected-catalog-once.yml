@@ -1,0 +1,56 @@
+name: Protected catalog review
+on:
+  push:
+    branches: [qa/global-unificada-etapa1-loja10469]
+    paths: ['.github/workflows/protected-catalog-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pet-prod-018-homologation
+  cancel-in-progress: false
+jobs:
+  catalog:
+    if: github.repository == 'lealinfopdvnovo/leal-info-pdv' && github.ref == 'refs/heads/qa/global-unificada-etapa1-loja10469' && github.repository_id == '1358575974' && github.event.before == '659d9a098aadb1e47e79ca5330b8d15aa08099e9' && github.event.forced == false && github.run_attempt == 1 && github.event.head_commit.message == 'Protected catalog review only'
+    environment: pet-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, ref: 82466221801d2ad8e4a1ef180face88b3025cbf8}
+      - name: Dependencies before authentication
+        run: python -m pip install --quiet google-auth requests cryptography
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.LEAL_FIREBASE_SERVICE_ACCOUNT }}
+      - name: Verify immutable reviewed input and apply scoped catalog change
+        env:
+          GH_TOKEN: ${{ secrets.PET_PROD_HOMOLOGATION_ASSET_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -E - <<'PY'
+          import os,hashlib,base64,requests,subprocess,sys
+          def check(ok):
+              if not ok: raise SystemExit('Catalog input refused')
+          try:
+              base='https://api.github.com/repos/lealinfopdvnovo/leal-info-pdv-pets'
+              headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']}
+              def read(path):
+                  resp=requests.get(base+path,headers=headers,allow_redirects=False,timeout=20)
+                  check(resp.status_code==200)
+                  return resp.json()
+              check(read('')['private'] is True)
+              obj=read('/git/blobs/efad4e2f148c47da7df6de544f0f65ee95063c03')
+              check(obj['encoding']=='base64' and obj['sha']=='efad4e2f148c47da7df6de544f0f65ee95063c03')
+              script=base64.b64decode(''.join(obj['content'].split()),validate=True)
+              check(hashlib.sha256(script).hexdigest()=='2404e89dcdf023abba05dd3927e333da2a624f3b3e055813c5e54b4a9a9448ef')
+              r=subprocess.run([sys.executable,'-E','-'],input=script,capture_output=True,timeout=215)
+              if r.returncode:
+                  for stage in ('read-only','private-asset','precondition','commit-once','readback'):
+                      if r.stdout.startswith(('STOP '+stage+' ').encode()):print('Stopped at '+stage)
+                  raise SystemExit('Catalog operation stopped; inspect before retry')
+              check(r.stdout.startswith(b'PASS '))
+              print('PASS authorized catalog readback; previous asset preserved')
+          except Exception:
+              raise SystemExit('Catalog verification failed')
+          PY
