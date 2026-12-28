@@ -33,3 +33,7 @@ Alinhar o título V10.134 em MainForm.cs e a indicação V10.445 associada a Upd
 Foi autorizado preparar o vínculo por QR com o mesmo PDV e validar consultas e sincronismo em Wi-Fi e rede móvel, inclusive com a janela fechada e o PC ligado. O APK 0.474.7-qa preservado bloqueia a leitura de QR e a sincronização do catálogo. A composição Windows de QA encerra a sessão ao sair da janela principal e não inicia um serviço de sincronização do APK em segundo plano. A prova física está pendente. Os binários foram preservados e nenhuma nova janela foi aberta. Etapa 06 não autorizada.
 
 [Semana](../README.md)
+
+## Complemento registrado em 28/12
+
+- **Teste e aceite posteriores.** O APK 0.474.9-qa corrigiu leitura do QR e ciclo de sincronização. A etapa 05 comprovou vínculo, alteração do estoque refletida no telefone em Wi-Fi e consulta por rede móvel com a janela do PDV fechada e o computador ligado. O proprietário aceitou a etapa e o registro confirma limpeza. [Etapa 05](./QA474-ETAPA05-SINCRONISMO.md)

@@ -96,3 +96,11 @@ Inclui a correção de acesso PET por licença, o teste de download do 009, o re
 - [Diários atualizados de 14 a 20/12/2026](./2026-12-14_a_2026-12-20/README.md)
 
 Registra a homologação do PET 015, o gateway 474 testado em ambiente isolado e o alerta de fechamento recebido no celular segundo o proprietário.
+
+## Organização de 28/12/2026
+
+- [Semana 28/12/2026 a 03/01/2027](./2026-12-28_a_2027-01-03/README.md)
+- [Consolidação dos projetos](./2026-12-28_a_2027-01-03/CONSOLIDACAO-PROJETOS.md)
+- [Diários atualizados de 21 a 27/12/2026](./2026-12-21_a_2026-12-27/README.md)
+
+Inclui o aceite físico do alerta em QA 474, a entrega privada .34/.20, as revisões do PET 018 e as pendências de homologação.

@@ -9,3 +9,8 @@
 - **Pendências.** A homologação completa do fluxo Windows–Android, a coleta do ACK, os binários finais assinados e a entrega pelo gateway permanecem sem confirmação nas fontes consultadas. [Registro da etapa 02](https://github.com/lealinfopdvnovo/leal-info-pdv/blob/qa/geracao-474-etapa-02/qa/geracao-474/etapa-02/README.md)
 
 [Semana](../README.md) · [Consolidação dos projetos](../CONSOLIDACAO-PROJETOS.md)
+
+## Complemento registrado em 28/12
+
+- **Pedido.** Retomar a logo centralizada no QA 474 e conferir compilação ativa antes de iniciar outra.
+- **Ação e teste.** O Actions compilou a integração da marca e verificou persistência local entre dois processos Windows. O escopo das execuções era teste de fonte. O aceite da entrega privada está no diário seguinte. [Execução 50812933243](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/50812933243) · [Execução 50876125084](https://github.com/lealinfopdvnovo/leal-info-pdv/actions/runs/50876125084) · [22/12](../2026-12-22/README.md)
