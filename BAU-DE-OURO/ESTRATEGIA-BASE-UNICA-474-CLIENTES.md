@@ -4,7 +4,7 @@
 
 Após homologação definitiva do instalador oficial 474 e do APK, avaliar a adoção dessa base consolidada na Angra Vidros, GELAMAQ e Leal Info Loja. Evitar o transbordo integral do código do ambiente legado 37 para o 474 e a manutenção de versões paralelas: aproveitar o instalador oficial, com as funcionalidades comuns já homologadas, e portar somente os recursos específicos via contrato PET original e bandeirinha.
 
-- **Angra Vidros:** PET próprio com a vidraçaria como plugin independente, inclusive recursos e catálogo compatíveis já aprovados, sem incorporar particularidades no GLOBAL. **Retirar/ocultar o botão de sincronização com o APK exclusivamente na Angra Vidros**, em vez de exibi-lo bloqueado; o acesso à sincronização permanece indisponível para esse PET. Preservar o APK e as regras de sincronização dos demais clientes; nenhuma liberação automática por causa do plugin.
+- **Angra Vidros:** PET próprio com a vidraçaria como plugin independente, inclusive recursos e catálogo compatíveis já aprovados, sem incorporar particularidades no GLOBAL. **Manter o botão de sincronização com o APK visível e liberado, sem bloqueio específico adicional para a Angra Vidros. A Angra não receberá o APK nesta etapa.** Preservar as regras normais de licença e assinatura, o APK e a sincronização dos demais clientes; a entrega futura do aplicativo dependerá de orientação do proprietário.
 - **GELAMAQ:** PET próprio, conservar as funcionalidades e ajustes específicos existentes.
 - **Leal Info Loja:** PET próprio, preservar as personalizações, funcionalidades e operação existentes.
 
