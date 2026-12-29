@@ -12,11 +12,10 @@ Banco de ideias do proprietário para evolução futura do LEAL INFO PDV.
 ## Lista ativa — ideias sem teste funcional comprovado
 Renumerada por solicitação de Adriano em 29/12/2026. Os arquivos originais mantêm os identificadores históricos para preservar links e registros.
 
-1. [LIA como guia visual e por voz](02-LIA-GUIA-INTERATIVO.md)
-2. [LEAL INFO Suporte Remoto](05-SUPORTE-REMOTO.md)
-3. [Simulador 3D de pintura automotiva — LEAL INFO Apps](06-SIMULADOR-3D-PINTURA-AUTOMOTIVA.md)
-4. [Aplicativo do garçom integrado à cozinha e ao PDV](12-APP-GARCOM-PEDIDOS-QR-MESA.md)
-5. [Cálculo de combustível por distância no PET](13-CALCULO-COMBUSTIVEL-POR-DISTANCIA.md)
+1. [LEAL INFO Suporte Remoto](05-SUPORTE-REMOTO.md)
+2. [Simulador 3D de pintura automotiva — LEAL INFO Apps](06-SIMULADOR-3D-PINTURA-AUTOMOTIVA.md)
+3. [Aplicativo do garçom integrado à cozinha e ao PDV](12-APP-GARCOM-PEDIDOS-QR-MESA.md)
+4. [Cálculo de combustível por distância no PET](13-CALCULO-COMBUSTIVEL-POR-DISTANCIA.md)
 
 ## Em acompanhamento — partes desenvolvidas/testadas, sem conclusão integral
 Fora da lista de ideias ainda não testadas; não confundir progresso parcial com liberação definitiva.
@@ -25,6 +24,9 @@ Fora da lista de ideias ainda não testadas; não confundir progresso parcial co
 - [Encerramento assistido do caixa](03-ENCERRAMENTO-ASSISTIDO.md) — alerta testado no QA, fluxo integral a confirmar.
 - [Identidade visual com IA sincronizada entre PDV e APK](09-IDENTIDADE-VISUAL-IA-PDV-APK-474.md) — marca manual homologada; geração/transferência automática por IA não concluída.
 - [Assinatura dos serviços no celular — Plus e Pro](11-ASSINATURA-SERVICOS-MOBILE-PLUS-PRO.md) — componentes e regras de assinatura P03 testados; integração comercial definitiva pendente.
+
+## Cancelada pelo proprietário
+- [LIA como guia visual e por voz](02-LIA-GUIA-INTERATIVO.md) — retirada da lista de ideias por Adriano em 29/12/2026. Não desenvolver nem reativar.
 
 ## Arquivadas — funcionalidades contempladas/homologadas
 Retiradas da lista ativa; os documentos históricos e o escopo dos aceites continuam preservados. Não equivale à liberação comercial de todo o 474.
