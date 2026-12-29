@@ -18,6 +18,8 @@
 - **Decisão atual:** parar a Angra 37. Não publicar, reinstalar, forçar atualização ou alterar seus dados. Não confundir essa pendência com o ambiente 474.
 
 ### Diretriz expressa de Adriano para o QA 474
+
+**REGRA PRINCIPAL E OBRIGATÓRIA PARA TODA ATUALIZAÇÃO DO 474:** confrontar previamente a proposta com o comportamento do modelo funcional 34/37 e com esta ocorrência real da Angra. A atualização não será considerada aprovada se apenas o arquivo chegar: é indispensável a prova de funcionamento pelo arranque normal e de recuperação após interrupção da conexão, preservando o que já funciona. Não avançar para publicação sem essa comprovação e autorização específica.
 O foco exclusivo é aprimorar a bandeirinha original do 474, tomando como referência o modelo historicamente funcional dos ambientes 34/37, sem transferir configurações, licenças, feeds ou componentes específicos da Angra. Preservar os 95% já aprovados, aproveitar as correções e provas existentes e adaptar o comportamento ao contrato de segurança do 474.
 
 Para a futura homologação, a bandeirinha deve:
