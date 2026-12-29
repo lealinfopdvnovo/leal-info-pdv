@@ -20,6 +20,8 @@ Banco de ideias do proprietário para evolução futura do LEAL INFO PDV.
 9\. [Identidade visual com IA sincronizada entre PDV e APK — 474](09-IDENTIDADE-VISUAL-IA-PDV-APK-474.md)
 10\. [Lista de Falta no PDV e no APK](10-LISTA-DE-FALTA-PDV-APK.md)
 11\. [Assinatura dos serviços no celular — Plus e Pro](11-ASSINATURA-SERVICOS-MOBILE-PLUS-PRO.md)
+12\. [Aplicativo do garçom integrado à cozinha e ao PDV](12-APP-GARCOM-PEDIDOS-QR-MESA.md)
+13\. [Cálculo de combustível por distância no PET](13-CALCULO-COMBUSTIVEL-POR-DISTANCIA.md)
 
 Atualizar este índice sempre que surgir uma nova ideia. A animação inicial do menu AJUDA já está em desenvolvimento no QA; os demais desdobramentos são futuros.
 
